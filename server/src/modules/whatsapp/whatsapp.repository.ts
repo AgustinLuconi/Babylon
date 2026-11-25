@@ -32,6 +32,8 @@ export interface EnvioWhatsappRepository extends Repository<EnvioWhatsapp> {
   buscarPorMensajeIdMeta(mensajeId: string, tx?: unknown): Promise<EnvioWhatsapp | null>;
   // Los recordatorios (número > 0) pendientes de esa regla pasan a omitido con ese motivo. Devuelve cuántos.
   cancelarRecordatoriosPendientes(regla: ReglaDeFamilia, detalle: string, tx?: unknown): Promise<number>;
+  // Todos los envíos pendientes de esa regla (avisos iniciales y recordatorios) pasan a omitido con ese motivo. Devuelve cuántos.
+  cancelarPendientesDeRegla(regla: ReglaDeFamilia, detalle: string, tx?: unknown): Promise<number>;
   candidatosARecordar(reglas: ReglaDeFamilia[], tx?: unknown): Promise<CandidatoARecordar[]>;
   listarRecientes(pagina: number, porPagina: number, tx?: unknown): Promise<{ filas: EnvioConNombres[]; total: number }>;
 }

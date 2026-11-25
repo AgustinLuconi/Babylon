@@ -119,6 +119,11 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
     return count;
   }
 
+  async cancelarPendientesDeRegla(regla: ReglaDeFamilia, detalle: string, tx?: unknown): Promise<number> {
+    const { count } = await this.client(tx).envioWhatsapp.updateMany({ where: { regla, estado: "pendiente" }, data: { estado: "omitido", detalle } });
+    return count;
+  }
+
   async candidatosARecordar(reglas: ReglaDeFamilia[], tx?: unknown): Promise<CandidatoARecordar[]> {
     const alertas = await this.client(tx).alertaAutomatica.findMany({
       where: { regla: { in: reglas }, resueltaEn: null, alumnoId: { not: null } },

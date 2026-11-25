@@ -114,11 +114,13 @@ export class WhatsappService {
   async alCambiarElAviso(regla: string, tx: unknown): Promise<void> {
     if (!esReglaDeFamilia(regla)) return;
     const config = await this.automatizaciones.obtenerConfig(regla, tx);
-    if (!config.activa || !config.avisarPorWhatsapp || config.recordarCadaDias === null) {
-      if ((await this.envios.cancelarRecordatoriosPendientes(regla, "Recordatorios desactivados", tx)) > 0) {
-        await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
-      }
-    }
+    // Apagar el aviso (o la regla) frena todo lo que todavía no salió; dejar de recordar frena solo los recordatorios.
+    const cancelados = !config.activa || !config.avisarPorWhatsapp
+      ? await this.envios.cancelarPendientesDeRegla(regla, "Aviso por WhatsApp desactivado", tx)
+      : config.recordarCadaDias === null
+        ? await this.envios.cancelarRecordatoriosPendientes(regla, "Recordatorios desactivados", tx)
+        : 0;
+    if (cancelados > 0) await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
     if (config.activa && config.avisarPorWhatsapp) await this.fijarActivacionSiCorresponde(new Date(), tx);
   }
 
@@ -178,12 +180,15 @@ export class WhatsappService {
       await this.guardar(envio.id, { estado: "omitido", detalle: "La alerta ya no estaba abierta" });
       return false;
     }
-    if (envio.numero > 0) {
-      const config = await this.automatizaciones.obtenerConfig(envio.regla);
-      if (!config.avisarPorWhatsapp || config.recordarCadaDias === null) {
-        await this.guardar(envio.id, { estado: "omitido", detalle: "Recordatorios desactivados" });
-        return false;
-      }
+    // Si el administrador apagó el aviso (o los recordatorios) después de que el envío quedó en la cola, no sale.
+    const config = await this.automatizaciones.obtenerConfig(envio.regla);
+    if (!config.avisarPorWhatsapp) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "Aviso por WhatsApp desactivado" });
+      return false;
+    }
+    if (envio.numero > 0 && config.recordarCadaDias === null) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "Recordatorios desactivados" });
+      return false;
     }
     if (!envio.telefono || !this.mensajero.permiteEnviarA(envio.telefono)) {
       await this.guardar(envio.id, { estado: "omitido", detalle: "entorno de prueba" });
