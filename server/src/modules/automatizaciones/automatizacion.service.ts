@@ -74,6 +74,13 @@ export class AutomatizacionService {
         cambios.abrir.map((a) => ({ id: a.id, regla, alumnoId: a.alumnoId, cursoId: a.cursoId, evaluacionId: a.evaluacionId ?? null, nivel: a.nivel, abiertaEn: ahora, resueltaEn: null, motivoCierre: null })),
         tx,
       );
+      if (cambios.abrir.length > 0) {
+        await this.anuncios.publicar(
+          "alertas.abiertas",
+          { alertas: cambios.abrir.map((a) => ({ id: a.id, regla, alumnoId: a.alumnoId, cursoId: a.cursoId, nivel: a.nivel, abiertaEn: ahora })) },
+          tx,
+        );
+      }
       for (const { id, nivel } of cambios.actualizar) await this.repo.actualizarNivel(id, nivel, tx);
       await this.repo.cerrarAlertas(cambios.cerrar, ahora, tx);
       // Con la regla apagada no se revisó nada: la última revisión sigue siendo la de la última vez que estuvo encendida.

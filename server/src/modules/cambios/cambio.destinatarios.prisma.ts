@@ -104,6 +104,8 @@ export class PrismaDestinatariosDeCambios implements DestinatariosDeCambios {
       case "usuarios":
       // El panel de Automatizaciones es solo de administración.
       case "automatizaciones":
+      // Los envíos de WhatsApp tampoco los ve nadie más que la administración.
+      case "whatsapp":
         roles = ["admin"];
         break;
       // Activar otro ciclo cambia todo lo que ven todos; un ciclo nuevo solo lo leen administración, secretaría y profesores.

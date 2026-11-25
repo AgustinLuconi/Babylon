@@ -64,6 +64,13 @@ import { AutomatizacionController } from "./modules/automatizaciones/automatizac
 import { AutomatizacionService } from "./modules/automatizaciones/automatizacion.service";
 import { suscribirAutomatizaciones } from "./modules/automatizaciones/automatizacion.suscripciones";
 
+import { PrismaEnvioWhatsappRepository } from "./modules/whatsapp/whatsapp.repository.prisma";
+import { PrismaDestinosDeAviso } from "./modules/whatsapp/whatsapp.destinos.prisma";
+import { WhatsappService } from "./modules/whatsapp/whatsapp.service";
+import { suscribirWhatsapp } from "./modules/whatsapp/whatsapp.suscripciones";
+import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
+import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
+
 import { PrismaObservacionRepository } from "./modules/observaciones/observacion.repository.prisma";
 import { ObservacionService } from "./modules/observaciones/observacion.service";
 import { ObservacionController } from "./modules/observaciones/observacion.controller";
@@ -149,9 +156,15 @@ const notificacionService = new NotificacionService(
 // orden (primero la regla, después los avisos alumno_con_* que salen de sus alertas, después el resto de los tipos) y dos
 // operaciones simultáneas (guardar asistencia y editar un curso, cobrar y activar un ciclo…) nunca se traban entre sí.
 // Automatizaciones: las reglas se revisan con los anuncios de cuotas, asistencia, alumnos y ciclos.
-const automatizacionService = new AutomatizacionService(new PrismaAutomatizacionRepository(prisma), new PrismaEvaluadoresDeReglas(prisma), unitOfWork, tablero);
+const automatizacionRepository = new PrismaAutomatizacionRepository(prisma);
+const automatizacionService = new AutomatizacionService(automatizacionRepository, new PrismaEvaluadoresDeReglas(prisma), unitOfWork, tablero);
 suscribirAutomatizaciones(tablero, automatizacionService);
 suscribirAvisos(tablero, notificacionService);
+// WhatsApp: el aviso inicial se guarda en el buzón de salida dentro de la transacción que abre la alerta. No toma ningún bloqueo de
+// regla, así que su lugar en el orden no cambia los bloqueos. Sin credenciales de Meta, el mensajero solo registra.
+const mensajero = elegirMensajero(leerEntorno());
+const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero);
+suscribirWhatsapp(tablero, whatsappService);
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -165,6 +178,9 @@ export const container = {
   automatizacionService,
   // Expuesto para las tareas periódicas de avisos y para verificar con fechas fijas.
   notificacionService,
+  // Expuestos para el enviador de WhatsApp (ver server.ts) y para verificarlo.
+  whatsappService,
+  mensajero,
   // Expuestos para la ruta en vivo (ver server.ts).
   canalEnVivo,
   validadorDeSesion,
