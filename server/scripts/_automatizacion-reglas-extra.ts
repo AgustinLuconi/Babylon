@@ -125,6 +125,7 @@ const haceDias = (n: number) => {
   } finally {
     await limpiarMundo(prisma);
     // La prueba revisa la base entera: lo abierto desde el inicio se borra, lo cerrado se reabre y se revisa de nuevo.
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await config("deuda_cuotas", { activa: true, umbral: 2 });

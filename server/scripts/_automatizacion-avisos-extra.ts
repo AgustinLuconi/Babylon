@@ -85,6 +85,7 @@ const dd = (f: Date) => `${String(f.getUTCDate()).padStart(2, "0")}/${String(f.g
   } finally {
     await limpiarMundo(prisma);
     ok("limpieza: no quedan avisos de estos tipos sobre datos de prueba", await prisma.notificacion.count({ where: { tipo: { in: [...TIPOS] }, clave: { contains: `${P}-` } } }), 0);
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await uow.runInTransaction((tx) => container.automatizacionService.evaluar(REGLA_IDS, tx));

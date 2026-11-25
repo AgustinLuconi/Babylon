@@ -35,6 +35,7 @@ async function borrar() {
   await prisma.notaCierre.deleteMany(w);
   // Las alertas van antes que las evaluaciones y los alumnos: las referencian (clave foránea). Una de "evaluación sin notas" tiene
   // la evaluación y el curso, no el alumno.
+  await prisma.envioWhatsapp.deleteMany({ where: { alerta: { OR: [{ alumnoId: { startsWith: P } }, { evaluacionId: { startsWith: P } }, { cursoId: { startsWith: P } }] } } });
   await prisma.alertaAutomatica.deleteMany({ where: { OR: [{ alumnoId: { startsWith: P } }, { evaluacionId: { startsWith: P } }, { cursoId: { startsWith: P } }] } });
   await prisma.evaluacion.deleteMany(w);
   // También los pagos registrados desde la app sobre cuotas de prueba (tienen un id al azar): si no, la cuota no se borra.

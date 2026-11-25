@@ -122,6 +122,7 @@ const abiertas = async (regla: ReglaId, alumnoId: string) => (await alertas(regl
     await limpiarMundo(prisma);
     // La prueba revisa la base entera: lo que abrió o cerró sobre alumnos reales se deshace (se borra lo abierto desde el inicio y
     // se reabre lo que cerró) y se revisa de nuevo para que el estado quede como lo calculan las reglas.
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await prisma.automatizacion.upsert({ where: { regla: "deuda_cuotas" }, update: { activa: true, umbral: 2 }, create: { regla: "deuda_cuotas", activa: true, umbral: 2 } });

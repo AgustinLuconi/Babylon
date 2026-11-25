@@ -49,6 +49,7 @@ const uow = new PrismaUnitOfWork(prisma);
     await prisma.ciclo.updateMany({ where: { activo: true }, data: { activo: false } });
     await prisma.ciclo.update({ where: { id: activoOriginal }, data: { activo: true } });
     await limpiarMundo(prisma);
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await uow.runInTransaction((tx) => container.automatizacionService.evaluar(["deuda_cuotas", "inasistencias_seguidas"], tx));

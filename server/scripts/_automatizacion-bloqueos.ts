@@ -114,6 +114,7 @@ const mensaje = (e: unknown) => (e instanceof Error ? e.message : String(e));
     ok("sin excepciones", mensaje(e), "ninguna");
   } finally {
     await limpiarMundo(prisma);
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await uow.runInTransaction((tx) => container.automatizacionService.evaluar(REGLA_IDS, tx));

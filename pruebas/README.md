@@ -79,6 +79,7 @@ reales / restos de prueba / valor de cuota). Debe decir `3/148/0/null`.
 | `e2e-menu-mi-cuenta` | "Notificaciones" y "Mi cuenta" cierran el menú lateral de los cuatro roles (en administración, debajo de Configuración), abren sus pantallas y quedan marcados como activos, y el avatar de la esquina superior derecha abre un menú (datos de la cuenta, Mi cuenta, modo claro/oscuro, cerrar sesión) que se cierra con Escape |
 | `e2e-calendario-ciclo` | Calendario del ciclo: el administrador carga fechas y pausas de un ciclo de prueba (errores de la pantalla, editar, borrar, que sobrevivan a recargar), cambia el día de vencimiento de la cuota, y el profesor ve el aviso "Ese día no hay clases" (con el guardado deshabilitado) en una pausa y fuera del ciclo |
 | `e2e-automatizaciones` | Automatizaciones: tres ausencias seguidas generan el aviso para administración y para el profesor del curso, justificar exige el motivo y corta la racha, dos cuotas vencidas generan el aviso de deuda, el panel de Configuración cuenta, cambia el número y muestra el historial, y las reglas extra (tarjetas sin número para riesgo, aviso del profesor por evaluación sin notas e historial con la evaluación como sujeto) |
+| `e2e-whatsapp` | WhatsApp (administración): el interruptor del aviso solo en deuda e inasistencias, guardar la configuración del aviso y del recordatorio con Enter, valores fuera de rango que no se guardan, la lista de envíos (aviso y recordatorio, sin el teléfono completo), el horario de envío y la actualización en vivo con un cambio hecho desde otra sesión |
 | `e2e-chat-editar` | Corregir y eliminar mensajes del chat, quién puede, plazo de 15 minutos |
 | `e2e-chat-detalles`, `e2e-chat-revision` | Chat en vivo: "Visto", no leídos, reintentos, conversación nueva |
 | `e2e-3bc-vivo` | Lo en vivo de 3b y 3c: avisos del chat y "quién hizo qué" |
@@ -89,3 +90,22 @@ reales / restos de prueba / valor de cuota). Debe decir `3/148/0/null`.
 Si se agrega una funcionalidad, lo ideal es sumar su script `server/scripts/_<tema>.ts` y, si tiene pantalla, un recorrido en
 `pruebas/recorridos/`, y agregarlos a `pruebas/bin/bateria.sh`. Los scripts `_*.ts` están excluidos de git en cada compu
 (`.git/info/exclude`); para versionar uno nuevo hace falta `git add -f`.
+
+
+## WhatsApp: scripts que necesitan una API aparte
+
+`_whatsapp-repo`, `_whatsapp-encolar` y `_whatsapp-enviar` corren solos contra la base (usan un mensajero falso: **nunca llaman a Meta**).
+`_whatsapp-http` y `_whatsapp-webhook-http` necesitan una API en otro puerto con credenciales **falsas** y los secretos del webhook:
+
+```bash
+cd server
+PORT=4001 WHATSAPP_TOKEN=TOKEN-SECRETO WHATSAPP_PHONE_NUMBER_ID=1 WHATSAPP_ENTORNO=prueba \
+  WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verifica-123 node --import tsx src/server.ts &
+API_URL=http://localhost:4001 pnpm exec tsx scripts/_whatsapp-http.ts | python3 ../pruebas/bin/chequear.py
+API_URL=http://localhost:4001 pnpm exec tsx scripts/_whatsapp-webhook-http.ts | python3 ../pruebas/bin/chequear.py
+kill %1   # y dejar la fecha de activación como estaba: UPDATE "Configuracion" SET "whatsappActivadoDesde" = NULL
+```
+
+Con credenciales cargadas, el arranque de la API **fija `Configuracion.whatsappActivadoDesde`** (el sistema se considera conectado):
+`bateria.sh` lo deja otra vez en `null`; si lo corrés a mano, hacelo vos, y nunca lo dejes fijado antes de conectar de verdad.
+Sin credenciales (la API normal de `api.sh`) el sistema está en modo registro y no fija nada.
