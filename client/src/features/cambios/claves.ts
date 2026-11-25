@@ -21,6 +21,7 @@ const CLAVES: Record<Exclude<TipoDato, "ciclos">, QueryKey[]> = {
   configuracion: [["configuracion"]],
   sesiones: [["sesiones"]],
   automatizaciones: [["automatizaciones"]],
+  whatsapp: [["whatsapp"]],
 };
 
 // Activar otro ciclo lectivo cambia todo lo que muestran las pantallas; editar sus fechas o pausas, solo el calendario.

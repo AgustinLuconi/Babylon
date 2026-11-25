@@ -18,6 +18,12 @@ export interface ReglaConEstado {
   umbral: number;
   enAlerta: number;
   ultimaRevisionEn: string | null;
+  // Aviso por WhatsApp a la familia (solo las reglas con `avisaFamilia`).
+  avisaFamilia: boolean;
+  avisarPorWhatsapp: boolean;
+  diasEntreAvisos: number;
+  recordarCadaDias: number | null;
+  maximoDeRecordatorios: number;
 }
 
 export interface AlertaDelHistorial {
@@ -43,6 +49,10 @@ export interface HistorialDeAlertas {
 export interface ActualizarAutomatizacionInput {
   activa?: boolean;
   umbral?: number;
+  avisarPorWhatsapp?: boolean;
+  diasEntreAvisos?: number;
+  recordarCadaDias?: number | null;
+  maximoDeRecordatorios?: number;
 }
 
 export const MOTIVO_LABELS: Record<MotivoCierre, string> = {

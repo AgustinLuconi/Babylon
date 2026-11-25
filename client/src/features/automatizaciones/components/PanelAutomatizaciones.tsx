@@ -1,5 +1,6 @@
 import { Panel } from "@/core/components/ui/panel";
 import { useAutomatizaciones } from "../hooks/useAutomatizaciones";
+import { EnviosDeWhatsapp } from "@/features/whatsapp/components/EnviosDeWhatsapp";
 import { TarjetaDeRegla } from "./TarjetaDeRegla";
 
 // Configuración → Automatizaciones (solo administración): las reglas automáticas del sistema y su historial.
@@ -15,6 +16,7 @@ export function PanelAutomatizaciones() {
         {isLoading && <p className="text-sm text-muted-foreground">Cargando…</p>}
         {isError && <p className="text-sm text-destructive">No se pudieron cargar las automatizaciones</p>}
         {reglas?.map((regla) => <TarjetaDeRegla key={regla.id} regla={regla} />)}
+        <EnviosDeWhatsapp />
       </div>
     </Panel>
   );

@@ -19,7 +19,8 @@ export type TipoDato =
   | "configuracion"
   | "ciclos"
   | "sesiones"
-  | "automatizaciones";
+  | "automatizaciones"
+  | "whatsapp";
 
 export type AccionCambio =
   | "cobro"
