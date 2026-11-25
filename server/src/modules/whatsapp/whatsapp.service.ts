@@ -8,6 +8,7 @@ import type { ConfiguracionRepository } from "../configuraciones/configuracion.r
 import type { EventosCambios } from "../cambios/cambio.eventos";
 import { ID_CONFIGURACION } from "../configuraciones/configuracion.entity";
 import type { DestinosDeAviso } from "./whatsapp.destinos";
+import type { EstadoDeMeta } from "./whatsapp.webhook";
 import type { EnvioWhatsapp, EstadoEnvio, FranjaHoraria, ModoWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
 import type { Mensajero } from "./whatsapp.mensajero";
 import {
@@ -25,6 +26,14 @@ import type { EnvioWhatsappRepository } from "./whatsapp.repository";
 
 const REGLAS_DE_FAMILIA: ReglaDeFamilia[] = ["deuda_cuotas", "inasistencias_seguidas"];
 const LOTE_DE_ENVIO = 20;
+
+// Qué estados pueden pasar a cuál por lo que informa Meta (nunca hacia atrás).
+const PUEDE_PASAR: Record<"entregado" | "leido" | "fallido", EstadoEnvio[]> = {
+  entregado: ["enviado"],
+  leido: ["enviado", "entregado"],
+  fallido: ["enviado", "entregado"],
+};
+const puedePasarA = (actual: EstadoEnvio, nuevo: "entregado" | "leido" | "fallido") => PUEDE_PASAR[nuevo].includes(actual);
 const ENVIOS_POR_PAGINA = 20;
 
 export interface EstadoWhatsapp {
@@ -111,6 +120,22 @@ export class WhatsappService {
       }
     }
     if (config.activa && config.avisarPorWhatsapp) await this.fijarActivacionSiCorresponde(new Date(), tx);
+  }
+
+  // Los estados de entrega que informa Meta (webhook). Solo avanzan: enviado → entregado → leído; un fallido pisa a enviado o
+  // entregado pero nunca a un mensaje ya leído; un estado tardío no retrocede nada. Un id desconocido se ignora.
+  async registrarEstadoDeMeta(cambios: EstadoDeMeta[]): Promise<void> {
+    if (cambios.length === 0) return;
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      let huboCambios = false;
+      for (const c of cambios) {
+        const envio = await this.envios.buscarPorMensajeIdMeta(c.mensajeId, tx);
+        if (!envio || !puedePasarA(envio.estado, c.estado)) continue;
+        await this.envios.actualizarParcial(envio.id, { estado: c.estado, detalle: c.estado === "fallido" ? (c.motivo ?? null) : envio.detalle }, tx);
+        huboCambios = true;
+      }
+      if (huboCambios) await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
+    });
   }
 
   async estado(): Promise<EstadoWhatsapp> {

@@ -69,6 +69,7 @@ import { PrismaDestinosDeAviso } from "./modules/whatsapp/whatsapp.destinos.pris
 import { WhatsappService } from "./modules/whatsapp/whatsapp.service";
 import { suscribirWhatsapp } from "./modules/whatsapp/whatsapp.suscripciones";
 import { WhatsappController } from "./modules/whatsapp/whatsapp.controller";
+import { WhatsappWebhookController } from "./modules/whatsapp/whatsapp.webhook.controller";
 import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
 import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
 
@@ -221,4 +222,5 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
+  whatsappWebhookController: new WhatsappWebhookController(whatsappService, leerEntorno()),
 };

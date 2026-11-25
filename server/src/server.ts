@@ -31,6 +31,7 @@ import { automatizacionRoutes } from "./modules/automatizaciones/automatizacion.
 import { iniciarAutomatizaciones } from "./modules/automatizaciones/automatizacion.scheduler";
 import { iniciarWhatsapp } from "./modules/whatsapp/whatsapp.scheduler";
 import { whatsappRoutes } from "./modules/whatsapp/whatsapp.routes";
+import { whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.webhook.routes";
 
 const app = express();
 
@@ -38,6 +39,8 @@ const trustProxy = config.TRUST_PROXY;
 app.set("trust proxy", trustProxy === "false" ? false : /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
 
 app.use(cors({ origin: config.CORS_ORIGIN }));
+// El webhook de Meta recibe el cuerpo crudo (la firma se calcula sobre esos bytes): va antes de express.json().
+app.use("/api/whatsapp/webhook", whatsappWebhookRoutes(container.whatsappWebhookController));
 app.use(express.json());
 
 app.get("/health", (_req, res) => {

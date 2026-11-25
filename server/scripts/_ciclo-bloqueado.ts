@@ -94,7 +94,7 @@ const SIN_ESCRITURAS = new Set(["tiempoReal"]);
 function rutasDeEscritura(): string[] {
   const raiz = join(__dirname, "..", "src");
   const server = readFileSync(join(raiz, "server.ts"), "utf8");
-  const montajes = [...server.matchAll(/app\.use\("(\/api\/[a-z-]+)",\s*(\w+)Routes\(/g)].map((x) => ({ prefijo: x[1], nombre: x[2] }));
+  const montajes = [...server.matchAll(/app\.use\("(\/api\/[a-z\/-]+)",\s*(\w+)Routes\(/g)].map((x) => ({ prefijo: x[1], nombre: x[2] }));
   const importes = Object.fromEntries([...server.matchAll(/import \{ (\w+)Routes \} from "\.\/modules\/([^"]+)"/g)].map((x) => [x[1], x[2]]));
   const salida: string[] = [];
   // Si algo no se reconoce, la prueba falla: nunca da verde sin haber mirado.
