@@ -59,7 +59,7 @@ export class MensajeroMeta implements Mensajero {
 
     let cuerpo: { messages?: { id?: string }[]; error?: { message?: string; code?: number } } = {};
     try {
-      cuerpo = await respuesta.json();
+      cuerpo = (await respuesta.json()) as typeof cuerpo;
     } catch {
       // Un cuerpo que no es JSON se trata solo por su estado.
     }
