@@ -138,6 +138,7 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
         ultimo: ultimo && { estado: ultimo.estado, creadoEn: ultimo.creadoEn, enviadoEn: ultimo.enviadoEn },
         inicialEnviado: envios.some((e) => e.numero === 0 && ENVIADOS.includes(e.estado)),
         recordatoriosHechos: envios.filter((e) => e.numero > 0 && [...SALIERON, "fallido" as EstadoEnvio].includes(e.estado)).length,
+        siguienteNumero: envios.reduce((mayor, e) => Math.max(mayor, e.numero), -1) + 1,
         hayPendiente: envios.some((e) => e.estado === "pendiente"),
       };
     });

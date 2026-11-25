@@ -29,6 +29,7 @@ import { notificacionRoutes } from "./modules/notificaciones/notificacion.routes
 import { iniciarAvisosPeriodicos } from "./modules/notificaciones/notificacion.scheduler";
 import { automatizacionRoutes } from "./modules/automatizaciones/automatizacion.routes";
 import { iniciarAutomatizaciones } from "./modules/automatizaciones/automatizacion.scheduler";
+import { iniciarWhatsapp } from "./modules/whatsapp/whatsapp.scheduler";
 
 const app = express();
 
@@ -68,4 +69,6 @@ app.listen(config.PORT, "0.0.0.0", () => {
   iniciarDepuracionDeSesiones(container.usuarioService);
   iniciarAvisosPeriodicos(container.notificacionService);
   iniciarAutomatizaciones(container.automatizacionService);
+  iniciarWhatsapp(container.whatsappService);
+  container.activarEnvioInmediato();
 });

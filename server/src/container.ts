@@ -181,6 +181,12 @@ export const container = {
   // Expuestos para el enviador de WhatsApp (ver server.ts) y para verificarlo.
   whatsappService,
   mensajero,
+  // Solo lo llama server.ts: al abrirse una alerta, el aviso sale apenas se confirma la operación (sin esperar al minuto). Los
+  // scripts de prueba que usan este container no lo activan, así que nunca compiten con un enviador.
+  activarEnvioInmediato: () =>
+    tablero.alConfirmarse("alertas.abiertas", () => {
+      void whatsappService.enviarPendientes().catch((error) => console.error("[whatsapp] falló el envío inmediato:", error));
+    }),
   // Expuestos para la ruta en vivo (ver server.ts).
   canalEnVivo,
   validadorDeSesion,

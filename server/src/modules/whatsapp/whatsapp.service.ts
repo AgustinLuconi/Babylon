@@ -1,17 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { sinAnuncios } from "../../core/eventos";
-import type { Publicador, UnitOfWork } from "../../core/ports";
+import type { Cambios, Publicador, UnitOfWork } from "../../core/ports";
+import type { ConfigDeRegla } from "../automatizaciones/automatizacion.entity";
 import type { AutomatizacionRepository } from "../automatizaciones/automatizacion.repository";
 import type { AlertaRecienAbierta } from "../automatizaciones/automatizacion.eventos";
 import type { ConfiguracionRepository } from "../configuraciones/configuracion.repository";
 import type { EventosCambios } from "../cambios/cambio.eventos";
+import { ID_CONFIGURACION } from "../configuraciones/configuracion.entity";
 import type { DestinosDeAviso } from "./whatsapp.destinos";
-import type { EnvioWhatsapp, ReglaDeFamilia } from "./whatsapp.entity";
+import type { EnvioWhatsapp, FranjaHoraria, ReglaDeFamilia } from "./whatsapp.entity";
 import type { Mensajero } from "./whatsapp.mensajero";
-import { decidirAvisoInicial, parametrosDePlantilla, plantillaPara, proximoMomentoPermitido, telefonoParaMeta } from "./whatsapp.reglas";
+import {
+  decidirAvisoInicial,
+  dentroDeLaFranja,
+  esperaDeReintentoMs,
+  parametrosDePlantilla,
+  plantillaPara,
+  proximoMomentoPermitido,
+  recordatorioCorresponde,
+  reintentosAgotados,
+  telefonoParaMeta,
+} from "./whatsapp.reglas";
 import type { EnvioWhatsappRepository } from "./whatsapp.repository";
 
 const REGLAS_DE_FAMILIA: ReglaDeFamilia[] = ["deuda_cuotas", "inasistencias_seguidas"];
+const LOTE_DE_ENVIO = 20;
 const esReglaDeFamilia = (regla: string): regla is ReglaDeFamilia => (REGLAS_DE_FAMILIA as string[]).includes(regla);
 
 export class WhatsappService {
@@ -20,8 +33,8 @@ export class WhatsappService {
     private readonly automatizaciones: AutomatizacionRepository,
     private readonly configuracion: ConfiguracionRepository,
     private readonly destinos: DestinosDeAviso,
-    readonly mensajero: Mensajero, // lo usa el enviador (Task 5)
-    readonly unitOfWork: UnitOfWork, // lo usa el enviador (Task 5)
+    private readonly mensajero: Mensajero,
+    private readonly unitOfWork: UnitOfWork,
     private readonly anuncios: Publicador<EventosCambios> = sinAnuncios(),
   ) {}
 
@@ -50,5 +63,111 @@ export class WhatsappService {
         await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
       }
     }
+  }
+
+  // Si el sistema ya está conectado de verdad (hay credenciales) y todavía no se había fijado, desde ahora cuenta como activado:
+  // lo que se registró antes de conectar (modo registro) queda como historia y nunca genera recordatorios reales.
+  async fijarActivacionSiCorresponde(ahora: Date = new Date()): Promise<void> {
+    if (this.mensajero.modo === "sin-conectar") return;
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      const conf = await this.configuracion.obtener(tx);
+      if (conf.whatsappActivadoDesde === null) await this.configuracion.actualizarParcial(ID_CONFIGURACION, { whatsappActivadoDesde: ahora }, tx);
+    });
+  }
+
+  // Manda lo pendiente cuyo momento llegó, siempre dentro de la franja horaria. Los envíos se arriendan antes de llamar a Meta
+  // (dos enviadores nunca toman el mismo) y la llamada se hace sin ninguna transacción abierta. Devuelve cuántos salieron.
+  async enviarPendientes(ahora: Date = new Date()): Promise<number> {
+    const conf = await this.configuracion.obtener();
+    if (!dentroDeLaFranja(ahora, { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta })) return 0;
+    const lote = await this.envios.reclamarPendientes(ahora, LOTE_DE_ENVIO);
+    let enviados = 0;
+    for (const envio of lote) if (await this.enviarUno(envio, { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta }, ahora)) enviados++;
+    return enviados;
+  }
+
+  private async enviarUno(envio: EnvioWhatsapp, franja: FranjaHoraria, ahora: Date): Promise<boolean> {
+    const alerta = await this.destinos.estadoDeAlerta(envio.alertaId);
+    if (!alerta?.abierta) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "La alerta ya no estaba abierta" });
+      return false;
+    }
+    if (envio.numero > 0) {
+      const config = await this.automatizaciones.obtenerConfig(envio.regla);
+      if (!config.avisarPorWhatsapp || config.recordarCadaDias === null) {
+        await this.guardar(envio.id, { estado: "omitido", detalle: "Recordatorios desactivados" });
+        return false;
+      }
+    }
+    if (!envio.telefono || !this.mensajero.permiteEnviarA(envio.telefono)) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "entorno de prueba" });
+      return false;
+    }
+
+    const resultado = await this.mensajero.enviarPlantilla({ destino: envio.telefono, plantilla: envio.plantilla, idioma: "es_AR", parametros: envio.parametros });
+    if (resultado.ok) {
+      await this.guardar(envio.id, { estado: "enviado", mensajeIdMeta: resultado.mensajeId, enviadoEn: ahora, detalle: null });
+      return true;
+    }
+    if (resultado.definitivo || reintentosAgotados(envio.intentos, envio.creadoEn, ahora)) {
+      await this.guardar(envio.id, { estado: "error", detalle: resultado.motivo });
+    } else {
+      // `intentos` ya cuenta este (lo suma el arriendo): la espera crece con cada fallo y respeta la franja horaria.
+      await this.guardar(envio.id, { proximoIntentoEn: proximoMomentoPermitido(new Date(ahora.getTime() + esperaDeReintentoMs(envio.intentos)), franja), detalle: resultado.motivo });
+    }
+    return false;
+  }
+
+  private async guardar(envioId: string, cambios: Cambios<EnvioWhatsapp>): Promise<void> {
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      await this.envios.actualizarParcial(envioId, cambios, tx);
+      await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
+    });
+  }
+
+  // Los recordatorios los dispara el tiempo, no un anuncio: en cada pasada se buscan las alertas abiertas a las que ya les toca
+  // el siguiente y se deja en el buzón. La unicidad de (alerta, número) hace que dos pasadas a la vez no creen el mismo. Solo
+  // lee el estado de las alertas: no toma el bloqueo de ninguna regla. Devuelve cuántos creó.
+  async crearRecordatorios(ahora: Date = new Date()): Promise<number> {
+    const conf = await this.configuracion.obtener();
+    const franja = { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta };
+    const configs = new Map<ReglaDeFamilia, ConfigDeRegla>();
+    let creados = 0;
+    for (const c of await this.envios.candidatosARecordar(REGLAS_DE_FAMILIA)) {
+      if (!configs.has(c.regla)) configs.set(c.regla, await this.automatizaciones.obtenerConfig(c.regla));
+      const config = configs.get(c.regla) as ConfigDeRegla;
+      if (!recordatorioCorresponde({ config, abiertaEn: c.abiertaEn, activadoDesde: conf.whatsappActivadoDesde, ultimo: c.ultimo, inicialEnviado: c.inicialEnviado, recordatoriosHechos: c.recordatoriosHechos, hayPendiente: c.hayPendiente, ahora })) continue;
+
+      creados += await this.unitOfWork.runInTransaction(async (tx) => {
+        // Se vuelve a mirar dentro de la transacción: la alerta pudo cerrarse mientras tanto y el nivel es el de hoy.
+        const alerta = await this.destinos.estadoDeAlerta(c.alertaId, tx);
+        if (!alerta?.abierta) return 0;
+        const destino = await this.destinos.destinoDe(c.alumnoId, c.cursoId, tx);
+        const telefono = telefonoParaMeta(destino?.telefono ?? null);
+        if (!destino || !telefono) return 0;
+        const envio: EnvioWhatsapp = {
+          id: randomUUID(),
+          alertaId: c.alertaId,
+          numero: c.siguienteNumero,
+          regla: c.regla,
+          alumnoId: c.alumnoId,
+          padreId: destino.padreId,
+          telefono,
+          plantilla: plantillaPara(c.regla, c.siguienteNumero),
+          parametros: parametrosDePlantilla({ regla: c.regla, responsable: destino.responsable, alumno: destino.alumno, nivel: alerta.nivel, curso: destino.curso }),
+          estado: "pendiente",
+          intentos: 0,
+          proximoIntentoEn: proximoMomentoPermitido(ahora, franja),
+          mensajeIdMeta: null,
+          detalle: null,
+          creadoEn: ahora,
+          enviadoEn: null,
+        };
+        if (!(await this.envios.crearSiNoExiste(envio, tx))) return 0;
+        await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
+        return 1;
+      });
+    }
+    return creados;
   }
 }

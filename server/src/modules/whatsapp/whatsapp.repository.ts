@@ -14,6 +14,8 @@ export interface CandidatoARecordar {
   ultimo: { estado: EstadoEnvio; creadoEn: Date; enviadoEn: Date | null } | null;
   inicialEnviado: boolean;
   recordatoriosHechos: number;
+  // El número del próximo envío de la alerta: uno más que el mayor usado (los omitidos también ocupan su número).
+  siguienteNumero: number;
   hayPendiente: boolean;
 }
 
