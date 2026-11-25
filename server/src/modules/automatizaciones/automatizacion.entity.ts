@@ -84,6 +84,11 @@ export interface ConfigDeRegla {
   activa: boolean;
   umbral: number;
   ultimaRevisionEn: Date | null;
+  // Aviso por WhatsApp a la familia (solo deuda e inasistencias; ver el módulo whatsapp).
+  avisarPorWhatsapp: boolean;
+  diasEntreAvisos: number;
+  recordarCadaDias: number | null;
+  maximoDeRecordatorios: number;
 }
 
 export interface AlertaAutomatica {

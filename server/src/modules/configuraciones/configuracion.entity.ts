@@ -7,4 +7,9 @@ export interface Configuracion {
   valorCuota: number | null;
   // Día del mes en que vencen las cuotas que se generen de acá en adelante (1 a 28).
   diaVencimiento: number;
+  // WhatsApp: desde cuándo el sistema está conectado de verdad (null = nunca: solo se registra) y la franja de envío
+  // (hora de Argentina, horaDesde ≤ hora < horaHasta).
+  whatsappActivadoDesde: Date | null;
+  whatsappHoraDesde: number;
+  whatsappHoraHasta: number;
 }

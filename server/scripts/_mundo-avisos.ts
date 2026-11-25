@@ -50,7 +50,8 @@ export async function limpiarMundo(prisma: PrismaClient): Promise<void> {
   await prisma.cuota.deleteMany({ where: deAlumnos });
   await prisma.asistencia.deleteMany({ where: { OR: [deCursos, deAlumnos] } });
   await prisma.calificacion.deleteMany({ where: { OR: [{ evaluacion: deCursos }, deAlumnos] } });
-  // Las alertas van antes que las evaluaciones: una alerta de "evaluación sin notas" la referencia.
+  // Los envíos de WhatsApp van antes que sus alertas, y estas antes que las evaluaciones: una alerta de "evaluación sin notas" la referencia.
+  await prisma.envioWhatsapp.deleteMany({ where: { alerta: { OR: [deAlumnos, deCursos, { evaluacion: deCursos }] } } });
   await prisma.alertaAutomatica.deleteMany({ where: { OR: [deAlumnos, deCursos, { evaluacion: deCursos }] } });
   await prisma.evaluacion.deleteMany({ where: deCursos });
   await prisma.notaCierre.deleteMany({ where: { OR: [deCursos, deAlumnos] } });

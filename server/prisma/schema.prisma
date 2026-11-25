@@ -461,6 +461,11 @@ model Configuracion {
   valorCuota Float?
   // Día del mes en que vencen las cuotas que se generen de acá en adelante (1 a 28).
   diaVencimiento Int @default(10)
+  // WhatsApp: desde cuándo el sistema está conectado de verdad (null = nunca: solo se registra) y franja horaria de envío
+  // (hora de Argentina, horaDesde ≤ hora < horaHasta).
+  whatsappActivadoDesde DateTime?
+  whatsappHoraDesde     Int       @default(9)
+  whatsappHoraHasta     Int       @default(20)
 }
 
 // Una sesión por inicio de sesión (por dispositivo). El token lleva su id (`sid`) y solo vale mientras la
@@ -563,6 +568,39 @@ model Automatizacion {
   activa           Boolean   @default(true)
   umbral           Int
   ultimaRevisionEn DateTime?
+  // Aviso por WhatsApp a la familia (solo deuda e inasistencias): interruptor, mínimo de días entre avisos del mismo caso,
+  // cada cuántos días recordar mientras siga la situación (null = no recordar) y cuántos recordatorios como máximo.
+  avisarPorWhatsapp     Boolean @default(false)
+  diasEntreAvisos       Int     @default(7)
+  recordarCadaDias      Int?
+  maximoDeRecordatorios Int     @default(3)
+}
+
+// Buzón de salida de WhatsApp: un mensaje por alerta y número (0 = aviso inicial, 1… = recordatorios). Se crea en la misma
+// transacción que abre la alerta y un enviador aparte lo manda. `alumnoId` y `padreId` son texto sin FK: el historial
+// sobrevive a un borrado.
+model EnvioWhatsapp {
+  id               String    @id
+  alertaId         String
+  numero           Int       @default(0)
+  regla            String
+  alumnoId         String
+  padreId          String?
+  telefono         String?
+  plantilla        String
+  parametros       Json
+  estado           String
+  intentos         Int       @default(0)
+  proximoIntentoEn DateTime
+  mensajeIdMeta    String?   @unique
+  detalle          String?
+  creadoEn         DateTime  @default(now())
+  enviadoEn        DateTime?
+
+  alerta AlertaAutomatica @relation(fields: [alertaId], references: [id], onDelete: Restrict)
+
+  @@unique([alertaId, numero])
+  @@index([estado, proximoIntentoEn])
 }
 
 // Registro permanente de alertas: una fila por episodio (abierta → resuelta). Es la fuente de verdad de qué alertas están
@@ -583,6 +621,7 @@ model AlertaAutomatica {
   alumno     Alumno?     @relation(fields: [alumnoId], references: [id], onDelete: Restrict)
   curso      Curso?      @relation(fields: [cursoId], references: [id])
   evaluacion Evaluacion? @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  envios     EnvioWhatsapp[]
 
   @@index([regla, resueltaEn])
   @@index([alumnoId])
