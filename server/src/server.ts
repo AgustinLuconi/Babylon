@@ -30,6 +30,7 @@ import { iniciarAvisosPeriodicos } from "./modules/notificaciones/notificacion.s
 import { automatizacionRoutes } from "./modules/automatizaciones/automatizacion.routes";
 import { iniciarAutomatizaciones } from "./modules/automatizaciones/automatizacion.scheduler";
 import { iniciarWhatsapp } from "./modules/whatsapp/whatsapp.scheduler";
+import { whatsappRoutes } from "./modules/whatsapp/whatsapp.routes";
 
 const app = express();
 
@@ -59,6 +60,7 @@ app.use("/api/chats", chatRoutes(container.chatController));
 app.use("/api/reportes", reporteRoutes(container.reporteController));
 app.use("/api/notificaciones", notificacionRoutes(container.notificacionController));
 app.use("/api/automatizaciones", automatizacionRoutes(container.automatizacionController));
+app.use("/api/whatsapp", whatsappRoutes(container.whatsappController));
 app.use("/api/tiempo-real", tiempoRealRoutes(container.canalEnVivo, container.validadorDeSesion));
 
 app.use(errorHandler);

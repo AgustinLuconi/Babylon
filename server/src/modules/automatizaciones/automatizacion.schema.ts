@@ -5,9 +5,14 @@ export const actualizarAutomatizacionSchema = z
   .object({
     activa: z.boolean({ error: "El interruptor tiene que ser verdadero o falso" }).optional(),
     umbral: z.number({ error: "El número tiene que ser un número" }).int("El número tiene que ser entero").optional(),
+    // Aviso por WhatsApp a la familia (solo las reglas que le avisan a la familia; el rango lo valida el service).
+    avisarPorWhatsapp: z.boolean({ error: "El aviso por WhatsApp tiene que ser verdadero o falso" }).optional(),
+    diasEntreAvisos: z.number({ error: "Los días entre avisos tienen que ser un número" }).int("Los días entre avisos tienen que ser un número entero").optional(),
+    recordarCadaDias: z.number({ error: "Los días entre recordatorios tienen que ser un número o estar vacíos" }).int("Los días entre recordatorios tienen que ser un número entero").nullable().optional(),
+    maximoDeRecordatorios: z.number({ error: "El máximo de recordatorios tiene que ser un número" }).int("El máximo de recordatorios tiene que ser un número entero").optional(),
   })
   .strict()
-  .refine((d) => d.activa !== undefined || d.umbral !== undefined, { message: "Indicá qué querés cambiar: el interruptor o el número" });
+  .refine((d) => Object.values(d).some((v) => v !== undefined), { message: "Indicá qué querés cambiar" });
 
 export type ActualizarAutomatizacionInput = z.infer<typeof actualizarAutomatizacionSchema>;
 

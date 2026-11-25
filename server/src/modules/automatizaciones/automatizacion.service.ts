@@ -25,6 +25,12 @@ export interface ReglaConEstado {
   umbral: number;
   enAlerta: number;
   ultimaRevisionEn: Date | null;
+  // Aviso por WhatsApp a la familia (solo si `avisaFamilia`).
+  avisaFamilia: boolean;
+  avisarPorWhatsapp: boolean;
+  diasEntreAvisos: number;
+  recordarCadaDias: number | null;
+  maximoDeRecordatorios: number;
 }
 
 export interface AlertaDelHistorial {
@@ -122,6 +128,11 @@ export class AutomatizacionService {
       umbral: config.umbral,
       enAlerta: await this.repo.contarAbiertas(regla, tx),
       ultimaRevisionEn: config.ultimaRevisionEn,
+      avisaFamilia: def.avisaFamilia,
+      avisarPorWhatsapp: config.avisarPorWhatsapp,
+      diasEntreAvisos: config.diasEntreAvisos,
+      recordarCadaDias: config.recordarCadaDias,
+      maximoDeRecordatorios: config.maximoDeRecordatorios,
     };
   }
 
@@ -140,13 +151,35 @@ export class AutomatizacionService {
     if (cambios.umbral !== undefined && (cambios.umbral < def.umbralMinimo || cambios.umbral > def.umbralMaximo)) {
       throw new ValidationError(`El número tiene que estar entre ${def.umbralMinimo} y ${def.umbralMaximo}`);
     }
+    const { activa, umbral, ...deWhatsapp } = cambios;
+    const tocaWhatsapp = Object.values(deWhatsapp).some((v) => v !== undefined);
+    if (tocaWhatsapp && !def.avisaFamilia) throw new ValidationError("Esta regla no le avisa a la familia: no tiene aviso por WhatsApp");
+    const rango = (valor: number | null | undefined, minimo: number, maximo: number, etiqueta: string) => {
+      if (valor !== undefined && valor !== null && (valor < minimo || valor > maximo)) throw new ValidationError(`${etiqueta} tiene que estar entre ${minimo} y ${maximo}`);
+    };
+    rango(cambios.diasEntreAvisos, 1, 90, "Los días entre avisos");
+    rango(cambios.recordarCadaDias, 2, 90, "Los días entre recordatorios");
+    rango(cambios.maximoDeRecordatorios, 1, 10, "El máximo de recordatorios");
     return this.unitOfWork.runInTransaction(async (tx) => {
       await this.repo.bloquearRegla(regla, tx);
       const antes = await this.repo.obtenerConfig(regla, tx);
-      await this.repo.actualizarConfig(regla, { ...(cambios.activa !== undefined && { activa: cambios.activa }), ...(cambios.umbral !== undefined && { umbral: cambios.umbral }) }, tx);
+      await this.repo.actualizarConfig(
+        regla,
+        {
+          ...(activa !== undefined && { activa }),
+          ...(umbral !== undefined && { umbral }),
+          ...(deWhatsapp.avisarPorWhatsapp !== undefined && { avisarPorWhatsapp: deWhatsapp.avisarPorWhatsapp }),
+          ...(deWhatsapp.diasEntreAvisos !== undefined && { diasEntreAvisos: deWhatsapp.diasEntreAvisos }),
+          ...(deWhatsapp.recordarCadaDias !== undefined && { recordarCadaDias: deWhatsapp.recordarCadaDias }),
+          ...(deWhatsapp.maximoDeRecordatorios !== undefined && { maximoDeRecordatorios: deWhatsapp.maximoDeRecordatorios }),
+        },
+        tx,
+      );
       const seApaga = cambios.activa === false && antes.activa;
       const cambiaElNumero = cambios.umbral !== undefined && cambios.umbral !== antes.umbral;
       await this.evaluar([regla], tx, seApaga ? "regla-apagada" : cambiaElNumero ? "cambio-de-numero" : "revision");
+      // Cambiar el aviso por WhatsApp o apagar/encender la regla: los recordatorios pendientes se revisan.
+      if (tocaWhatsapp || activa !== undefined) await this.anuncios.publicar("alertas.avisoConfigurado", { regla }, tx);
       await this.anuncios.publicar("datos.cambiaron", { dato: "automatizaciones", accion: "edicion", ids: {} }, tx);
       return this.conEstado(regla, tx);
     });

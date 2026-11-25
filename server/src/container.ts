@@ -68,6 +68,7 @@ import { PrismaEnvioWhatsappRepository } from "./modules/whatsapp/whatsapp.repos
 import { PrismaDestinosDeAviso } from "./modules/whatsapp/whatsapp.destinos.prisma";
 import { WhatsappService } from "./modules/whatsapp/whatsapp.service";
 import { suscribirWhatsapp } from "./modules/whatsapp/whatsapp.suscripciones";
+import { WhatsappController } from "./modules/whatsapp/whatsapp.controller";
 import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
 import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
 
@@ -219,4 +220,5 @@ export const container = {
   reporteController: new ReporteController(reporteService),
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
+  whatsappController: new WhatsappController(whatsappService),
 };

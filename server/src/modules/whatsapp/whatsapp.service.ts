@@ -8,7 +8,7 @@ import type { ConfiguracionRepository } from "../configuraciones/configuracion.r
 import type { EventosCambios } from "../cambios/cambio.eventos";
 import { ID_CONFIGURACION } from "../configuraciones/configuracion.entity";
 import type { DestinosDeAviso } from "./whatsapp.destinos";
-import type { EnvioWhatsapp, FranjaHoraria, ReglaDeFamilia } from "./whatsapp.entity";
+import type { EnvioWhatsapp, EstadoEnvio, FranjaHoraria, ModoWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
 import type { Mensajero } from "./whatsapp.mensajero";
 import {
   decidirAvisoInicial,
@@ -25,6 +25,28 @@ import type { EnvioWhatsappRepository } from "./whatsapp.repository";
 
 const REGLAS_DE_FAMILIA: ReglaDeFamilia[] = ["deuda_cuotas", "inasistencias_seguidas"];
 const LOTE_DE_ENVIO = 20;
+const ENVIOS_POR_PAGINA = 20;
+
+export interface EstadoWhatsapp {
+  modo: ModoWhatsapp;
+  activadoDesde: Date | null;
+  horaDesde: number;
+  horaHasta: number;
+}
+
+export interface EnvioDelListado {
+  id: string;
+  numero: number;
+  regla: ReglaDeFamilia;
+  plantilla: PlantillaId;
+  estado: EstadoEnvio;
+  detalle: string | null;
+  alumnoNombre: string | null;
+  responsableNombre: string | null;
+  telefonoFinal: string | null;
+  creadoEn: Date;
+  enviadoEn: Date | null;
+}
 const esReglaDeFamilia = (regla: string): regla is ReglaDeFamilia => (REGLAS_DE_FAMILIA as string[]).includes(regla);
 
 export class WhatsappService {
@@ -67,12 +89,51 @@ export class WhatsappService {
 
   // Si el sistema ya está conectado de verdad (hay credenciales) y todavía no se había fijado, desde ahora cuenta como activado:
   // lo que se registró antes de conectar (modo registro) queda como historia y nunca genera recordatorios reales.
-  async fijarActivacionSiCorresponde(ahora: Date = new Date()): Promise<void> {
+  async fijarActivacionSiCorresponde(ahora: Date = new Date(), txActual?: unknown): Promise<void> {
     if (this.mensajero.modo === "sin-conectar") return;
-    await this.unitOfWork.runInTransaction(async (tx) => {
+    const fijar = async (tx: unknown) => {
       const conf = await this.configuracion.obtener(tx);
       if (conf.whatsappActivadoDesde === null) await this.configuracion.actualizarParcial(ID_CONFIGURACION, { whatsappActivadoDesde: ahora }, tx);
+    };
+    if (txActual !== undefined) await fijar(txActual);
+    else await this.unitOfWork.runInTransaction(fijar);
+  }
+
+  // El administrador cambió el aviso por WhatsApp de una regla (o la encendió o apagó): los recordatorios pendientes que ya no
+  // corresponden se cancelan, y al encender el aviso con el sistema conectado queda fijada la fecha de activación. Corre dentro
+  // de la transacción del cambio.
+  async alCambiarElAviso(regla: string, tx: unknown): Promise<void> {
+    if (!esReglaDeFamilia(regla)) return;
+    const config = await this.automatizaciones.obtenerConfig(regla, tx);
+    if (!config.activa || !config.avisarPorWhatsapp || config.recordarCadaDias === null) {
+      if ((await this.envios.cancelarRecordatoriosPendientes(regla, "Recordatorios desactivados", tx)) > 0) {
+        await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
+      }
+    }
+    if (config.activa && config.avisarPorWhatsapp) await this.fijarActivacionSiCorresponde(new Date(), tx);
+  }
+
+  async estado(): Promise<EstadoWhatsapp> {
+    const conf = await this.configuracion.obtener();
+    return { modo: this.mensajero.modo, activadoDesde: conf.whatsappActivadoDesde, horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta };
+  }
+
+  async actualizarHorario(franja: FranjaHoraria): Promise<EstadoWhatsapp> {
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      await this.configuracion.actualizarParcial(ID_CONFIGURACION, { whatsappHoraDesde: franja.horaDesde, whatsappHoraHasta: franja.horaHasta }, tx);
+      await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "edicion", ids: {} }, tx);
     });
+    return this.estado();
+  }
+
+  // Los envíos más nuevos primero. Nunca devuelve el teléfono completo (solo cómo termina) ni el id de Meta.
+  async listarEnvios(pagina: number): Promise<{ envios: EnvioDelListado[]; total: number; porPagina: number }> {
+    const { filas, total } = await this.envios.listarRecientes(pagina, ENVIOS_POR_PAGINA);
+    return {
+      total,
+      porPagina: ENVIOS_POR_PAGINA,
+      envios: filas.map((f) => ({ id: f.id, numero: f.numero, regla: f.regla, plantilla: f.plantilla, estado: f.estado, detalle: f.detalle, alumnoNombre: f.alumnoNombre, responsableNombre: f.responsableNombre, telefonoFinal: f.telefono ? f.telefono.slice(-4) : null, creadoEn: f.creadoEn, enviadoEn: f.enviadoEn })),
+    };
   }
 
   // Manda lo pendiente cuyo momento llegó, siempre dentro de la franja horaria. Los envíos se arriendan antes de llamar a Meta
