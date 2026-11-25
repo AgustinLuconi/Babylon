@@ -96,7 +96,7 @@ export function EnviosDeWhatsapp() {
                       <td>{e.responsableNombre ?? "—"}</td>
                       <td>{REGLA_LABELS[e.regla]}</td>
                       <td>{e.numero === 0 ? "Aviso" : `Recordatorio ${e.numero}`}</td>
-                      <td>{ESTADO_LABELS[e.estado]}</td>
+                      <td>{e.registrado ? "Registrado (no se envió)" : ESTADO_LABELS[e.estado]}</td>
                       <td className="tnum">{e.telefonoFinal ? `…${e.telefonoFinal}` : "—"}</td>
                       <td>{e.detalle ?? "—"}</td>
                     </tr>

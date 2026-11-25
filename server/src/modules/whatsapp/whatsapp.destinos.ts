@@ -13,5 +13,5 @@ export interface DestinoDeAviso {
 export interface DestinosDeAviso {
   destinoDe(alumnoId: string, cursoId: string | null, tx?: unknown): Promise<DestinoDeAviso | null>;
   // null si la alerta no existe.
-  estadoDeAlerta(alertaId: string, tx?: unknown): Promise<{ abierta: boolean; nivel: number } | null>;
+  estadoDeAlerta(alertaId: string, tx?: unknown): Promise<{ abierta: boolean; nivel: number; cursoId: string | null } | null>;
 }

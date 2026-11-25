@@ -44,7 +44,7 @@ export function decidirAvisoInicial(a: { config: ConfigDeAviso; abiertaEn: Date;
   return { crear: true };
 }
 
-// ¿Toca el siguiente recordatorio de una alerta que sigue abierta? Se cuenta desde el último envío realmente enviado.
+// ¿Toca el siguiente recordatorio de una alerta que sigue abierta? Se cuenta desde el último envío del caso (haya salido o no).
 export function recordatorioCorresponde(a: {
   config: ConfigDeAviso;
   abiertaEn: Date;
@@ -59,8 +59,11 @@ export function recordatorioCorresponde(a: {
   if (!config.avisarPorWhatsapp || config.recordarCadaDias === null) return false;
   if (!a.inicialEnviado || a.hayPendiente || a.recordatoriosHechos >= config.maximoDeRecordatorios) return false;
   if (!alertaElegible(a.abiertaEn, a.activadoDesde)) return false;
-  if (!a.ultimo?.enviadoEn) return false;
-  return a.ahora.getTime() - a.ultimo.enviadoEn.getTime() >= config.recordarCadaDias * DIA;
+  if (!a.ultimo) return false;
+  // El plazo corre desde que el último envío salió o, si nunca salió (falló, se omitió), desde que se creó: así un recordatorio que
+  // falla no se vuelve a crear cada minuto, espera el mismo plazo que uno que salió.
+  const desde = a.ultimo.enviadoEn ?? a.ultimo.creadoEn;
+  return a.ahora.getTime() - desde.getTime() >= config.recordarCadaDias * DIA;
 }
 
 const ESPERAS_MIN = [1, 5, 15, 60, 180];

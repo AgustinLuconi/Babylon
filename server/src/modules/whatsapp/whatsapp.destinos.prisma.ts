@@ -22,8 +22,8 @@ export class PrismaDestinosDeAviso implements DestinosDeAviso {
     };
   }
 
-  async estadoDeAlerta(alertaId: string, tx?: unknown): Promise<{ abierta: boolean; nivel: number } | null> {
-    const alerta = await this.client(tx).alertaAutomatica.findUnique({ where: { id: alertaId }, select: { resueltaEn: true, nivel: true } });
-    return alerta ? { abierta: alerta.resueltaEn === null, nivel: alerta.nivel } : null;
+  async estadoDeAlerta(alertaId: string, tx?: unknown): Promise<{ abierta: boolean; nivel: number; cursoId: string | null } | null> {
+    const alerta = await this.client(tx).alertaAutomatica.findUnique({ where: { id: alertaId }, select: { resueltaEn: true, nivel: true, cursoId: true } });
+    return alerta ? { abierta: alerta.resueltaEn === null, nivel: alerta.nivel, cursoId: alerta.cursoId } : null;
   }
 }

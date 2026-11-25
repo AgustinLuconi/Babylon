@@ -84,7 +84,15 @@ describe("recordatorioCorresponde", () => {
     assert.equal(recordatorioCorresponde({ ...base, config: config({ recordarCadaDias: 3, avisarPorWhatsapp: false }) }), false);
   });
   test("alerta anterior a la activación, no", () => assert.equal(recordatorioCorresponde({ ...base, activadoDesde: hace(5 * DIA), abiertaEn: hace(10 * DIA) }), false));
-  test("se mide desde el envío real: sin enviadoEn no corresponde", () => assert.equal(recordatorioCorresponde({ ...base, ultimo: ultimo("pendiente", null) }), false));
+  test("un recordatorio que falló (sin enviadoEn) no se vuelve a crear antes de tiempo: el plazo se mide desde que se creó", () => {
+    const fallido = (hace: number) => ({ estado: "error" as const, creadoEn: hace === 0 ? ahora : new Date(ahora.getTime() - hace), enviadoEn: null });
+    assert.equal(recordatorioCorresponde({ ...base, ultimo: fallido(60_000) }), false); // hace un minuto: el bucle de reintentos se frena
+    assert.equal(recordatorioCorresponde({ ...base, ultimo: fallido(3 * DIA - 1000) }), false);
+    assert.equal(recordatorioCorresponde({ ...base, ultimo: fallido(3 * DIA) }), true);
+  });
+  test("un recordatorio omitido tampoco se recrea antes de tiempo", () => {
+    assert.equal(recordatorioCorresponde({ ...base, ultimo: { estado: "omitido", creadoEn: hace(DIA), enviadoEn: null } }), false);
+  });
   test("sin ningún envío previo, no", () => assert.equal(recordatorioCorresponde({ ...base, ultimo: null }), false));
 });
 

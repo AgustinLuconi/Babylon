@@ -21,6 +21,8 @@ export interface EnvioDeWhatsapp {
   responsableNombre: string | null;
   // Solo cómo termina el teléfono: nunca el número completo.
   telefonoFinal: string | null;
+  // true: no salió nada de verdad (el sistema no estaba conectado y solo se registró).
+  registrado: boolean;
   creadoEn: string;
   enviadoEn: string | null;
 }

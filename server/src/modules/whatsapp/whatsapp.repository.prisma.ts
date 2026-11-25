@@ -26,8 +26,9 @@ const aEnvio = (f: Fila): EnvioWhatsapp => ({
 const aDatos = (e: EnvioWhatsapp) => ({ ...e, parametros: e.parametros as Prisma.InputJsonValue });
 
 const ARRIENDO_MS = 5 * 60_000;
-const SALIERON: EstadoEnvio[] = ["pendiente", "enviado", "entregado", "leido"];
 const ENVIADOS: EstadoEnvio[] = ["enviado", "entregado", "leido"];
+// El mensajero de registro (sin conexión con Meta) deja ids que empiezan así: nunca salió nada de verdad.
+const PREFIJO_DE_REGISTRO = "registro:";
 
 export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -84,8 +85,18 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
   }
 
   async ultimoEnvioDelCaso(regla: ReglaDeFamilia, alumnoId: string, cursoId: string | null, tx?: unknown): Promise<Date | null> {
+    // Cuenta lo que salió, o lo que va a salir: un pendiente solo si su alerta sigue abierta (si se cerró va a quedar omitido y no
+    // tiene que bloquear al aviso de la alerta reabierta). Lo que solo se registró (sin conexión) no es un aviso que salió.
     const fila = await this.client(tx).envioWhatsapp.findFirst({
-      where: { regla, alumnoId, estado: { in: SALIERON }, alerta: { cursoId } },
+      where: {
+        regla,
+        alumnoId,
+        alerta: { cursoId },
+        AND: [
+          { OR: [{ estado: { in: ENVIADOS } }, { estado: "pendiente", alerta: { resueltaEn: null } }] },
+          { OR: [{ mensajeIdMeta: null }, { NOT: { mensajeIdMeta: { startsWith: PREFIJO_DE_REGISTRO } } }] },
+        ],
+      },
       orderBy: { creadoEn: "desc" },
       select: { creadoEn: true },
     });
@@ -124,15 +135,25 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
     return count;
   }
 
+  // Se mira el CASO (regla, alumno, curso), no solo la alerta: una alerta que se reabre (por apagar y prender la regla, o porque el
+  // alumno vuelve a faltar) no reinicia el máximo de recordatorios ni pierde el aviso inicial que ya salió para ese caso. Lo que
+  // solo se registró (sin conexión) no cuenta. Un recordatorio que falló o se omitió cuenta igual: el siguiente espera el mismo plazo.
   async candidatosARecordar(reglas: ReglaDeFamilia[], tx?: unknown): Promise<CandidatoARecordar[]> {
-    const alertas = await this.client(tx).alertaAutomatica.findMany({
-      where: { regla: { in: reglas }, resueltaEn: null, alumnoId: { not: null } },
-      include: { envios: { select: { numero: true, estado: true, creadoEn: true, enviadoEn: true }, orderBy: { numero: "asc" } } },
+    const db = this.client(tx);
+    const alertas = await db.alertaAutomatica.findMany({ where: { regla: { in: reglas }, resueltaEn: null, alumnoId: { not: null } } });
+    if (alertas.length === 0) return [];
+    const envios = await db.envioWhatsapp.findMany({
+      where: { regla: { in: reglas }, alumnoId: { in: alertas.map((a) => a.alumnoId as string) } },
+      include: { alerta: { select: { cursoId: true } } },
+      orderBy: [{ creadoEn: "asc" }, { numero: "asc" }],
     });
+    const delCaso = (regla: string, alumnoId: string, cursoId: string | null) => envios.filter((e) => e.regla === regla && e.alumnoId === alumnoId && e.alerta.cursoId === cursoId);
     return alertas.map((a) => {
-      const envios = a.envios.map((e) => ({ ...e, estado: e.estado as EstadoEnvio }));
-      const conEnvio = envios.filter((e) => e.enviadoEn !== null);
-      const ultimo = conEnvio.length > 0 ? conEnvio[conEnvio.length - 1] : null;
+      const caso = delCaso(a.regla, a.alumnoId as string, a.cursoId);
+      const reales = caso.filter((e) => !e.mensajeIdMeta?.startsWith(PREFIJO_DE_REGISTRO));
+      const propios = envios.filter((e) => e.alertaId === a.id);
+      const conPlazo = reales.filter((e) => e.estado !== "sin-telefono");
+      const ultimo = conPlazo.length > 0 ? conPlazo[conPlazo.length - 1] : null;
       return {
         alertaId: a.id,
         regla: a.regla as ReglaDeFamilia,
@@ -140,11 +161,12 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
         cursoId: a.cursoId,
         nivel: a.nivel,
         abiertaEn: a.abiertaEn,
-        ultimo: ultimo && { estado: ultimo.estado, creadoEn: ultimo.creadoEn, enviadoEn: ultimo.enviadoEn },
-        inicialEnviado: envios.some((e) => e.numero === 0 && ENVIADOS.includes(e.estado)),
-        recordatoriosHechos: envios.filter((e) => e.numero > 0 && [...SALIERON, "fallido" as EstadoEnvio].includes(e.estado)).length,
-        siguienteNumero: envios.reduce((mayor, e) => Math.max(mayor, e.numero), -1) + 1,
-        hayPendiente: envios.some((e) => e.estado === "pendiente"),
+        ultimo: ultimo && { estado: ultimo.estado as EstadoEnvio, creadoEn: ultimo.creadoEn, enviadoEn: ultimo.enviadoEn },
+        inicialEnviado: reales.some((e) => e.numero === 0 && ENVIADOS.includes(e.estado as EstadoEnvio)),
+        recordatoriosHechos: reales.filter((e) => e.numero > 0).length,
+        // Nunca un número 0 (sería un aviso inicial): una alerta reabierta sin aviso propio arranca en el recordatorio 1.
+        siguienteNumero: Math.max(1, propios.reduce((mayor, e) => Math.max(mayor, e.numero), -1) + 1),
+        hayPendiente: propios.some((e) => e.estado === "pendiente"),
       };
     });
   }

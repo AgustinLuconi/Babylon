@@ -26,7 +26,8 @@ export function AvisoPorWhatsapp({ regla, estado }: { regla: ReglaConEstado; est
   const maximoValido = entero(maximo, 1, 10);
   const valido = diasValido !== null && recordarValido !== null && maximoValido !== null;
   const cambio = dias !== String(regla.diasEntreAvisos) || recordar !== (regla.recordarCadaDias === null ? "" : String(regla.recordarCadaDias)) || maximo !== String(regla.maximoDeRecordatorios);
-  useSinGuardar(cambio);
+  // Con el aviso apagado el formulario no se ve: lo escrito sin guardar no cuenta (no hay nada visible que proteger).
+  useSinGuardar(regla.avisarPorWhatsapp && cambio);
 
   const error = actualizar.error instanceof ApiError ? actualizar.error.message : actualizar.isError ? "No se pudo guardar" : null;
 

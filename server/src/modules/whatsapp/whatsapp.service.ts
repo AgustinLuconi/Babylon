@@ -25,7 +25,8 @@ import {
 import type { EnvioWhatsappRepository } from "./whatsapp.repository";
 
 const REGLAS_DE_FAMILIA: ReglaDeFamilia[] = ["deuda_cuotas", "inasistencias_seguidas"];
-const LOTE_DE_ENVIO = 20;
+// Con 15 s de espera como máximo por mensaje, un lote de 10 termina mucho antes de que venza el arriendo de 5 minutos.
+const LOTE_DE_ENVIO = 10;
 
 // Qué estados pueden pasar a cuál por lo que informa Meta (nunca hacia atrás).
 const PUEDE_PASAR: Record<"entregado" | "leido" | "fallido", EstadoEnvio[]> = {
@@ -53,6 +54,8 @@ export interface EnvioDelListado {
   alumnoNombre: string | null;
   responsableNombre: string | null;
   telefonoFinal: string | null;
+  // true: no salió nada de verdad (el sistema no estaba conectado y solo se registró).
+  registrado: boolean;
   creadoEn: Date;
   enviadoEn: Date | null;
 }
@@ -159,22 +162,37 @@ export class WhatsappService {
     return {
       total,
       porPagina: ENVIOS_POR_PAGINA,
-      envios: filas.map((f) => ({ id: f.id, numero: f.numero, regla: f.regla, plantilla: f.plantilla, estado: f.estado, detalle: f.detalle, alumnoNombre: f.alumnoNombre, responsableNombre: f.responsableNombre, telefonoFinal: f.telefono ? f.telefono.slice(-4) : null, creadoEn: f.creadoEn, enviadoEn: f.enviadoEn })),
+      envios: filas.map((f) => ({ id: f.id, numero: f.numero, regla: f.regla, plantilla: f.plantilla, estado: f.estado, detalle: f.detalle, alumnoNombre: f.alumnoNombre, responsableNombre: f.responsableNombre, telefonoFinal: f.telefono ? f.telefono.slice(-4) : null, registrado: f.mensajeIdMeta?.startsWith("registro:") ?? false, creadoEn: f.creadoEn, enviadoEn: f.enviadoEn })),
     };
   }
 
   // Manda lo pendiente cuyo momento llegó, siempre dentro de la franja horaria. Los envíos se arriendan antes de llamar a Meta
   // (dos enviadores nunca toman el mismo) y la llamada se hace sin ninguna transacción abierta. Devuelve cuántos salieron.
   async enviarPendientes(ahora: Date = new Date()): Promise<number> {
-    const conf = await this.configuracion.obtener();
-    if (!dentroDeLaFranja(ahora, { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta })) return 0;
-    const lote = await this.envios.reclamarPendientes(ahora, LOTE_DE_ENVIO);
-    let enviados = 0;
-    for (const envio of lote) if (await this.enviarUno(envio, { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta }, ahora)) enviados++;
-    return enviados;
+    // Un mismo enviador no se pisa a sí mismo (el minuto, el envío inmediato…): si ya hay una pasada en curso, esta no hace nada.
+    if (this.enviando) return 0;
+    this.enviando = true;
+    try {
+      const conf = await this.configuracion.obtener();
+      const franja = { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta };
+      if (!dentroDeLaFranja(ahora, franja)) return 0;
+      const lote = await this.envios.reclamarPendientes(ahora, LOTE_DE_ENVIO);
+      let enviados = 0;
+      for (const envio of lote) if (await this.enviarUno(envio, franja, conf.whatsappActivadoDesde, ahora)) enviados++;
+      return enviados;
+    } finally {
+      this.enviando = false;
+    }
   }
 
-  private async enviarUno(envio: EnvioWhatsapp, franja: FranjaHoraria, ahora: Date): Promise<boolean> {
+  private enviando = false;
+
+  private async enviarUno(envio: EnvioWhatsapp, franja: FranjaHoraria, activadoDesde: Date | null, ahora: Date): Promise<boolean> {
+    // Nada retroactivo: con el sistema conectado, lo que se encoló antes de la conexión (modo registro) no sale.
+    if (this.mensajero.modo !== "sin-conectar" && activadoDesde !== null && envio.creadoEn.getTime() <= activadoDesde.getTime()) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "Anterior a la conexión con WhatsApp" });
+      return false;
+    }
     const alerta = await this.destinos.estadoDeAlerta(envio.alertaId);
     if (!alerta?.abierta) {
       await this.guardar(envio.id, { estado: "omitido", detalle: "La alerta ya no estaba abierta" });
@@ -190,14 +208,26 @@ export class WhatsappService {
       await this.guardar(envio.id, { estado: "omitido", detalle: "Recordatorios desactivados" });
       return false;
     }
-    if (!envio.telefono || !this.mensajero.permiteEnviarA(envio.telefono)) {
+    // Se manda al celular y al responsable de hoy, no a los de cuando se encoló: la secretaría pudo corregir un número mal cargado o
+    // cambiar de responsable al alumno mientras el aviso esperaba.
+    const destino = await this.destinos.destinoDe(envio.alumnoId, alerta.cursoId);
+    const telefono = telefonoParaMeta(destino?.telefono ?? null);
+    if (!destino || !telefono) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "El responsable ya no tiene un celular válido cargado" });
+      return false;
+    }
+    if (envio.padreId !== null && destino.padreId !== envio.padreId) {
+      await this.guardar(envio.id, { estado: "omitido", detalle: "Cambió el responsable del alumno" });
+      return false;
+    }
+    if (!this.mensajero.permiteEnviarA(telefono)) {
       await this.guardar(envio.id, { estado: "omitido", detalle: "entorno de prueba" });
       return false;
     }
 
-    const resultado = await this.mensajero.enviarPlantilla({ destino: envio.telefono, plantilla: envio.plantilla, idioma: "es_AR", parametros: envio.parametros });
+    const resultado = await this.mensajero.enviarPlantilla({ destino: telefono, plantilla: envio.plantilla, idioma: "es_AR", parametros: envio.parametros });
     if (resultado.ok) {
-      await this.guardar(envio.id, { estado: "enviado", mensajeIdMeta: resultado.mensajeId, enviadoEn: ahora, detalle: null });
+      await this.guardar(envio.id, { estado: "enviado", mensajeIdMeta: resultado.mensajeId, enviadoEn: ahora, detalle: null, telefono });
       return true;
     }
     if (resultado.definitivo || reintentosAgotados(envio.intentos, envio.creadoEn, ahora)) {
