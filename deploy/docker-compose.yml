@@ -1,0 +1,79 @@
+# Producción: lo que corre en el servidor. Las imágenes las construye GitHub Actions; acá solo se descargan.
+# Variables de este archivo (.env, al lado de este compose): TAG, DOMINIO, POSTGRES_PASSWORD (ver .env.example).
+# Variables de la API (api.env): JWT_SECRET, WhatsApp, etc. (ver api.env.example).
+#
+# Seguridad: SOLO el servicio "web" publica puertos (80 y 443). La base y la API no se publican: Docker se saltea ufw
+# con los puertos publicados, así que lo que no hace falta afuera no se publica.
+name: babylon-prod
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: babylon
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en deploy/.env}
+      POSTGRES_DB: babylon
+    # Ajustes pensados para 1 GB de RAM compartido con la API.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=30
+    volumes:
+      # En PostgreSQL 18 los datos viven en /var/lib/postgresql/18/docker: se monta un nivel más arriba que en la 16.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U babylon -d babylon"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 384m
+
+  api:
+    image: ghcr.io/agustinluconi/babylon-api:${TAG:?falta TAG en deploy/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: api.env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://babylon:${POSTGRES_PASSWORD}@postgres:5432/babylon?schema=public
+      CORS_ORIGIN: https://${DOMINIO:?falta DOMINIO en deploy/.env}
+      # Un solo proxy delante (el contenedor web): sin esto los límites de pedidos verían todos la misma IP.
+      TRUST_PROXY: "1"
+      # El tope del montón de Node queda por debajo del límite del contenedor.
+      NODE_OPTIONS: --max-old-space-size=256
+    mem_limit: 352m
+
+  web:
+    image: ghcr.io/agustinluconi/babylon-web:${TAG}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "${PUERTO_HTTP:-80}:80"
+      - "${PUERTO_HTTPS:-443}:443"
+      - "${PUERTO_HTTPS:-443}:443/udp"
+    volumes:
+      # Los certificados HTTPS: si se perdieran, Let's Encrypt limita cuántos se pueden pedir por semana.
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

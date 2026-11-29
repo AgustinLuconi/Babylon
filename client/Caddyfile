@@ -1,0 +1,35 @@
+# Entrada de producción. DOMINIO viene del compose: un nombre (app.babyloninstitute.com.ar) y Caddy pide solo el
+# certificado HTTPS; para probar en local se usa "http://localhost".
+{$DOMINIO} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Solo vale por HTTPS (con http://localhost el navegador lo ignora).
+		Strict-Transport-Security "max-age=15552000"
+		-Server
+	}
+
+	# La API (el servicio "api" del compose). flush_interval -1: la conexión en vivo (SSE) no se retiene en un búfer.
+	handle /api/* {
+		reverse_proxy api:4000 {
+			flush_interval -1
+		}
+	}
+
+	# La SPA: cualquier ruta que no sea un archivo cae en index.html (React Router resuelve la pantalla).
+	handle {
+		root * /srv
+		# Todo se revalida (ETag) salvo /assets, cuyos nombres llevan el hash del contenido y nunca cambian.
+		# Los dos matchers no se solapan a propósito: Caddy ordena los "header" por especificidad, no por el orden en que
+		# se escriben, y con uno general el de /assets quedaba pisado.
+		@inmutable path /assets/*
+		@revalidar not path /assets/*
+		header @inmutable Cache-Control "public, max-age=31536000, immutable"
+		header @revalidar Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

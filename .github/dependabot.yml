@@ -1,0 +1,8 @@
+# Propone (con un pull request, nunca solo) las versiones nuevas de las acciones de GitHub fijadas por hash en
+# .github/workflows/. Las dependencias de server/ y client/ no se tocan acá.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

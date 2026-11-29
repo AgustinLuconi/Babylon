@@ -1,0 +1,61 @@
+# Despliegue en producción (DonWeb, Docker Compose)
+
+Todo corre en un solo servidor (1 vCPU, ~1 GB de RAM, 14 GB de disco) con tres contenedores. Las imágenes **se construyen
+en GitHub Actions** (el servidor no compila nada) y el servidor solo las descarga. **Nunca se actualiza solo**: una
+persona corre `deploy.sh` a propósito.
+
+```
+Internet ─► web (Caddy: HTTPS + archivos del client + proxy /api) ─► api (Node 24, puerto 4000 interno) ─► postgres 18
+```
+
+| Pieza | Dónde vive |
+|---|---|
+| Imágenes | `ghcr.io/agustinluconi/babylon-api` y `babylon-web` (paquetes **públicos**: sin token) |
+| Construcción | `.github/workflows/imagenes.yml` (push a `main`/`despliegue-docker` o etiqueta `v*`) |
+| `server/Dockerfile`, `client/Dockerfile`, `client/Caddyfile` | receta de cada imagen |
+| `deploy/` | lo que se copia al servidor: `docker-compose.yml`, `deploy.sh`, `respaldar.sh`, `.env.example`, `api.env.example` |
+
+## Reglas que no se rompen
+
+- **Solo `web` publica puertos** (80/443). Docker se saltea `ufw` con los puertos publicados: si se publicara la base o la
+  API quedarían expuestas aunque `ufw` diga lo contrario.
+- **Los secretos viven solo en el servidor** (`deploy/.env` y `deploy/api.env`, `chmod 600`, no versionados). Las imágenes
+  son públicas y no llevan ninguno.
+- **Limpiar con `docker image prune -f`, nunca con `docker system prune --volumes`** (borraría la base de datos).
+- Los datos viven en volúmenes con nombre (`babylon-prod_postgres_data`, `babylon-prod_caddy_data`): no borrarlos. Los
+  certificados HTTPS están en `caddy_data` (Let's Encrypt limita cuántos se pueden pedir por semana).
+
+## Primera vez en el servidor
+
+1. Docker instalado (repositorio oficial) y `/etc/docker/daemon.json` con rotación de logs (`max-size 10m`, `max-file 3`).
+2. Copiar `deploy/` a `~/babylon/deploy` y crear los dos archivos de entorno a partir de los `.example`:
+   `POSTGRES_PASSWORD` con `openssl rand -hex 24`, `JWT_SECRET` con `openssl rand -base64 48`, `chmod 600`.
+3. Paquetes de GHCR en **público** (se crean privados la primera vez: GitHub → Packages → Package settings → Change visibility).
+4. `./deploy.sh sha-xxxxxxx` (la etiqueta que muestra la corrida de GitHub Actions).
+
+## Actualizar
+
+```bash
+cd ~/babylon/deploy
+./deploy.sh sha-1a2b3c4
+```
+
+Respalda la base, baja las imágenes, aplica las migraciones, reinicia, espera a que todo esté sano y limpia imágenes
+viejas. **Volver atrás:** `./deploy.sh <etiqueta anterior>` (la guarda en `.tag-anterior`). Volver el código atrás **no
+deshace una migración**: si la versión nueva migró la base, la anterior puede no funcionar; se restaura el respaldo.
+
+## Respaldos
+
+- `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` (14 días). Es un respaldo **en el mismo servidor**: no alcanza si
+  el servidor se pierde. Falta la copia afuera (pendiente).
+- Restaurar: `docker compose exec -T postgres pg_restore -U babylon -d babylon --clean --if-exists --no-owner < archivo.dump`
+
+## Para comprobar en el primer despliegue
+
+- **IP real del cliente:** que `Sesion.ip` (o el log de Caddy) muestre la IP de afuera y no `172.x`. Los límites de login
+  cuentan por IP: si todos llegaran con la IP de la red de Docker, 20 intentos fallidos en total bloquearían a todo el
+  instituto. (El DNS solo tiene registro A: solo entra IPv4.)
+- **WhatsApp:** sin `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID` en `api.env` el sistema solo registra lo que enviaría.
+  `WHATSAPP_ENTORNO=produccion` es lo único que manda a cualquier número: no ponerlo hasta estar listo.
+- **Primer administrador:** el servidor no crea usuarios al arrancar (ni usa `prisma/seed.ts`, que tiene cuentas de prueba
+  con contraseñas conocidas). Se parte de restaurar la base real o de crear la primera cuenta a mano.
