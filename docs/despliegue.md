@@ -45,6 +45,13 @@ Respalda la base, baja las imágenes, aplica las migraciones, reinicia, espera a
 viejas. **Volver atrás:** `./deploy.sh <etiqueta anterior>` (la guarda en `.tag-anterior`). Volver el código atrás **no
 deshace una migración**: si la versión nueva migró la base, la anterior puede no funcionar; se restaura el respaldo.
 
+**El `docker-compose.yml` del servidor es una copia a mano** (no hay repositorio ahí): una imagen nueva puede esperar variables
+que la copia vieja no pasa (así se cayó el sitio el 2026-11-29: Caddy sin `DOMINIO_RAIZ`). Por eso `deploy.sh`, antes de tocar
+nada, baja el `deploy/docker-compose.yml` del repositorio público en el commit de la etiqueta y lo compara con el del servidor:
+si difieren, muestra las diferencias y se detiene (se corrige copiando el del repositorio; para saltearlo a propósito,
+`OMITIR_COMPARACION=1 ./deploy.sh sha-xxxxxxx`). Si no puede bajarlo (sin red) avisa y sigue. Si cambia `deploy.sh` mismo,
+también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.com/AgustinLuconi/Babylon/<commit>/deploy/deploy.sh -o deploy.sh && chmod +x deploy.sh`.
+
 ## Respaldos
 
 - `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` (14 días). Es un respaldo **en el mismo servidor**: no alcanza si

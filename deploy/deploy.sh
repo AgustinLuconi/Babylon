@@ -12,6 +12,27 @@ if docker info >/dev/null 2>&1; then D=(docker); else D=(sudo docker); fi
 [ -f api.env ] || { echo "Falta deploy/api.env (copiarlo de api.env.example)." >&2; exit 1; }
 
 TAG_ANTERIOR="$(grep -E '^TAG=' .env | cut -d= -f2- || true)"
+
+# El docker-compose.yml del servidor es una copia a mano: las imágenes nuevas pueden esperar variables o servicios que la copia
+# vieja no trae (así se cayó el sitio una vez: Caddy sin DOMINIO_RAIZ). Antes de tocar nada se lo compara con el del repositorio
+# público en el commit de la etiqueta (sha-1a2b3c4 -> 1a2b3c4). Si difiere, se detiene; si no se puede comprobar, avisa y sigue.
+# Para saltear la comprobación a propósito:  OMITIR_COMPARACION=1 ./deploy.sh sha-xxxxxxx
+comprobar_compose() {
+  local etiqueta="$1" commit tmp
+  [[ "$etiqueta" =~ ^sha-([0-9a-f]{7,40})$ ]] || { echo "    (la etiqueta no es de un commit: no se compara el compose)"; return 0; }
+  commit="${BASH_REMATCH[1]}"; tmp="$(mktemp)"
+  if ! curl -fsS -m 20 "https://raw.githubusercontent.com/AgustinLuconi/Babylon/$commit/deploy/docker-compose.yml" -o "$tmp" 2>/dev/null; then
+    echo "AVISO: no pude bajar el compose del repositorio para compararlo; sigo sin comprobar." >&2; rm -f "$tmp"; return 0
+  fi
+  if diff -u docker-compose.yml "$tmp" >/dev/null; then echo "==> docker-compose.yml del servidor igual al del repositorio"; rm -f "$tmp"; return 0; fi
+  echo "ALTO: el docker-compose.yml de este servidor no coincide con el del repositorio en $etiqueta. Diferencias" >&2
+  echo "      (- servidor, + repositorio):" >&2
+  diff -u docker-compose.yml "$tmp" >&2 || true
+  echo "      Copiá el del repositorio (deploy/docker-compose.yml) y volvé a correr, o salteá a propósito con OMITIR_COMPARACION=1." >&2
+  rm -f "$tmp"; exit 1
+}
+if [ "${OMITIR_COMPARACION:-}" != "1" ]; then comprobar_compose "${1:-$TAG_ANTERIOR}"; fi
+
 if [ "${1:-}" != "" ]; then
   NUEVA="$1"
   if ! [[ "$NUEVA" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "Etiqueta inválida: $NUEVA" >&2; exit 1; fi
