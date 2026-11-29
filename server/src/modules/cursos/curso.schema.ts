@@ -33,12 +33,12 @@ const cupoSchema = z
   .min(1, "El cupo mínimo es 1")
   .max(50, "El cupo máximo es 50");
 
-const nivelSchema = z.enum(["kids", "teens_a1", "teens_a2", "adults_b1", "adults_b2", "cambridge_prep"]);
+const nivelIdSchema = z.string({ error: "Elegí el nivel" }).min(1, "Elegí el nivel");
 
 export const crearCursoSchema = z
   .object({
     nombre: textoRequerido("El nombre", 80),
-    nivel: nivelSchema,
+    nivelId: nivelIdSchema,
     profesorId: z.string().min(1, "El curso debe tener un profesor asignado"),
     // Opcional: si no se manda, el service lo asigna al ciclo activo. Solo se
     // manda explícito al importar cursos de un ciclo histórico (ej. 2025).
@@ -54,7 +54,7 @@ export type CrearCursoInput = z.infer<typeof crearCursoSchema>;
 export const actualizarCursoSchema = z
   .object({
     nombre: textoRequerido("El nombre", 80).optional(),
-    nivel: nivelSchema.optional(),
+    nivelId: nivelIdSchema.optional(),
     profesorId: z.string().min(1).optional(),
     aula: borrable(texto(30)),
     cupo: cupoSchema.optional(),

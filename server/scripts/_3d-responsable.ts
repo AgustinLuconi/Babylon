@@ -1,3 +1,4 @@
+// cubre: alumnos, padres
 // 3d, Tarea 5: responsable del alumno (inscripción atómica, alumno "propio", ficha existente, asignar o cambiar el
 // responsable y sincronización de nombre/apellido/DNI). Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

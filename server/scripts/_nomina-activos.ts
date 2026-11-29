@@ -1,3 +1,4 @@
+// cubre: cursos, alumnos
 // La nómina que ve el profesor (pantallas de carga) tiene solo alumnos activos: un alumno dado de baja deja de aparecer.
 // Administración y secretaría siguen viendo la nómina completa.
 import { PrismaClient } from "@prisma/client";

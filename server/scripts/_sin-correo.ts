@@ -1,3 +1,4 @@
+// cubre: usuarios, padres, profesores, sesiones
 // Sin correo, invitaciones, recuperación, verificación ni cambio de contraseña propio: las rutas ya no existen, las altas no
 // crean cuentas con contraseña de ficha y las cuentas de secretario y administrador exigen contraseña.
 // Requiere la API en :4000 (mundo prueba-tmp-av).

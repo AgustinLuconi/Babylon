@@ -1,3 +1,4 @@
+// cubre: version, tiempo-real
 // La señal `listo` de la conexión en vivo trae la versión del servidor. Reinicia la API con dos versiones distintas.
 import { execSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";

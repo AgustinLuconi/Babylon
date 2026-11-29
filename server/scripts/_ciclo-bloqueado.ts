@@ -1,3 +1,4 @@
+// cubre: rutas, ciclos, alumnos, asistencia, calificaciones, chats, configuracion, cuotas, cursos, niveles, observaciones, padres, profesores, usuarios, whatsapp, automatizaciones, documentos, notificaciones
 // Barrido de la API: con un ciclo bloqueado, toda ruta de escritura que toca algo del ciclo lo rechaza (409, o 400 cuando
 // el curso ni siquiera es del ciclo activo); con el ciclo abierto las mismas rutas funcionan; y cada ruta de escritura
 // de los módulos con datos de ciclo está clasificada (una ruta nueva sin clasificar hace fallar la batería).
@@ -7,6 +8,7 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { hoyISOEnArgentina } from "../src/core/fechas";
 import { ok } from "./_check";
+import { nivelIdPorNombre } from "./_nivel";
 import { CLAVE, crearMundo, email, limpiarMundo, P, type Mundo } from "./_mundo-avisos";
 
 const API = "http://localhost:4000";
@@ -27,6 +29,9 @@ async function pedir(metodo: string, ruta: string, rol: Rol, cuerpo?: unknown): 
   const texto = await r.text();
   return { status: r.status, texto, d: texto ? JSON.parse(texto) : null };
 }
+
+// Id del nivel "Kids" (se resuelve al empezar: los cursos de prueba lo necesitan).
+const NIVEL = { kids: "" };
 
 interface Contexto {
   m: Mundo;
@@ -53,7 +58,7 @@ const RECHAZADAS: Escritura[] = [
   { plantilla: "POST /api/ciclos/:id/pausas", rol: "admin", ruta: (c) => `/api/ciclos/${c.ciclo}/pausas`, cuerpo: () => ({ desde: "2099-07-20", hasta: "2099-07-31", nombre: "Pruebaav receso", tipo: "receso" }), bloqueado: [409], desbloqueado: [201] },
   { plantilla: "PATCH /api/ciclos/:id/pausas/:pausaId", rol: "admin", ruta: (c) => `/api/ciclos/${c.ciclo}/pausas/${c.pausaId}`, cuerpo: () => ({ nombre: "Pruebaav otra" }), bloqueado: [409], desbloqueado: [200] },
   { plantilla: "DELETE /api/ciclos/:id/pausas/:pausaId", rol: "admin", ruta: (c) => `/api/ciclos/${c.ciclo}/pausas/${c.pausaId}`, cuerpo: () => undefined, bloqueado: [409], desbloqueado: [204] },
-  { plantilla: "POST /api/cursos", rol: "admin", ruta: () => "/api/cursos", cuerpo: (c) => ({ nombre: "Pruebaav Nuevo", nivel: "kids", profesorId: c.m.profesorId, cicloId: c.ciclo, cupo: 10 }), bloqueado: [409], desbloqueado: [201] },
+  { plantilla: "POST /api/cursos", rol: "admin", ruta: () => "/api/cursos", cuerpo: (c) => ({ nombre: "Pruebaav Nuevo", nivelId: NIVEL.kids, profesorId: c.m.profesorId, cicloId: c.ciclo, cupo: 10 }), bloqueado: [409], desbloqueado: [201] },
   { plantilla: "PATCH /api/cursos/:id", rol: "admin", ruta: (c) => `/api/cursos/${c.curso}`, cuerpo: () => ({ cupo: 11 }), bloqueado: [409], desbloqueado: [200] },
   { plantilla: "POST /api/asistencia/masiva", rol: "profe", ruta: () => "/api/asistencia/masiva", cuerpo: (c) => ({ cursoId: c.curso, fecha: hoy, registros: [{ alumnoId: c.alumno, estado: "presente" }] }), bloqueado: [409], desbloqueado: [201, 200] },
   { plantilla: "POST /api/calificaciones/evaluaciones", rol: "profe", ruta: () => "/api/calificaciones/evaluaciones", cuerpo: (c) => ({ cursoId: c.curso, nombre: "Pruebaav otra", tipo: "examen", fecha: hoy, periodo: "julio" }), bloqueado: [409], desbloqueado: [201] },
@@ -85,7 +90,7 @@ const EXENTAS = [
   "POST /api/ciclos/pase-de-anio/confirmar",
 ];
 // Módulos enteros sin datos que pertenezcan a un ciclo.
-const MODULOS_SIN_CICLO = ["/api/auth", "/api/padres", "/api/profesores", "/api/documentos", "/api/chats", "/api/notificaciones", "/api/configuracion", "/api/automatizaciones", "/api/whatsapp"];
+const MODULOS_SIN_CICLO = ["/api/auth", "/api/padres", "/api/profesores", "/api/documentos", "/api/chats", "/api/notificaciones", "/api/configuracion", "/api/automatizaciones", "/api/whatsapp", "/api/niveles"];
 
 // Routers montados que solo tienen lecturas (el canal en vivo, SSE).
 const SIN_ESCRITURAS = new Set(["tiempoReal"]);
@@ -119,12 +124,13 @@ function rutasDeEscritura(): string[] {
 
 (async () => {
   const m = await crearMundo(prisma);
+  NIVEL.kids = await nivelIdPorNombre(prisma, "Kids");
   try {
     for (const rol of ["admin", "secre", "profe"] as Rol[]) tokens[rol] = await login(rol);
     const ciclo = `${P}-ciclo-2099`;
     await prisma.ciclo.create({ data: { id: ciclo, anio: 2099, activo: false, inicio: new Date("2000-01-01T00:00:00Z"), fin: new Date("2099-12-31T00:00:00Z") } }); // calendario ancho: "hoy" cae dentro
     const curso = `${P}-curso-2099`;
-    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav 2099", nivel: "kids", profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav 2099", nivelId: NIVEL.kids, profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
     const alumno = `${P}-alu-2099`;
     await prisma.alumno.create({
       data: { id: alumno, nombre: "Pruebaav2099", apellido: "Pruebaav", fechaInscripcion: new Date(), estado: "activo", padreId: m.padreId, cursoId: curso, aplicaDescuentoHermanos: false },

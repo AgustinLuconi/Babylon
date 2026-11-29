@@ -1,3 +1,4 @@
+// cubre: usuarios, sesiones, padres, profesores
 // Editar una cuenta (solo el administrador): email, nombre, contraseña y roles, el emparejamiento del email con la ficha en los
 // dos sentidos, el cierre de sesiones y las reglas de roles. Requiere la API en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

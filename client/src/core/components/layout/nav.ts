@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Home,
   KeyRound,
+  Layers,
   LayoutDashboard,
   MessageCircle,
   MessageSquare,
@@ -41,6 +42,7 @@ const NAV_ADMIN: NavGroup[] = [
     items: [
       { to: "/alumnos", label: "Alumnos", icon: Users },
       { to: "/profesores", label: "Profesores", icon: GraduationCap },
+      { to: "/niveles", label: "Niveles", icon: Layers },
       { to: "/cursos-todos", label: "Cursos", icon: BookOpen },
     ],
   },

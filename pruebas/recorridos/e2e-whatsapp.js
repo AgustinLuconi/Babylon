@@ -1,3 +1,4 @@
+// cubre: whatsapp, automatizaciones
 // Avisos por WhatsApp (administración): el interruptor aparece solo en las reglas que le avisan a la familia, la configuración del
 // aviso y del recordatorio se guarda (Enter guarda), un valor fuera de rango no se guarda, la lista de envíos distingue aviso
 // de recordatorio y nunca muestra el teléfono completo, el horario se edita, y un cambio hecho en otra sesión se ve solo.

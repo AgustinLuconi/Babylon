@@ -1,3 +1,4 @@
+// cubre: whatsapp
 // El buzón de salida de WhatsApp: un envío por (alerta, número), el arriendo de los pendientes (dos enviadores nunca toman el
 // mismo), el último envío de un caso y la cancelación de recordatorios pendientes.
 import { PrismaClient } from "@prisma/client";

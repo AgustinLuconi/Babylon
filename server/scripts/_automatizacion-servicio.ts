@@ -1,3 +1,4 @@
+// cubre: automatizaciones, asistencia, cuotas
 // El servicio de automatizaciones: abre, actualiza y cierra alertas; no duplica; apagar/encender; cambio de número; baja y
 // cambio de ciclo; revisiones simultáneas; y que los anuncios reales (pago, asistencia) revisan la regla.
 import { PrismaClient } from "@prisma/client";

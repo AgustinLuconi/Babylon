@@ -13,7 +13,8 @@ import { formatDni, formatMonto, hoyLocalISO, normalizarTexto } from "@/core/lib
 import { useAlumnos } from "@/features/alumnos/hooks/useAlumnos";
 import type { Alumno } from "@/features/alumnos/types";
 import { useCursos } from "@/features/cursos/hooks/useCursos";
-import { NIVEL_GRUPO, type Curso } from "@/features/cursos/types";
+import type { Curso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useCuotas } from "../hooks/useCuotas";
 import { usePagos } from "../hooks/usePagos";
 import { useRegistrarPago } from "../hooks/useRegistrarPago";
@@ -253,7 +254,7 @@ export default function CuotasPage() {
                     </div>
                   </td>
                   <td style={{ color: "var(--text-muted)" }}>
-                    {curso && <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{curso.nombre}</span>}
+                    {curso && <NivelPill nivel={curso.nivel}>{curso.nombre}</NivelPill>}
                   </td>
                   <td>
                     {MESES[c.mes - 1]} {c.anio}

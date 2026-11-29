@@ -27,6 +27,9 @@ export const responsableSchema = z.discriminatedUnion("tipo", [
       tipo: z.literal("propio"),
       telefono: celularSchema,
       email: opcional(emailSchema),
+      // Solo lo usa "cambiar el responsable" (PUT): completa la fecha de un alumno que todavía no la tiene. Al inscribir
+      // manda la fecha del propio alumno.
+      fechaNacimiento: opcional(fechaNacimiento),
     })
     .strict(),
 ]);

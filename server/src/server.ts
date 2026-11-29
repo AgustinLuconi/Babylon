@@ -15,6 +15,7 @@ import { padreRoutes } from "./modules/padres/padre.routes";
 import { profesorRoutes } from "./modules/profesores/profesor.routes";
 import { alumnoRoutes } from "./modules/alumnos/alumno.routes";
 import { cursoRoutes } from "./modules/cursos/curso.routes";
+import { nivelRoutes } from "./modules/niveles/nivel.routes";
 import { asistenciaRoutes } from "./modules/asistencia/asistencia.routes";
 import { cuotaRoutes } from "./modules/cuotas/cuota.routes";
 import { iniciarMantenimientoDeCuotas } from "./modules/cuotas/cuota.scheduler";
@@ -52,6 +53,7 @@ app.use("/api/ciclos", cicloRoutes(container.cicloController, container.paseDeAn
 app.use("/api/padres", padreRoutes(container.padreController));
 app.use("/api/profesores", profesorRoutes(container.profesorController));
 app.use("/api/alumnos", alumnoRoutes(container.alumnoController));
+app.use("/api/niveles", nivelRoutes(container.nivelController));
 app.use("/api/cursos", cursoRoutes(container.cursoController));
 app.use("/api/asistencia", asistenciaRoutes(container.asistenciaController));
 app.use("/api/configuracion", configuracionRoutes(container.configuracionController));

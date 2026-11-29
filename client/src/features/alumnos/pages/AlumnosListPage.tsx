@@ -16,7 +16,8 @@ import { usePadres } from "@/features/padres/hooks/usePadres";
 import { VINCULO_LABELS, type Padre, type VinculoPadre } from "@/features/padres/types";
 import { useAlumnosDelCurso } from "@/features/cursos/hooks/useAlumnosDelCurso";
 import { useCursos } from "@/features/cursos/hooks/useCursos";
-import { NIVEL_GRUPO, type Curso } from "@/features/cursos/types";
+import type { Curso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { elegir, useFiltrosDeUrl } from "@/core/hooks/useFiltrosDeUrl";
 import { useDocumentosFaltantes } from "@/features/documentos/hooks/useDocumentosFaltantes";
 import type { TipoDocumento } from "@/features/documentos/types";
@@ -303,7 +304,7 @@ export default function AlumnosListPage() {
                 </TableCell>
                 <TableCell className="tnum" style={{ color: "var(--text-muted)" }}>{formatDni(alumno.dni)}</TableCell>
                 <TableCell>
-                  {curso && <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{curso.nombre}</span>}
+                  {curso && <NivelPill nivel={curso.nivel}>{curso.nombre}</NivelPill>}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   {padre ? `${padre.nombre} ${padre.apellido}` : "—"}
@@ -386,7 +387,7 @@ export default function AlumnosListPage() {
                 )}
               </div>
               <div className="mt-3 grid grid-cols-2 gap-y-1.5 border-t pt-3 text-[12px]" style={{ borderColor: "var(--border-hex)" }}>
-                <div>{curso && <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{curso.nombre}</span>}</div>
+                <div>{curso && <NivelPill nivel={curso.nivel}>{curso.nombre}</NivelPill>}</div>
                 <div className="text-muted-foreground">
                   <span className="text-[11px]">Responsable </span>
                   {padre ? `${padre.nombre} ${padre.apellido}` : "—"}

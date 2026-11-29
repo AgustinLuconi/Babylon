@@ -1,3 +1,4 @@
+// cubre: formularios, alumnos, asistencia, chats
 // Cambios sin guardar: salir de una pantalla con algo escrito pregunta antes. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);

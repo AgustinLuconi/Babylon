@@ -1,3 +1,4 @@
+// cubre: alumnos
 // Descuento por hermanos: el legajo dice si el alumno lo tiene y quién paga completo; cuando otra persona da de baja a un
 // hermano, la pantalla abierta se actualiza sola y llega el aviso a la campana de secretaría.
 const { chromium } = require("playwright");

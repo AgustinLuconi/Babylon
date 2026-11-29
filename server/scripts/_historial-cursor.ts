@@ -1,3 +1,4 @@
+// cubre: notificaciones
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

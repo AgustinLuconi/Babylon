@@ -50,7 +50,40 @@ bash pruebas/bin/bateria.sh > /tmp/bateria.log 2>&1
 La batería termina con una línea `BASE:` que confirma que los datos reales siguen intactos (padres reales / alumnos
 reales / restos de prueba / valor de cuota). Debe decir `3/148/0/null`.
 
+### Correr solo lo que corresponde a un cambio
+
+Para un cambio chico no hace falta toda la batería. `bateria.sh` elige las pruebas según lo que cambió:
+
+```bash
+bash pruebas/bin/bateria.sh --ver                      # solo muestra qué correría, no corre nada
+bash pruebas/bin/bateria.sh --cambios                  # corre lo que corresponde a lo modificado y sin commitear
+bash pruebas/bin/bateria.sh --cambios --desde main     # lo que difiere de main (commits y árbol de trabajo)
+bash pruebas/bin/bateria.sh --archivos a.ts b.tsx      # como si hubieran cambiado esos archivos
+bash pruebas/bin/bateria.sh _niveles-http e2e-niveles  # pruebas puntuales por nombre
+```
+
+- **Cómo decide:** cada prueba declara en su primera línea qué áreas cubre (`// cubre: alumnos, cursos`) y cada archivo
+  que cambia activa áreas según su carpeta (módulo del servidor o feature del client). Se corre toda prueba que cubra
+  alguna área activada. El vocabulario de áreas y las tablas carpeta → áreas están en `pruebas/bin/seleccion.mjs`.
+- **Ante la duda corre todo:** un archivo compartido (`core/`, `container.ts`, `schema.prisma`, migraciones, `index.css`,
+  `bateria.sh`, ayudantes como `_check`/`_mundo-avisos`/`_nivel`) o uno que no se reconoce activa TODO. Solo documentación
+  e infraestructura (`docs/`, `*.md`, `deploy/`, Dockerfiles) no activa nada. La compilación y las pruebas puras corren siempre.
+- **Probar la selección:** `node pruebas/bin/seleccionar-pruebas.mjs [--desde REF | --archivos …]` explica qué activa cada cambio.
+- **Una prueba nueva** lleva su `// cubre:` en las primeras 6 líneas; `node pruebas/bin/sugerir-etiquetas.mjs` propone
+  áreas para las que aún no la tienen (es una sugerencia: la decide quien escribe la prueba). Un módulo o feature nuevo
+  necesita su fila en `AREAS_DE_MODULO` / `AREAS_DE_FEATURE`.
+- **No se desactualiza en silencio:** `pnpm test` (`server/tests/seleccion-de-pruebas.test.ts`) falla si una prueba no tiene
+  etiqueta o usa un área inexistente, si una carpeta de módulo o feature no tiene su tabla, o si un script no está en la batería.
+- Si una prueba se cae (sale con error) la batería lo marca `ERROR (salió con código N)`; no se confunde con "0 mal".
+
 ## Qué hay que saber antes de correrlas
+
+- **`chequear.py` solo cuenta las líneas `etiqueta: real (esperado X)`**: un script que se cae con una excepción antes de
+  llegar a imprimirlas puede mostrar `0 mal` sin haber probado nada. Al verificar a mano, mirar también el código de salida
+  (`$?`) o que la cantidad de `bien` sea la de siempre.
+- Las baterías que crean cursos resuelven el nivel con `nivelIdPorNombre` (`server/scripts/_nivel.ts`): los niveles que crean
+  las pruebas se llaman `Pruebaav …` y `limpiarMundo` los borra (sin mirar mayúsculas). Niveles: `_niveles-cursos`,
+  `_niveles-http` (servidor) y `e2e-niveles.js` (navegador).
 
 - **Corren sobre la base de desarrollo**, no sobre una copia. Antes de una tanda que edita, conviene un respaldo
   (`docker exec babylon-postgres pg_dump -U babylon -Fc babylon > ~/respaldos-babylon/<nombre>.dump`).

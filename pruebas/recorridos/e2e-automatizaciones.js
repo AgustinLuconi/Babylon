@@ -1,3 +1,4 @@
+// cubre: automatizaciones, asistencia, notificaciones, configuracion
 // Automatizaciones: el profesor marca tres ausencias seguidas y llegan los avisos (administración y el profesor del curso);
 // justificar una ausencia exige el motivo y corta la racha; con dos cuotas vencidas llega el aviso de deuda; el panel de
 // Configuración cuenta los alumnos en alerta, cambiar el número cierra la alerta y el historial lo muestra.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { Avatar } from "@/core/components/ui/avatar";
@@ -42,7 +42,8 @@ function BabylonLogo({ dark = false }: { dark?: boolean }) {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+// `onClose` solo lo pasa el cajón del celular: pone la X de cerrar junto al único logo del menú.
+function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { usuario, logout } = useAuth();
   const { tema, alternarTema } = useThemeStore();
   const etiquetasDelPanel = useEtiquetasDelPanel();
@@ -52,8 +53,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: "var(--sidebar-bg)" }}>
-      <div className="px-5 pt-5 pb-4">
+      <div className="flex items-center justify-between px-5 pt-5 pb-4">
         <BabylonLogo dark />
+        {onClose && (
+          <button onClick={onClose} aria-label="Cerrar menú" className="rounded p-1.5 text-white/70">
+            <X size={18} />
+          </button>
+        )}
       </div>
       <div style={{ height: 1, background: "var(--sidebar-border)", margin: "0 20px" }} />
 
@@ -64,7 +70,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-1">
+      {/* min-h-0: sin esto la lista crece al alto de su contenido y nunca se desplaza por dentro. overscroll-contain: al llegar al
+          final no le pasa el gesto a la pantalla de atrás. */}
+      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
         {grupos.map((grupo) => (
           <div key={grupo.group}>
             <div className="nav-group">{grupo.group}</div>
@@ -135,6 +143,27 @@ export function AppLayout() {
   const encabezado = obtenerTituloPagina(pathname, etiquetasDelPanel);
   const puedeBuscar = usuario?.rol === "admin" || usuario?.rol === "secretario";
 
+  // Si con el menú abierto la pantalla pasa a ancho de escritorio (una tablet que se gira, una ventana que se agranda), el cajón
+  // deja de verse pero seguiría "abierto" bloqueando el desplazamiento de la página sin forma de cerrarlo: se cierra solo.
+  useEffect(() => {
+    const escritorio = window.matchMedia("(min-width: 768px)");
+    const alCambiar = () => {
+      if (escritorio.matches) setDrawerOpen(false);
+    };
+    escritorio.addEventListener("change", alCambiar);
+    return () => escritorio.removeEventListener("change", alCambiar);
+  }, []);
+
+  // Con el menú del celular abierto, la pantalla de atrás no se desplaza (si no, el gesto sobre el menú la movía a ella).
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = anterior;
+    };
+  }, [drawerOpen]);
+
   return (
     <div className="flex min-h-screen" style={{ background: "var(--bg-subtle)" }}>
       <TiempoReal />
@@ -147,17 +176,10 @@ export function AppLayout() {
 
       {drawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 flex w-[280px] flex-col">
-            <div className="flex items-center justify-between px-5 pt-5 pb-4" style={{ background: "var(--sidebar-bg)" }}>
-              <BabylonLogo dark />
-              <button onClick={() => setDrawerOpen(false)} className="rounded p-1.5 text-white/70">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="flex-1">
-              <SidebarContent onNavigate={() => setDrawerOpen(false)} />
-            </div>
+          <div className="absolute inset-0 touch-none bg-black/40" onClick={() => setDrawerOpen(false)} />
+          {/* h-dvh: el alto que de verdad se ve en el celular (descuenta la barra del navegador). */}
+          <aside className="absolute left-0 top-0 flex h-dvh w-[280px]">
+            <SidebarContent onNavigate={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} />
           </aside>
         </div>
       )}
@@ -169,6 +191,7 @@ export function AppLayout() {
         >
           <button
             onClick={() => setDrawerOpen(true)}
+            aria-label="Abrir menú"
             className="-ml-1.5 shrink-0 rounded p-1.5 text-muted-foreground md:hidden"
           >
             <Menu size={20} />

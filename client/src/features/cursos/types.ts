@@ -1,29 +1,13 @@
-export type NivelCurso = "kids" | "teens_a1" | "teens_a2" | "adults_b1" | "adults_b2" | "cambridge_prep";
+import type { NivelDeCurso } from "@/features/niveles/types";
+
 export type EstadoCurso = "activo" | "inactivo";
-
-export const NIVEL_LABELS: Record<NivelCurso, string> = {
-  kids: "Kids",
-  teens_a1: "Teens A1",
-  teens_a2: "Teens A2",
-  adults_b1: "Adults B1",
-  adults_b2: "Adults B2",
-  cambridge_prep: "Cambridge Prep",
-};
-
-// Agrupa los 6 niveles en las 4 familias de color que usa .level-pill
-export const NIVEL_GRUPO: Record<NivelCurso, "kids" | "teens" | "adults" | "cambridge"> = {
-  kids: "kids",
-  teens_a1: "teens",
-  teens_a2: "teens",
-  adults_b1: "adults",
-  adults_b2: "adults",
-  cambridge_prep: "cambridge",
-};
 
 export interface Curso {
   id: string;
   nombre: string;
-  nivel: NivelCurso;
+  nivelId: string;
+  // El nivel (nombre y color) viene ya incluido en cada curso: nadie necesita pedir la lista de niveles para dibujar la etiqueta.
+  nivel: NivelDeCurso;
   profesorId: string;
   cicloId: string;
   aula?: string;
@@ -50,7 +34,7 @@ export interface HorarioInput {
 
 export interface CrearCursoInput {
   nombre: string;
-  nivel: NivelCurso;
+  nivelId: string;
   profesorId: string;
   aula?: string;
   cupo: number;
@@ -67,7 +51,7 @@ export interface Horario {
 
 export interface ActualizarCursoInput {
   nombre?: string;
-  nivel?: NivelCurso;
+  nivelId?: string;
   profesorId?: string;
   // null borra el aula.
   aula?: string | null;

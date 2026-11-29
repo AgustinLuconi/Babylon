@@ -1,3 +1,4 @@
+// cubre: chats, notificaciones
 // Editar y borrar mensajes por HTTP: validación, permisos y que la campana del instituto se ponga al día al borrar.
 // Requiere la API en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

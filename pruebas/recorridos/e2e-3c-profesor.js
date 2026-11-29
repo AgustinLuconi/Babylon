@@ -1,3 +1,4 @@
+// cubre: cursos, asistencia, calificaciones, alumnos, cambios-en-vivo
 // El profesor no pierde lo tipeado si cambia su nómina, entiende qué pasó y se entera si pierde el curso.
 // Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
@@ -51,7 +52,7 @@ const nota = (p, alumno) => p.locator(`[data-alumno="${P}-${alumno}"] input[type
 
   // La secretaria inscribe un alumno nuevo en el curso y da de baja a Lunaav
   const secreTk = await loginApi("secre");
-  const nuevo = await pedir("POST", "/api/alumnos", secreTk, { nombre: "Nuevoav", apellido: "Pruebaav", dni: "99400095", fechaNacimiento: "2015-05-05", padreId: `${P}-padre`, cursoId: `${P}-curso` });
+  const nuevo = await pedir("POST", "/api/alumnos", secreTk, { nombre: "Nuevoav", apellido: "Pruebaav", dni: "99400095", fechaNacimiento: "2015-05-05", responsable: { tipo: "existente", padreId: `${P}-padre`, vinculo: "padre" }, cursoId: `${P}-curso` });
   await pedir("PATCH", `/api/alumnos/${P}-hijo2`, secreTk, { estado: "inactivo" });
   await profe.waitForTimeout(2500);
   ok("la nota de Tomasav sigue tipeada", await nota(profe, "hijo1").inputValue(), "8");

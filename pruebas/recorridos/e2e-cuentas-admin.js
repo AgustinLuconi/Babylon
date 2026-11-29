@@ -1,3 +1,4 @@
+// cubre: usuarios, sesiones, padres
 // Las cuentas las administra el administrador: Sin cuenta → Crear cuenta (con el email de la ficha ya completado), la familia
 // entra con la contraseña asignada, el administrador edita contraseña y roles (y la sesión de la familia se cierra sola), crea
 // un usuario con varios roles y el aviso de "ese email ya tiene cuenta". Y ya no existe nada de recuperación ni cambio propio.

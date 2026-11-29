@@ -1,3 +1,4 @@
+// cubre: whatsapp, automatizaciones, cambios-en-vivo
 // API de WhatsApp y su configuración por regla: solo administración, rangos validados, cancelar recordatorios pendientes al cambiar
 // la configuración, nada de credenciales ni teléfonos completos en las respuestas, y la señal en vivo solo para la administración.
 // Requiere la API en :4000 levantada con credenciales FALSAS y sin lista de números de prueba (nunca llama a Meta):

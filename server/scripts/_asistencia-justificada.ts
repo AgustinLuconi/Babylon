@@ -1,3 +1,4 @@
+// cubre: asistencia, automatizaciones
 // Casilla "Justificada" de la asistencia: validación (el motivo es obligatorio y solo vale con "ausente"), guardado y
 // corrección de un registro ya guardado. Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

@@ -1,3 +1,4 @@
+// cubre: formularios, alumnos
 // 3d: la protección de cambios sin guardar sigue andando en lo que se rehízo (inscripción, editar datos, responsable).
 const { chromium } = require("playwright");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);

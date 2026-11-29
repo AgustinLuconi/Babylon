@@ -1,3 +1,4 @@
+// cubre: ciclos, asistencia, calificaciones, observaciones, cuotas
 // Bloqueo de ciclo en asistencia, calificaciones, observaciones y cuotas (regla B: cobrar sigue permitido).
 import { PrismaClient } from "@prisma/client";
 import { container } from "../src/container";
@@ -8,6 +9,7 @@ import { ID_CONFIGURACION } from "../src/modules/configuraciones/configuracion.e
 import { crearCategoriaPersonalizadaSchema } from "../src/modules/observaciones/observacion.schema";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const { cicloService, asistenciaService, calificacionService, observacionService } = container;
@@ -24,12 +26,13 @@ const resultado = async (f: () => Promise<unknown>): Promise<string> => {
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const valorOriginal = (await prisma.configuracion.findUnique({ where: { id: ID_CONFIGURACION } }))?.valorCuota ?? null;
   try {
     const ciclo = `${P}-ciclo-2099`;
     await prisma.ciclo.create({ data: { id: ciclo, anio: 2099, activo: false, inicio: new Date("2000-01-01T00:00:00Z"), fin: new Date("2099-12-31T00:00:00Z") } }); // calendario ancho: "hoy" cae dentro
     const curso = `${P}-curso-2099`;
-    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav 2099", nivel: "kids", profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav 2099", nivelId: nivelKids, profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
     const alumno = `${P}-alu-2099`;
     await prisma.alumno.create({
       data: { id: alumno, nombre: "Pruebaav2099", apellido: "Pruebaav", fechaInscripcion: new Date(), estado: "activo", padreId: m.padreId, cursoId: curso, aplicaDescuentoHermanos: false },

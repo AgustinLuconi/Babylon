@@ -1,3 +1,4 @@
+// cubre: cuotas, alumnos, calificaciones, reportes, cambios-en-vivo
 // Resaltado breve de lo que cambió. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
 import { TableroDeAnuncios } from "../src/core/eventos";

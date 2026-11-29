@@ -1,3 +1,4 @@
+// cubre: automatizaciones, notificaciones
 // Los avisos de la campana de "alumno en riesgo" y "evaluación sin notas": a quién le llegan, qué dicen, que siguen al profesor
 // actual del curso, que se resuelven con la alerta, que la familia nunca los recibe y que respetan las preferencias.
 import { PrismaClient } from "@prisma/client";

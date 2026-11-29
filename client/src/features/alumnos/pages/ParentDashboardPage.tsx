@@ -10,7 +10,7 @@ import { Button } from "@/core/components/ui/button";
 import { Panel } from "@/core/components/ui/panel";
 import { ApiError } from "@/core/lib/apiClient";
 import { calcularEdad, formatFecha, formatMonto } from "@/core/lib/utils";
-import { NIVEL_GRUPO, type NivelCurso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useCalificacionesDeAlumno } from "@/features/calificaciones/hooks/useCalificacionesDeAlumno";
 import { useNotasCierreDeAlumno } from "@/features/calificaciones/hooks/useNotasCierreDeAlumno";
 import { TIPO_EVALUACION_LABELS } from "@/features/calificaciones/types";
@@ -257,7 +257,7 @@ export default function ParentDashboardPage() {
           <div className="min-w-0 flex-1">
             {kid.cursoNivel && (
               <div className="mb-1.5">
-                <span className={`level-pill ${NIVEL_GRUPO[kid.cursoNivel as NivelCurso]}`}>{kid.cursoNombre}</span>
+                <NivelPill nivel={kid.cursoNivel}>{kid.cursoNombre}</NivelPill>
               </div>
             )}
             <h2 className="text-[18px] font-semibold leading-tight tracking-tight">

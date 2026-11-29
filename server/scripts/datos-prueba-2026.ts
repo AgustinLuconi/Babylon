@@ -10,6 +10,7 @@
 // Cuentas de prueba: p1..p6@prueba.babylon.test, contraseña "prueba1234".
 import bcrypt from "bcrypt";
 import { PrismaClient, type EstadoCuota, type MetodoPago, type Rol } from "@prisma/client";
+import { NOMBRE_DE_NIVEL, nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const P = "prueba-";
@@ -128,7 +129,7 @@ async function crear() {
   // Cursos + horarios
   for (const c of CURSOS) {
     await prisma.curso.create({
-      data: { id: `${P}curso-${c.n}`, nombre: c.nombre, nivel: c.nivel, profesorId: c.prof === "martin" ? martinProf.id : silvanaProf.id, cicloId: ciclo.id, aula: c.aula, cupo: c.cupo, estado: "activo" },
+      data: { id: `${P}curso-${c.n}`, nombre: c.nombre, nivelId: await nivelIdPorNombre(prisma, NOMBRE_DE_NIVEL[c.nivel]), profesorId: c.prof === "martin" ? martinProf.id : silvanaProf.id, cicloId: ciclo.id, aula: c.aula, cupo: c.cupo, estado: "activo" },
     });
     for (const [i, h] of c.horarios.entries()) {
       await prisma.horario.create({ data: { id: `${P}horario-${c.n}-${i}`, cursoId: `${P}curso-${c.n}`, diaSemana: h.d, horaInicio: h.ini, horaFin: h.fin } });

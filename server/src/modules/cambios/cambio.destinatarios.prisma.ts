@@ -99,6 +99,11 @@ export class PrismaDestinatariosDeCambios implements DestinatariosDeCambios {
       case "padres":
       case "configuracion":
         break;
+      // La lista de niveles la leen solo administración y secretaría (profesores y familias reciben el nivel dentro de sus
+      // cursos: lo que cambia para ellos les llega como "cursos", con los ids recortados a lo suyo).
+      case "niveles":
+        roles = ["admin", "secretario"];
+        break;
       // GET /api/profesores es solo de administración.
       case "profesores":
       case "usuarios":

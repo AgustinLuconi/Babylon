@@ -1,3 +1,4 @@
+// cubre: cuotas, ciclos, configuracion
 // Las cuotas siguen el calendario del ciclo activo (meses con clases) y el día de vencimiento configurable.
 // Toca el ciclo activo y la configuración de forma temporal: al terminar deja todo como estaba (valorCuota incluido).
 import { PrismaClient } from "@prisma/client";

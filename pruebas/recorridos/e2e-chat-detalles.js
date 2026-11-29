@@ -1,3 +1,4 @@
+// cubre: chats, padres
 // Detalles menores de la revisión final. Antes: _mundo-avisos.ts crear + el padre sin cuenta (prep-instituto.sh).
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

@@ -1,3 +1,4 @@
+// cubre: automatizaciones, notificaciones
 // Los avisos de la campana que salen de las alertas: a quién le llegan, qué dicen, que no se duplican ni se pisan, que siguen
 // al profesor del curso y las preferencias de cada rol.
 import { PrismaClient } from "@prisma/client";

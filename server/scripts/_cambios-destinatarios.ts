@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 import { PrismaClient } from "@prisma/client";
 import { PrismaDestinatariosDeCambios } from "../src/modules/cambios/cambio.destinatarios.prisma";
 import type { CambioDeDatos } from "../src/modules/cambios/cambio.entity";
@@ -34,6 +35,8 @@ async function a(c: CambioDeDatos): Promise<string> {
   ok("usuarios: solo administración", await a({ dato: "usuarios", accion: "alta", ids: { usuarioIds: [m.secre] } }), "admin");
   ok("automatizaciones: solo administración", await a({ dato: "automatizaciones", accion: "estado", ids: {} }), "admin");
   ok("configuración", await a({ dato: "configuracion", accion: "edicion", ids: {} }), staff);
+  ok("niveles: solo administración y secretaría (la lista no la leen profesores ni familias)", await a({ dato: "niveles", accion: "edicion", ids: { nivelIds: ["n1"] } }), staff);
+  ok("renombrar un nivel avisa, como cursos, al profesor y a la familia de SU curso y a nadie de otro", await a({ dato: "cursos", accion: "edicion", ids: { cursoIds: [m.cursoId] } }), `${staff},padre:padre,profe:profesor`);
   ok("ciclos: todos los roles", await a({ dato: "ciclos", accion: "activacion", ids: { cicloIds: [m.cicloId] } }), "admin,padre,profesor,secretario");
   ok("sesiones: la propia cuenta en todos sus roles", await a({ dato: "sesiones", accion: "inicio", ids: { usuarioIds: [m.multi] } }), "multi:admin,multi:profesor");
   // Tras un pase de año el curso actual del alumno es otro: los profesores de los dos cursos (por inscripción) siguen enterándose.

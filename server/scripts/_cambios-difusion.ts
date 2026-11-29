@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo, tiempo-real
 import { PrismaClient } from "@prisma/client";
 import { CanalEnMemoria } from "../src/core/adapters/CanalEnMemoria";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

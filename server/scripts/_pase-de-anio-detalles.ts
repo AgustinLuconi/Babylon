@@ -1,3 +1,4 @@
+// cubre: ciclos, alumnos, cursos
 // Pase de año, detalles de los descuentos por hermanos: la marca final queda en la inscripción del ciclo de destino (sin
 // reescribir la del origen) y un hermano cuya marca cambia sin moverse también recibe su señal.
 import { PrismaClient } from "@prisma/client";
@@ -13,19 +14,21 @@ import { PrismaProfesorRepository } from "../src/modules/profesores/profesor.rep
 import { container } from "../src/container";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const uow = new PrismaUnitOfWork(prisma);
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     const [c98, c99] = [`${P}-ciclo-2098`, `${P}-ciclo-2099`];
     for (const [id, anio] of [[c98, 2098], [c99, 2099]] as const) await prisma.ciclo.create({ data: { id, anio, activo: false } });
     const cursoViejo = `${P}-c1`;
     const cursoNuevo = `${P}-c2`;
-    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav viejo", nivel: "kids", profesorId: m.profesorId, cicloId: c98, cupo: 10, estado: "activo" } });
-    await prisma.curso.create({ data: { id: cursoNuevo, nombre: "Pruebaav nuevo", nivel: "kids", profesorId: m.profesorId, cicloId: c99, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav viejo", nivelId: nivelKids, profesorId: m.profesorId, cicloId: c98, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: cursoNuevo, nombre: "Pruebaav nuevo", nivelId: nivelKids, profesorId: m.profesorId, cicloId: c99, cupo: 10, estado: "activo" } });
     const familia = async (id: string) => prisma.padre.create({ data: { id: `${P}-${id}`, nombre: "Pruebaav", apellido: id, dni: `9942${id === "f1" ? "0001" : "0002"}` } });
     await familia("f1");
     await familia("f2");

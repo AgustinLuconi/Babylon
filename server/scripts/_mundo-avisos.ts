@@ -1,5 +1,6 @@
 import { PrismaClient, type Rol } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { nivelIdPorNombre } from "./_nivel";
 
 // Mundo de prueba de los avisos, en el ciclo activo y con prefijo prueba-tmp-av en todo. limpiarMundo lo borra entero
 // (las cuentas arrastran en cascada sus sesiones, enlaces y avisos).
@@ -70,6 +71,9 @@ export async function limpiarMundo(prisma: PrismaClient): Promise<void> {
   await prisma.horario.deleteMany({ where: deCursos });
   await prisma.claseSinDictar.deleteMany({ where: { cursoId: { in: cursoIds } } });
   await prisma.curso.deleteMany({ where: { id: { in: cursoIds } } });
+  // Los niveles que crean las baterías de niveles (después de los cursos que los usan). Sin mirar mayúsculas: las pruebas
+  // renombran un nivel a "PRUEBAAV …" para probar que el nombre se compara sin mirarlas.
+  await prisma.nivel.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { nombre: { startsWith: "Pruebaav", mode: "insensitive" } }] } });
   await prisma.mensaje.deleteMany({ where: { chat: { padreId: { in: padreIds } } } });
   await prisma.chat.deleteMany({ where: { padreId: { in: padreIds } } });
   await prisma.padre.deleteMany({ where: { id: { in: padreIds } } });
@@ -97,8 +101,9 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   await cuenta("multi", ["admin", "profesor"]);
   await prisma.profesor.create({ data: { id: `${P}-profe`, nombre: "Pruebaav", apellido: "Profe", usuarioId: `${P}-profe` } });
   await prisma.profesor.create({ data: { id: `${P}-multi`, nombre: "Pruebaav", apellido: "Multi", usuarioId: `${P}-multi` } });
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const curso = (id: string, nombre: string, profesorId: string) =>
-    prisma.curso.create({ data: { id, nombre, nivel: "kids", profesorId, cicloId: ciclo.id, cupo: 30, estado: "activo" } });
+    prisma.curso.create({ data: { id, nombre, nivelId: nivelKids, profesorId, cicloId: ciclo.id, cupo: 30, estado: "activo" } });
   await curso(`${P}-curso`, "Pruebaav Kids", `${P}-profe`);
   await curso(`${P}-curso-multi`, "Pruebaav Multi", `${P}-multi`);
   for (const diaSemana of ["martes", "jueves"] as const) {

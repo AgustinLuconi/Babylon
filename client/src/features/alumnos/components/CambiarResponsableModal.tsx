@@ -4,19 +4,18 @@ import { Modal } from "@/core/components/ui/modal";
 import { erroresDeCampo } from "@/core/lib/erroresDeCampo";
 import { calcularEdad } from "@/core/lib/utils";
 import { useSinGuardar } from "@/core/sinGuardar/sinGuardar";
-import { useCursos } from "@/features/cursos/hooks/useCursos";
 import { SelectorDeResponsable, type SelectorDeResponsableHandle } from "@/features/padres/components/SelectorDeResponsable";
 import { useActualizarPadre } from "@/features/padres/hooks/useActualizarPadre";
 import { usePadres } from "@/features/padres/hooks/usePadres";
 import { useAlumnos } from "../hooks/useAlumnos";
 import { useAsignarResponsable } from "../hooks/useAsignarResponsable";
+import { puedeSerPropio } from "../responsablePropio";
 import type { Alumno } from "../types";
 
 // Asignar un responsable a un alumno que no tiene, cambiar al que tiene (o el vínculo) o pasarlo a responsable de sí mismo.
 export function CambiarResponsableModal({ alumno, onClose, onGuardado }: { alumno: Alumno; onClose: () => void; onGuardado: (mensaje: string) => void }) {
   const { data: padres } = usePadres();
   const { data: alumnos } = useAlumnos();
-  const { data: cursos } = useCursos();
   const asignar = useAsignarResponsable();
   const actualizarPadre = useActualizarPadre();
   const selector = useRef<SelectorDeResponsableHandle>(null);
@@ -26,9 +25,8 @@ export function CambiarResponsableModal({ alumno, onClose, onGuardado }: { alumn
   const [guardando, setGuardando] = useState(false);
   useSinGuardar(modificado);
 
-  const curso = cursos?.find((c) => c.id === alumno.cursoId);
+  // Se ofrece "responsable de sí mismo" si no se sabe la edad todavía o es de 18 años o más (el curso no interviene).
   const edad = calcularEdad(alumno.fechaNacimiento);
-  const esAdulto = Boolean(curso?.nivel.startsWith("adults_")) || (edad !== null && edad >= 18);
 
   const guardar = async () => {
     setGeneral(null);
@@ -69,8 +67,8 @@ export function CambiarResponsableModal({ alumno, onClose, onGuardado }: { alumn
         ref={selector}
         padres={padres}
         alumnos={alumnos}
-        esAdulto={esAdulto}
-        alumno={{ nombre: alumno.nombre, apellido: alumno.apellido, dni: alumno.dni }}
+        puedeSerPropio={puedeSerPropio(edad)}
+        alumno={{ nombre: alumno.nombre, apellido: alumno.apellido, dni: alumno.dni, fechaNacimiento: alumno.fechaNacimiento }}
         erroresDelServidor={erroresDelServidor}
         onModificado={setModificado}
       />

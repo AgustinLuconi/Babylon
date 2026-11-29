@@ -1,3 +1,4 @@
+// cubre: usuarios, sesiones, padres, profesores
 // Crear cuenta (solo el administrador): desde una ficha sin cuenta o con ficha nueva, vinculando la ficha a una cuenta que ya
 // existe, y la lista "Sin cuenta". Requiere la API en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

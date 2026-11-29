@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useNavigate } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { ClipboardCheck, FileText } from "lucide-react";
@@ -10,7 +11,7 @@ import { cursoService } from "../cursoService";
 import { useCursosDelCicloActivo } from "../hooks/useCursosDelCicloActivo";
 import { formatFechaLarga } from "@/core/lib/utils";
 import { useHorarios } from "../hooks/useHorarios";
-import { NIVEL_GRUPO, NIVEL_LABELS, type DiaSemana, type Horario } from "../types";
+import type { DiaSemana, Horario } from "../types";
 
 const DIAS_ORDEN: DiaSemana[] = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
 const DIA_ABREVIADO: Record<DiaSemana, string> = {
@@ -184,7 +185,7 @@ export default function MisCursosPage() {
             return (
               <div key={curso.id} className="card-hl p-5">
                 <div className="mb-3 flex items-start justify-between">
-                  <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{NIVEL_LABELS[curso.nivel]}</span>
+                  <NivelPill nivel={curso.nivel} />
                   {curso.aula && <span className="text-[11.5px] text-muted-foreground">Aula {curso.aula}</span>}
                 </div>
                 <h4 className="text-[15px] font-semibold tracking-tight">{curso.nombre}</h4>

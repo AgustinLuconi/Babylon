@@ -1,3 +1,4 @@
+// cubre: asistencia
 const { chromium } = require("playwright");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = "http://localhost:5173";

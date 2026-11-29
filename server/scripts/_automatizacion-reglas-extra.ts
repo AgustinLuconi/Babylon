@@ -1,3 +1,4 @@
+// cubre: automatizaciones, cuotas, asistencia, calificaciones
 // Las reglas "alumno en riesgo" y "evaluación sin notas" contra la base (mundo de prueba): se abren, se cierran, no se duplican,
 // respetan el número, y el servicio rechaza un número en la regla que no lo tiene.
 import { PrismaClient } from "@prisma/client";

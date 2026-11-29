@@ -1,3 +1,4 @@
+// cubre: automatizaciones, asistencia, calificaciones, notificaciones
 // Orden de los bloqueos: guardar una asistencia que cambia una alerta toma (regla → avisos alumno_con_* → resto) y editar un
 // curso toma (alumno_con_faltas_profesor → resto): no pueden trabarse entre sí. Se fuerza el cruce reteniendo un bloqueo.
 import { PrismaClient } from "@prisma/client";

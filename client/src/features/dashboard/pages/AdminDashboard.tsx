@@ -8,30 +8,13 @@ import { MiniBars } from "@/core/components/ui/mini-bars";
 import { formatearVariacionPp, formatFechaLarga, formatMonto, nombreMes } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useResumenDashboard } from "@/features/reportes/hooks/useResumenDashboard";
-import { NIVEL_GRUPO, type NivelCurso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
+import { useNiveles } from "@/features/niveles/hooks/useNiveles";
 import { TIPO_EVALUACION_LABELS, type TipoEvaluacion } from "@/features/calificaciones/types";
 import type { TipoActividad } from "@/features/reportes/types";
 
-const NIVEL_COLOR: Record<"kids" | "teens" | "adults" | "cambridge", string> = {
-  kids: "#0EA5E9",
-  teens: "#7C3AED",
-  adults: "#C2410C",
-  cambridge: "#B45309",
-};
-
-const GRUPO_LABELS: Record<"kids" | "teens" | "adults" | "cambridge", string> = {
-  kids: "Kids",
-  teens: "Teens",
-  adults: "Adults",
-  cambridge: "Camb.",
-};
-
-const GRUPO_LABELS_LARGO: Record<"kids" | "teens" | "adults" | "cambridge", string> = {
-  kids: "Kids",
-  teens: "Teens",
-  adults: "Adults",
-  cambridge: "Cambridge",
-};
+// Las etiquetas del eje del gráfico son cortas: el nombre completo está en la leyenda de abajo.
+const recortar = (nombre: string) => (nombre.length > 9 ? `${nombre.slice(0, 8)}…` : nombre);
 
 const MES_ABREVIADO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -56,6 +39,7 @@ export default function AdminDashboard() {
   const { usuario } = useAuth();
   const navigate = useNavigate();
   const { data: resumen, isLoading, isError } = useResumenDashboard();
+  const { data: niveles, isError: errorDeNiveles } = useNiveles();
 
   const hoy = formatFechaLarga();
   const hora = new Date().getHours();
@@ -71,15 +55,13 @@ export default function AdminDashboard() {
   const totalDebt = resumen?.cuotasVencidasTotal.monto ?? 0;
   const cantidadVencidas = resumen?.cuotasVencidasTotal.cantidad ?? 0;
 
-  const composicion = (["kids", "teens", "adults", "cambridge"] as const).map((grupo) => {
-    const total = Object.entries(resumen?.composicionPorNivel ?? {}).reduce(
-      (acc, [nivel, cantidad]) => (NIVEL_GRUPO[nivel as NivelCurso] === grupo ? acc + cantidad : acc),
-      0,
-    );
-    return { grupo, total };
-  });
-  // Sin alumnos inscriptos no hay nada que componer: se avisa en vez de dibujar cuatro niveles en cero (parecían cursos).
+  // Una barra por nivel (en el orden que eligió el administrador): los activos y los desactivados que todavía tengan alumnos.
+  const composicion = (niveles ?? [])
+    .map((nivel) => ({ nivel, total: resumen?.composicionPorNivel[nivel.id] ?? 0 }))
+    .filter((c) => c.nivel.activo || c.total > 0);
+  // Sin alumnos inscriptos no hay nada que componer: se avisa en vez de dibujar niveles en cero (parecían cursos).
   const hayComposicion = composicion.some((c) => c.total > 0);
+  const composicionCargada = Boolean(resumen && niveles);
 
   return (
     <div className="space-y-7">
@@ -94,7 +76,7 @@ export default function AdminDashboard() {
               {cantidadVencidas > 0
                 ? `${cantidadVencidas} cuota${cantidadVencidas !== 1 ? "s" : ""} vencida${cantidadVencidas !== 1 ? "s" : ""} suman ${formatMonto(totalDebt)}. `
                 : "No hay cuotas vencidas. "}
-              La asistencia promedio es del {resumen.asistenciaPromedioPct}%.
+              {resumen.asistenciaPromedioPct !== null && `La asistencia promedio es del ${resumen.asistenciaPromedioPct}%.`}
             </p>
           )}
         </div>
@@ -123,13 +105,13 @@ export default function AdminDashboard() {
             />
             <KpiCard
               label="Cuotas al día"
-              value={isLoading ? "…" : `${resumen!.cuotasAlDiaPct}%`}
+              value={isLoading ? "…" : resumen!.cuotasAlDiaPct === null ? "—" : `${resumen!.cuotasAlDiaPct}%`}
               {...propsVariacion(tendencias?.cuotasAlDiaVariacionPp, tendencias?.mesAnteriorNombre)}
               onClick={() => navigate("/cuotas")}
             />
             <KpiCard
               label="Asistencia promedio"
-              value={isLoading ? "…" : `${resumen!.asistenciaPromedioPct}%`}
+              value={isLoading ? "…" : resumen!.asistenciaPromedioPct === null ? "—" : `${resumen!.asistenciaPromedioPct}%`}
               {...propsVariacion(tendencias?.asistenciaVariacionPp, tendencias?.mesAnteriorNombre)}
             />
             <KpiCard
@@ -185,9 +167,7 @@ export default function AdminDashboard() {
                           </td>
                           <td style={{ color: "var(--text-muted)" }}>
                             {f.cursoNivel && (
-                              <span className={`level-pill ${NIVEL_GRUPO[f.cursoNivel as NivelCurso]}`}>
-                                {f.cursoNombre}
-                              </span>
+                              <NivelPill nivel={f.cursoNivel}>{f.cursoNombre}</NivelPill>
                             )}
                           </td>
                           <td style={{ color: "var(--text-muted)" }}>
@@ -260,7 +240,7 @@ export default function AdminDashboard() {
                         </p>
                       </div>
                       <div className="min-w-0 flex-1 border-l pl-4" style={{ borderColor: "var(--border-hex)" }}>
-                        <span className={`level-pill ${NIVEL_GRUPO[e.cursoNivel as NivelCurso]}`}>{e.cursoNombre}</span>
+                        <NivelPill nivel={e.cursoNivel}>{e.cursoNombre}</NivelPill>
                         <p className="mt-1.5 text-[11.5px] text-muted-foreground">
                           {TIPO_EVALUACION_LABELS[e.tipo as TipoEvaluacion]}
                         </p>
@@ -278,29 +258,31 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <Panel title="Composición por nivel">
-                {resumen && !hayComposicion ? (
+                {errorDeNiveles ? (
+                  <p className="px-5 py-6 text-center text-sm text-destructive">No se pudieron cargar los niveles.</p>
+                ) : composicionCargada && !hayComposicion ? (
                   <p className="px-5 py-6 text-center text-sm text-muted-foreground">Todavía no hay alumnos inscriptos.</p>
-                ) : (
+                ) : composicionCargada ? (
                 <div className="px-5 py-5">
                   <MiniBars
                     data={composicion.map((c) => c.total)}
-                    labels={composicion.map((c) => GRUPO_LABELS[c.grupo])}
-                    colors={composicion.map((c) => NIVEL_COLOR[c.grupo])}
+                    labels={composicion.map((c) => recortar(c.nivel.nombre))}
+                    colors={composicion.map((c) => `var(--nivel-${c.nivel.color})`)}
                     height={100}
                   />
                   <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2.5 text-[12px]">
                     {composicion.map((c) => (
-                      <div key={c.grupo} className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: NIVEL_COLOR[c.grupo] }} />
-                          {GRUPO_LABELS_LARGO[c.grupo]}
+                      <div key={c.nivel.id} className="flex items-center justify-between">
+                        <span className="flex items-center gap-1.5 text-muted-foreground" title={c.nivel.nombre}>
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: `var(--nivel-${c.nivel.color})` }} />
+                          {c.nivel.nombre}
                         </span>
                         <span className="tnum font-medium">{c.total}</span>
                       </div>
                     ))}
                   </div>
                 </div>
-                )}
+                ) : null}
               </Panel>
             </div>
 

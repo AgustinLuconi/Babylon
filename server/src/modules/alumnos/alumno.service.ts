@@ -7,7 +7,7 @@ import { sinAnuncios } from "../../core/eventos";
 import { cicloSiempreAbierto, type VerificadorDeCiclo } from "../ciclos/ciclo.guarda";
 import type { CicloRepository } from "../ciclos/ciclo.repository";
 import type { CuotaService } from "../cuotas/cuota.service";
-import type { Curso } from "../cursos/curso.entity";
+import type { Curso, NivelDeCurso } from "../cursos/curso.entity";
 import type { CursoRepository } from "../cursos/curso.repository";
 import type { PadreRepository } from "../padres/padre.repository";
 import type { PadreService } from "../padres/padre.service";
@@ -41,7 +41,7 @@ export interface HistorialDeCurso {
 
 export interface HijoConCurso extends Alumno {
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   profesorNombre: string | null;
 }
 
@@ -55,6 +55,10 @@ interface ResponsableResuelto {
 }
 
 // Menor de 18 años a hoy (hora de Argentina); la fecha de nacimiento se guarda a medianoche UTC.
+// Los dos motivos por los que un alumno no puede ser su propio responsable (al asignarlo y al editar su fecha después).
+const MENSAJE_PROPIO_SIN_FECHA = "La fecha de nacimiento es obligatoria si el alumno es su propio responsable";
+const MENSAJE_PROPIO_MENOR = "Un menor de 18 años no puede ser responsable de sí mismo";
+
 function esMenorDe18(nacimiento: Date): boolean {
   const [anio, mes, dia] = hoyISOEnArgentina().split("-").map(Number);
   const mayoriaDeEdad = Date.UTC(nacimiento.getUTCFullYear() + 18, nacimiento.getUTCMonth(), nacimiento.getUTCDate());
@@ -182,13 +186,12 @@ export class AlumnoService {
   }
 
   // Quién es el responsable de un alumno, dentro de una transacción en curso. `alumno` son los datos de la persona que
-  // se inscribe (o que ya está inscripta, con `alumnoId`): se usan cuando es responsable de sí misma. `nivelDelCurso` es el
-  // del curso al que va (o en el que está): sin fecha de nacimiento, solo un curso de adultos admite "propio".
+  // se inscribe (o que ya está inscripta, con `alumnoId`): se usan cuando es responsable de sí misma. Ni el curso ni su
+  // nivel intervienen: la edad nunca limita a qué curso entra un alumno.
   private async resolverResponsable(
     responsable: ResponsableInput,
     alumno: { nombre: string; apellido: string; dni?: string; fechaNacimiento?: Date },
     alumnoId: string | null,
-    nivelDelCurso: string | null,
     tx: unknown,
   ): Promise<ResponsableResuelto> {
     if (responsable.tipo === "existente") {
@@ -201,15 +204,10 @@ export class AlumnoService {
       return { padre, vinculo: responsable.vinculo, nombre: alumno.nombre, apellido: alumno.apellido };
     }
 
-    // Responsable de sí mismo.
-    if (alumno.fechaNacimiento && esMenorDe18(alumno.fechaNacimiento)) {
-      const mensaje = "Un menor de 18 años no puede ser responsable de sí mismo";
-      throw new ValidationError(mensaje, { fechaNacimiento: [mensaje] });
-    }
-    if (!alumno.fechaNacimiento && !nivelDelCurso?.startsWith("adults_")) {
-      const mensaje = "Sin la fecha de nacimiento, solo un curso de adultos admite que el alumno sea responsable de sí mismo";
-      throw new ValidationError(mensaje, { fechaNacimiento: [mensaje] });
-    }
+    // Responsable de sí mismo: es para que el alumno tenga su propio acceso al sistema. Exige la fecha de nacimiento y
+    // 18 años o más.
+    if (!alumno.fechaNacimiento) throw new ValidationError(MENSAJE_PROPIO_SIN_FECHA, { fechaNacimiento: [MENSAJE_PROPIO_SIN_FECHA] });
+    if (esMenorDe18(alumno.fechaNacimiento)) throw new ValidationError(MENSAJE_PROPIO_MENOR, { fechaNacimiento: [MENSAJE_PROPIO_MENOR] });
     const existente = alumno.dni ? await this.padreRepo.findByDni(alumno.dni, tx) : null;
     if (existente) {
       // La ficha de esa persona ya existe (por ejemplo una mamá que figura por su hijo): se reutiliza y manda ella; lo que
@@ -299,7 +297,10 @@ export class AlumnoService {
       if (!curso) throw new EntityNotFoundError("Curso", datos.cursoId);
       await this.exigirCursoDelCicloActivo(curso, tx);
 
-      const responsable = await this.resolverResponsable(datos.responsable, datos, null, curso.nivel, tx);
+      // La fecha de nacimiento es la del alumno; si no la trae y es responsable de sí mismo, vale la que vino dentro del
+      // responsable (igual que en "cambiar responsable"): un pedido de la API no se queda con la fecha ignorada.
+      const fechaNacimiento = datos.fechaNacimiento ?? (datos.responsable.tipo === "propio" ? datos.responsable.fechaNacimiento : undefined);
+      const responsable = await this.resolverResponsable(datos.responsable, { ...datos, fechaNacimiento }, null, tx);
       // Con la ficha bloqueada, dos inscripciones simultáneas del mismo responsable se hacen de a una: la segunda ve a la
       // primera. Un alumno activo con el mismo nombre a su cargo es el mismo envío repetido (o la misma persona ya cargada).
       await this.padreRepo.bloquear(responsable.padre.id, tx);
@@ -322,7 +323,7 @@ export class AlumnoService {
         nombre: responsable.nombre,
         apellido: responsable.apellido,
         dni: datos.dni,
-        fechaNacimiento: datos.fechaNacimiento,
+        fechaNacimiento,
         direccion: datos.direccion,
         telefono: datos.telefono,
         email: datos.email,
@@ -379,13 +380,17 @@ export class AlumnoService {
       // ya no son las suyas.
       if (actual.padreId !== previo.padreId) throw new ConflictError("El responsable del alumno cambió mientras tanto: volvé a intentarlo");
 
-      const curso = actual.cursoId ? await this.cursoRepo.findById(actual.cursoId, tx) : null;
-      const resuelto = await this.resolverResponsable(responsable, actual, id, curso?.nivel ?? null, tx);
+      // Para pasar a "propio" un alumno sin fecha de nacimiento, el pedido puede traerla: completa la del alumno en esta
+      // misma transacción, y solo si todo es válido (si no, se deshace y no queda nada).
+      const fechaDelPedido = responsable.tipo === "propio" ? responsable.fechaNacimiento : undefined;
+      const completaLaFecha = fechaDelPedido !== undefined && !actual.fechaNacimiento;
+      const resuelto = await this.resolverResponsable(responsable, completaLaFecha ? { ...actual, fechaNacimiento: fechaDelPedido } : actual, id, tx);
       const guardado = await this.alumnoRepo.actualizarParcial(
         id,
         {
           padreId: resuelto.padre.id,
           vinculoResponsable: resuelto.vinculo,
+          ...(completaLaFecha ? { fechaNacimiento: fechaDelPedido } : {}),
           ...(resuelto.nombre !== actual.nombre || resuelto.apellido !== actual.apellido ? { nombre: resuelto.nombre, apellido: resuelto.apellido } : {}),
         },
         tx,
@@ -421,6 +426,12 @@ export class AlumnoService {
       const actual = await this.alumnoRepo.findById(id, tx);
       if (!actual) {
         throw new EntityNotFoundError("Alumno", id);
+      }
+      // Un alumno que es su propio responsable no puede quedar sin fecha de nacimiento ni con la de un menor: los avisos (incluido
+      // WhatsApp) irían al celular de un menor. Con otro responsable la fecha se puede vaciar o corregir libremente.
+      if (actual.vinculoResponsable === "propio" && datos.fechaNacimiento !== undefined) {
+        if (datos.fechaNacimiento === null) throw new ValidationError(MENSAJE_PROPIO_SIN_FECHA, { fechaNacimiento: [MENSAJE_PROPIO_SIN_FECHA] });
+        if (esMenorDe18(datos.fechaNacimiento)) throw new ValidationError(MENSAJE_PROPIO_MENOR, { fechaNacimiento: [MENSAJE_PROPIO_MENOR] });
       }
       const cambiaEstado = datos.estado !== undefined && datos.estado !== actual.estado;
       // La ficha se tomó (o no) según lo leído antes del bloqueo: si en el medio cambió el estado o el responsable,

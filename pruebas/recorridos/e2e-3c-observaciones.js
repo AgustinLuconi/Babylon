@@ -1,3 +1,4 @@
+// cubre: observaciones, alumnos
 // Las observaciones muestran quién las escribió y con qué rol, en las tres pantallas. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

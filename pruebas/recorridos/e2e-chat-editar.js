@@ -1,3 +1,4 @@
+// cubre: chats
 // Editar y borrar mensajes del chat, en el navegador: la familia corrige y borra lo suyo, el instituto lo ve cambiar en vivo,
 // cualquiera de administración o secretaría corrige un mensaje del instituto, y pasado el plazo desaparece el menú.
 const { chromium } = require("playwright");

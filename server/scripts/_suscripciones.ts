@@ -1,3 +1,4 @@
+// cubre: notificaciones
 import { TableroDeAnuncios } from "../src/core/eventos";
 import type { EventosDelSistema } from "../src/eventos";
 import type { NotificacionService } from "../src/modules/notificaciones/notificacion.service";

@@ -4,7 +4,7 @@ import { erroresDeHorarios } from "../../client/src/features/cursos/horarios";
 import { crearCursoSchema } from "../src/modules/cursos/curso.schema";
 
 const h = (diaSemana: string, horaInicio: string, horaFin: string) => ({ diaSemana, horaInicio, horaFin });
-const base = { nombre: "Curso", nivel: "kids", profesorId: "p1", cupo: 10 };
+const base = { nombre: "Curso", nivelId: "n1", profesorId: "p1", cupo: 10 };
 
 // Las reglas de horarios del client y las del servidor tienen que dar siempre el mismo veredicto.
 const casos: [string, ReturnType<typeof h>[], boolean][] = [

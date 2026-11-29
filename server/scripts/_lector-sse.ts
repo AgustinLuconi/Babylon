@@ -1,3 +1,4 @@
+// cubre: tiempo-real
 import { crearLectorSse, type SenalEnVivo } from "../../client/src/core/tiempoReal/lectorSse";
 import { ok } from "./_check";
 

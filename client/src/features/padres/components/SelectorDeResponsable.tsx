@@ -8,8 +8,9 @@ import { Button } from "@/core/components/ui/button";
 import { Input } from "@/core/components/ui/input";
 import { Label } from "@/core/components/ui/label";
 import { Select } from "@/core/components/ui/select";
-import { celularSchema, dniSchema, emailSchema, opcional, textoRequerido } from "@/core/lib/validacion";
-import { formatDni, normalizarTexto } from "@/core/lib/utils";
+import { celularSchema, dniSchema, emailSchema, fechaNacimientoSchema, opcional, textoRequerido } from "@/core/lib/validacion";
+import { calcularEdad, formatDni, normalizarTexto } from "@/core/lib/utils";
+import { puedeSerPropio } from "@/features/alumnos/responsablePropio";
 import type { Alumno } from "@/features/alumnos/types";
 import { fichasCoincidentes, fichasParecidas, type MotivoDeCoincidencia } from "../fichasParecidas";
 import { VINCULO_LABELS, VINCULOS_DE_OTRA_PERSONA, type Padre, type ResponsableElegido, type VinculoDeOtraPersona } from "../types";
@@ -41,10 +42,11 @@ interface Props {
   ref?: Ref<SelectorDeResponsableHandle>;
   padres: Padre[] | undefined;
   alumnos: Alumno[] | undefined;
-  // Un adulto puede ser responsable de sí mismo.
-  esAdulto: boolean;
-  // Los datos de la persona que se inscribe (se usan cuando es responsable de sí misma).
-  alumno: { nombre: string; apellido: string; dni?: string };
+  // "Responsable de sí mismo" se ofrece si la edad todavía no se sabe o es de 18 años o más (nunca depende del curso).
+  puedeSerPropio: boolean;
+  // Los datos de la persona que se inscribe (se usan cuando es responsable de sí misma). Sin fecha de nacimiento, el modo
+  // "propio" la pide.
+  alumno: { nombre: string; apellido: string; dni?: string; fechaNacimiento?: string };
   // Errores que devolvió el servidor, por el nombre del campo ("telefono", "dni", "email"…).
   erroresDelServidor?: Record<string, string>;
   onModificado?: (modificado: boolean) => void;
@@ -58,13 +60,13 @@ function Mensaje({ mensaje }: { mensaje?: string }) {
 
 // Quién es el responsable del alumno: una ficha que ya existe, una nueva (nombre, apellido y celular alcanzan) o el propio
 // alumno (un adulto). Antes de crear una ficha nueva avisa si ya hay una parecida y obliga a elegir si es la misma persona.
-export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, erroresDelServidor, onModificado }: Props) {
+export function SelectorDeResponsable({ ref, padres, alumnos, puedeSerPropio: seOfreceLoPropio, alumno, erroresDelServidor, onModificado }: Props) {
   const [modo, setModo] = useState<Modo>("existente");
   const [busqueda, setBusqueda] = useState("");
   const [seleccionado, setSeleccionado] = useState<Padre | null>(null);
   const [vinculoExistente, setVinculoExistente] = useState<VinculoDeOtraPersona | "">("");
   const [dniParaCompletar, setDniParaCompletar] = useState<{ padreId: string; dni: string } | null>(null);
-  const [propio, setPropio] = useState({ telefono: "", email: "" });
+  const [propio, setPropio] = useState({ telefono: "", email: "", fechaNacimiento: "" });
   const [errores, setErrores] = useState<Record<string, string>>({});
   // La elección frente a fichas parecidas vale para esa lista de fichas: si cambian los nombres, hay que volver a elegir.
   const [decision, setDecision] = useState<{ clave: string } | null>(null);
@@ -72,10 +74,10 @@ export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, 
   const nuevo = useForm<NuevoForm>({ resolver: zodResolver(nuevoSchema), defaultValues: { vinculo: undefined } });
   const valoresNuevo = nuevo.watch();
 
-  // Si deja de poder ser responsable de sí mismo (cambió el curso o la fecha), vuelve a "ya existe".
+  // Si deja de poder ser responsable de sí mismo (cargó una fecha de menor), vuelve a "ya existe".
   useEffect(() => {
-    if (!esAdulto && modo === "propio") setModo("existente");
-  }, [esAdulto, modo]);
+    if (!seOfreceLoPropio && modo === "propio") setModo("existente");
+  }, [seOfreceLoPropio, modo]);
 
   useEffect(() => {
     onModificado?.(modo !== "existente" || seleccionado !== null || nuevo.formState.isDirty || propio.telefono !== "");
@@ -176,6 +178,15 @@ export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, 
       if (!telefono.success) return fallo("telefono", propio.telefono.trim() ? MENSAJE_CELULAR : "El celular es requerido");
       const email = propio.email.trim() ? emailSchema.safeParse(propio.email) : null;
       if (email && !email.success) return fallo("email", "Email inválido");
+      // La fecha de nacimiento es obligatoria (la del alumno o la que se escribe acá) y tiene que ser de 18 años o más.
+      let fechaEscrita: string | undefined;
+      if (!alumno.fechaNacimiento) {
+        if (!propio.fechaNacimiento) return fallo("fechaNacimiento", "La fecha de nacimiento es obligatoria si el alumno es su propio responsable");
+        const fecha = fechaNacimientoSchema.safeParse(propio.fechaNacimiento);
+        if (!fecha.success) return fallo("fechaNacimiento", fecha.error.issues[0]?.message ?? "La fecha de nacimiento no es válida");
+        if (!puedeSerPropio(calcularEdad(fecha.data))) return fallo("fechaNacimiento", "Un menor de 18 años no puede ser responsable de sí mismo");
+        fechaEscrita = fecha.data;
+      }
       if (fichaPorDni && !nombreCoincide && fichaConfirmada !== fichaPorDni.id) {
         return fallo("fichaPorDni", "Confirmá que es la misma persona o corregí el DNI del alumno");
       }
@@ -185,6 +196,7 @@ export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, 
           tipo: "propio",
           telefono: telefono.data,
           email: email?.success ? email.data : undefined,
+          fechaNacimiento: fechaEscrita,
         },
         completarDni: dniParaCompletar ?? undefined,
       };
@@ -199,7 +211,7 @@ export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, 
   const opciones: [Modo, string][] = [
     ["existente", "Ya existe en el sistema"],
     ["nuevo", "Cargar uno nuevo"],
-    ...(esAdulto ? ([["propio", "Es responsable de sí mismo"]] as [Modo, string][]) : []),
+    ...(seOfreceLoPropio ? ([["propio", "Es responsable de sí mismo"]] as [Modo, string][]) : []),
   ];
   const hermanos = modo === "existente" && seleccionado ? hijosDe(seleccionado.id) : [];
   const ficha = (f: Padre) => `${f.nombre} ${f.apellido} · DNI ${formatDni(f.dni)}${f.telefono ? ` · ${f.telefono}` : ""}`;
@@ -361,8 +373,16 @@ export function SelectorDeResponsable({ ref, padres, alumnos, esAdulto, alumno, 
       {modo === "propio" && (
         <div className="space-y-4">
           <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
-            Se crea su ficha de responsable con sus mismos datos (nombre, apellido y DNI). Solo hace falta su celular.
+            Se crea su ficha de responsable con sus mismos datos (nombre, apellido y DNI). Hace falta su celular y, si todavía no está
+            cargada, su fecha de nacimiento: tiene que ser una persona de 18 años o más.
           </p>
+          {!alumno.fechaNacimiento && (
+            <div className="space-y-2">
+              <Label htmlFor="propioFechaNacimiento">Fecha de nacimiento</Label>
+              <Input id="propioFechaNacimiento" type="date" value={propio.fechaNacimiento} onChange={(e) => setPropio((p) => ({ ...p, fechaNacimiento: e.target.value }))} />
+              <Mensaje mensaje={errores.fechaNacimiento} />
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="propioTelefono">Celular (WhatsApp)</Label>

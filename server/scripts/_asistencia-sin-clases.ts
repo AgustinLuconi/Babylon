@@ -1,3 +1,4 @@
+// cubre: asistencia, ciclos, automatizaciones, notificaciones, cursos, alumnos
 // Clase sin dictar (servicio real): marcar y quitar, la regla con la asistencia, el bloqueo del ciclo, los anuncios y la carrera.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

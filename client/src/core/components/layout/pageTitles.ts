@@ -8,6 +8,7 @@ const TITULOS: { prefijo: string; titulo: string; subtitulo: string }[] = [
   { prefijo: "/dashboard", titulo: "Resumen general", subtitulo: "Estado actual del instituto" },
   { prefijo: "/alumnos", titulo: "Alumnos", subtitulo: "Legajos, cursos y estado de cuota" },
   { prefijo: "/profesores", titulo: "Profesores", subtitulo: "Plantel docente y asignaciones" },
+  { prefijo: "/niveles", titulo: "Niveles", subtitulo: "Clasificación de los cursos" },
   { prefijo: "/cursos-todos", titulo: "Cursos", subtitulo: `Comisiones del ciclo ${ANIO_ACTUAL}` },
   { prefijo: "/cursos", titulo: "Mis cursos", subtitulo: `Comisiones a cargo · ${ANIO_ACTUAL}` },
   { prefijo: "/cuotas", titulo: "Cuotas", subtitulo: "Cobranza y conciliación de cuotas" },

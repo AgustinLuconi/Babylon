@@ -1,3 +1,4 @@
+// cubre: notificaciones, alumnos, cuotas, documentos
 import { randomUUID } from "node:crypto";
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { PrismaClient } from "@prisma/client";

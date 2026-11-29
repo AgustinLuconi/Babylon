@@ -1,3 +1,4 @@
+// cubre: formularios, alumnos, cuotas, configuracion
 // Enter en los modales: en un campo de texto aprieta el botón principal del pie (si está habilitado); en un área de texto es un
 // salto de línea; en el buscador del cobro no cobra; con el botón deshabilitado no hace nada. Sobre una cuota o un método de
 // pago elegidos, Enter confirma (como una casilla: Espacio marca, Enter confirma). Las flechas mueven el foco entre los campos.

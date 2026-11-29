@@ -1,3 +1,4 @@
+// cubre: usuarios, sesiones, padres, profesores, alumnos
 // Menores de la revisión final de las cuentas: crear una cuenta sobre una existente toma el bloqueo de la cuenta y cierra sus
 // sesiones, el último administrador se protege con un bloqueo global, un error de la base ya no se disfraza de "404", editar el
 // email desde la cuenta y desde la ficha a la vez no se traba, y "por email" dice si la cuenta está inactiva.

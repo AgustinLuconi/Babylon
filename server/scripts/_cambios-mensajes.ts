@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 import { textoDelCambio } from "../../client/src/features/cambios/mensajes";
 import type { SenalCambio } from "../../client/src/features/cambios/types";
 import { ok } from "./_check";
@@ -26,4 +27,8 @@ ok("notas de cierre publicadas", t({ dato: "notas-cierre", accion: "publicacion"
 ok("asistencia", t({ dato: "asistencia", accion: "registro", ids: {}, por: { usuarioId: "u2", nombre: "Martín Sosa", rol: "profesor" } }), "Martín tomó asistencia");
 ok("observación", t({ dato: "observaciones", accion: "alta", ids: { alumnoIds: ["a1"] } }), "Lucía escribió una observación sobre Tomás Rodríguez");
 ok("sin autor y sin texto impersonal", t({ dato: "cursos", accion: "edicion", ids: {}, por: null }), "El sistema modificó un curso");
+ok("nivel creado", t({ dato: "niveles", accion: "alta", ids: { nivelIds: ["n1"] } }), "Lucía creó un nivel");
+ok("nivel modificado", t({ dato: "niveles", accion: "edicion", ids: { nivelIds: ["n1"] } }), "Lucía modificó un nivel");
+ok("nivel eliminado", t({ dato: "niveles", accion: "baja", ids: { nivelIds: ["n1"] } }), "Lucía eliminó un nivel");
+ok("niveles reordenados", t({ dato: "niveles", accion: "orden", ids: { nivelIds: ["n1", "n2"] } }), "Lucía reordenó los niveles");
 ok("sesiones: sin mensaje", t({ dato: "sesiones", accion: "inicio", ids: {} }), null);

@@ -42,15 +42,6 @@ enum EstadoAlumno {
   egresado
 }
 
-enum NivelCurso {
-  kids
-  teens_a1
-  teens_a2
-  adults_b1
-  adults_b2
-  cambridge_prep
-}
-
 enum EstadoCurso {
   activo
   inactivo
@@ -231,16 +222,29 @@ model Alumno {
   alertas        AlertaAutomatica[]
 }
 
+// Clasificación gruesa de un curso (color, filtros y gráfico del Resumen). La gestiona el administrador desde la pantalla
+// "Niveles". `color` es una clave de la paleta cerrada del sistema (validada en la API, ver nivel.reglas.ts).
+model Nivel {
+  id     String  @id
+  nombre String  @unique
+  color  String
+  orden  Int
+  activo Boolean @default(true)
+
+  cursos Curso[]
+}
+
 model Curso {
   id         String      @id
   nombre     String
-  nivel      NivelCurso
+  nivelId    String
   profesorId String
   cicloId    String
   aula       String?
   cupo       Int
   estado     EstadoCurso
 
+  nivel                    Nivel                    @relation(fields: [nivelId], references: [id], onDelete: Restrict)
   profesor                 Profesor                 @relation(fields: [profesorId], references: [id])
   ciclo                    Ciclo                    @relation(fields: [cicloId], references: [id])
   alumnos                  Alumno[]

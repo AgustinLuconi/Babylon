@@ -1,3 +1,4 @@
+// cubre: ciclos
 // Estado "bloqueado" de un ciclo: bloquear/desbloquear, sus reglas de coherencia y los anuncios que publican.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

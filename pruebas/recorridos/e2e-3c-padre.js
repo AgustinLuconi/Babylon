@@ -1,3 +1,4 @@
+// cubre: alumnos, asistencia, cuotas, cambios-en-vivo
 // El padre ve al día la asistencia y las cuotas de su hijo, con quién hizo qué; otra familia no se entera de nada.
 // Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");

@@ -1,3 +1,4 @@
+// cubre: ciclos, configuracion
 // Datos del calendario del ciclo: fechas opcionales en Ciclo, pausas (PausaDelCiclo) y el día de vencimiento de Configuracion.
 import { PrismaClient } from "@prisma/client";
 import { PrismaCicloRepository } from "../src/modules/ciclos/ciclo.repository.prisma";

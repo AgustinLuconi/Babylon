@@ -1,3 +1,4 @@
+// cubre: notificaciones
 import type { AvisoEsperado, Notificacion } from "../src/modules/notificaciones/notificacion.entity";
 import { reconciliar, type CambiosDeAvisos } from "../src/modules/notificaciones/notificacion.reconciliar";
 import { ok } from "./_check";

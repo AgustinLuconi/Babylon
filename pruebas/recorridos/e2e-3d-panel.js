@@ -1,3 +1,4 @@
+// cubre: alumnos
 // 3d, Tarea 13: el panel del responsable según sus cursadas (familia, adulto solo, adulto con hijo, sin alumnos) y
 // que nadie vea lo de otra cuenta.
 const { chromium } = require("playwright");

@@ -1,9 +1,11 @@
+// cubre: observaciones, ciclos
 // Categorías personalizadas: valen para un alumno que está (o estuvo) inscripto en el curso de la categoría, aunque su curso
 // actual ya sea otro (por ejemplo, tras un pase de año hecho antes de fin de año).
 import { PrismaClient } from "@prisma/client";
 import { container } from "../src/container";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const resultado = async (f: () => Promise<unknown>) => {
@@ -17,11 +19,12 @@ const resultado = async (f: () => Promise<unknown>) => {
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     const c98 = `${P}-ciclo-2098`;
     await prisma.ciclo.create({ data: { id: c98, anio: 2098, activo: false } });
     const cursoViejo = `${P}-cviejo`;
-    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav viejo", nivel: "kids", profesorId: m.profesorId, cicloId: c98, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav viejo", nivelId: nivelKids, profesorId: m.profesorId, cicloId: c98, cupo: 10, estado: "activo" } });
     await prisma.categoriaPersonalizada.create({ data: { id: `${P}-cat-vieja`, cursoId: cursoViejo, profesorId: m.profesorId, nombre: "Pruebaav categoría vieja" } });
     await prisma.categoriaPersonalizada.create({ data: { id: `${P}-cat-ajena`, cursoId: m.cursoMultiId, profesorId: m.profesorMultiId, nombre: "Pruebaav categoría ajena" } });
     // hijo1: su curso actual es el del ciclo activo, pero estuvo inscripto en el curso viejo (2098).

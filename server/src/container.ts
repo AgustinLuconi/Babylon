@@ -31,6 +31,9 @@ import { AlumnoService } from "./modules/alumnos/alumno.service";
 import { AlumnoController } from "./modules/alumnos/alumno.controller";
 
 import { PrismaCursoRepository } from "./modules/cursos/curso.repository.prisma";
+import { PrismaNivelRepository } from "./modules/niveles/nivel.repository.prisma";
+import { NivelService } from "./modules/niveles/nivel.service";
+import { NivelController } from "./modules/niveles/nivel.controller";
 import { CursoService } from "./modules/cursos/curso.service";
 import { CursoController } from "./modules/cursos/curso.controller";
 
@@ -100,6 +103,7 @@ const padreRepository = new PrismaPadreRepository(prisma);
 const profesorRepository = new PrismaProfesorRepository(prisma);
 const alumnoRepository = new PrismaAlumnoRepository(prisma);
 const cursoRepository = new PrismaCursoRepository(prisma);
+const nivelRepository = new PrismaNivelRepository(prisma);
 const asistenciaRepository = new PrismaAsistenciaRepository(prisma);
 const cuotaRepository = new PrismaCuotaRepository(prisma);
 const configuracionRepository = new PrismaConfiguracionRepository(prisma);
@@ -133,7 +137,8 @@ const alumnoService = new AlumnoService(
   verificadorDeCiclo,
 );
 const paseDeAnioService = new PaseDeAnioService(cicloService, cicloRepository, cursoRepository, alumnoRepository, alumnoService, unitOfWork, tablero, verificadorDeCiclo);
-const cursoService = new CursoService(cursoRepository, profesorRepository, cicloRepository, unitOfWork, tablero, verificadorDeCiclo);
+const nivelService = new NivelService(nivelRepository, unitOfWork, tablero);
+const cursoService = new CursoService(cursoRepository, profesorRepository, cicloRepository, nivelRepository, unitOfWork, tablero, verificadorDeCiclo);
 const asistenciaService = new AsistenciaService(asistenciaRepository, cursoRepository, alumnoRepository, unitOfWork, tablero, verificadorDeCiclo);
 const documentoService = new DocumentoService(documentoRepository, alumnoRepository, unitOfWork, tablero);
 const calificacionService = new CalificacionService(
@@ -211,6 +216,7 @@ export const container = {
   padreController: new PadreController(padreService),
   profesorController: new ProfesorController(profesorService),
   alumnoController: new AlumnoController(alumnoService, padreService),
+  nivelController: new NivelController(nivelService),
   cursoController: new CursoController(cursoService, profesorService, alumnoService),
   asistenciaController: new AsistenciaController(asistenciaService, profesorService, padreService),
   cuotaController: new CuotaController(cuotaService, padreService),

@@ -1,3 +1,4 @@
+// cubre: configuracion, cambios-en-vivo, usuarios
 // Configuración: un cambio de otra persona actualiza el valor si nadie lo está editando, y nunca pisa lo que se está
 // escribiendo. Deja el valor de la cuota vacío al terminar (con un valor, la tarea automática generaría cuotas).
 const { chromium } = require("playwright");

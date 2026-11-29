@@ -1,8 +1,10 @@
+// cubre: cambios-en-vivo, rutas, alumnos, asistencia, calificaciones, ciclos, configuracion, cuotas, cursos, documentos, observaciones, padres, profesores, usuarios, tiempo-real
 // Cada escritura de la API anuncia qué dato cambió (y quién lo hizo), y la señal llega por la conexión en vivo.
 // Requiere la API levantada. Usa el mundo de prueba (prefijo prueba-tmp-av) y limpia lo que crea por la API.
 import { PrismaClient } from "@prisma/client";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const API = "http://localhost:4000";
 const prisma = new PrismaClient();
@@ -70,6 +72,7 @@ async function limpiarCreados(): Promise<void> {
 (async () => {
   await limpiarCreados();
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const [admin, secre, profe, padre] = [await login("admin"), await login("secre"), await login("profe"), await login("padre")];
   const enAdmin = escuchar(admin);
   const enPadre = escuchar(padre);
@@ -100,7 +103,7 @@ async function limpiarCreados(): Promise<void> {
   ok("reactivar", resumen(del(await tras(() => pedir("PATCH", `/api/alumnos/${nuevo}`, secre, { estado: "activo" })), "alumnos")), `alumnos/reactivacion alumnoIds=${nuevo} cursoIds=curso-multi`);
 
   // Cursos
-  const cursoNuevo = await tras(() => pedir<{ id: string }>("POST", "/api/cursos", admin, { nombre: "Pruebaav Nuevo", nivel: "kids", profesorId: m.profesorId, cupo: 10 }));
+  const cursoNuevo = await tras(() => pedir<{ id: string }>("POST", "/api/cursos", admin, { nombre: "Pruebaav Nuevo", nivelId: nivelKids, profesorId: m.profesorId, cupo: 10 }));
   ok("crear curso", resumen(del(cursoNuevo, "cursos")), `cursos/alta cursoIds=${cursoNuevo.r.d.id} profesorIds=profe`);
   ok("reasignar curso", resumen(del(await tras(() => pedir("PATCH", `/api/cursos/${cursoNuevo.r.d.id}`, admin, { profesorId: m.profesorMultiId })), "cursos")), `cursos/edicion cursoIds=${cursoNuevo.r.d.id} profesorIds=multi+profe`);
 

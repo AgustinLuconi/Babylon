@@ -1,3 +1,4 @@
+// cubre: automatizaciones
 // API del panel de Automatizaciones: solo administración; listar, cambiar interruptor y número, historial. Requiere la API en :4000.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

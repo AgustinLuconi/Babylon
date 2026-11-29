@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { parseRoster } from "./parseRoster";
 import { mapearDocumentacion } from "./documentacion";
+import { NOMBRE_DE_NIVEL, nivelIdPorNombre } from "../_nivel";
 
 const prisma = new PrismaClient();
 const RUTA_MAESTRO = path.join(__dirname, "fuente", " Ciclo 2025_.xlsx");
@@ -14,10 +15,13 @@ export interface HorarioConfig {
   horaFin: string;
 }
 
+// Los archivos de cada profesor nombran el nivel con la clave histórica de antes; al crear el curso se traduce al nombre del
+// nivel que existe en la base (`NOMBRE_DE_NIVEL`). Se busca por NOMBRE y, si no existe (por ejemplo porque el administrador
+// lo renombró o lo borró), se crea: así el importador no se rompe sobre una base que ya está en uso.
 export interface CursoConfig {
   sheetName: string;
   nombre: string;
-  nivel: "kids" | "teens_a1" | "teens_a2" | "adults_b1" | "adults_b2" | "cambridge_prep";
+  nivel: keyof typeof NOMBRE_DE_NIVEL;
   horarios: HorarioConfig[];
 }
 
@@ -97,7 +101,7 @@ export async function importarProfesor(config: ProfesorImportConfig): Promise<Re
         data: {
           id: randomUUID(),
           nombre: cursoConfig.nombre,
-          nivel: cursoConfig.nivel,
+          nivelId: await nivelIdPorNombre(prisma, NOMBRE_DE_NIVEL[cursoConfig.nivel]),
           profesorId: profesor.id,
           cicloId: ciclo2025.id,
           // No hay cupo declarado en la fuente 2025 — se usa la cantidad

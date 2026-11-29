@@ -1,3 +1,4 @@
+// cubre: alumnos, padres, documentos, notificaciones
 // 3d, Tarea 6: datos incompletos (endpoint, criterio del aviso y aviso de la campana). Requiere la API levantada en :4000
 // (mundo prueba-tmp-av). Los alumnos reales del ciclo activo también cuentan: los totales se comparan contra el endpoint.
 import { PrismaClient } from "@prisma/client";

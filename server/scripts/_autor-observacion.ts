@@ -1,3 +1,4 @@
+// cubre: observaciones, cambios-en-vivo
 import { etiquetaDeAutor } from "../../client/src/features/observaciones/autor";
 import { ok } from "./_check";
 

@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
+import { nivelIdPorNombre } from "../scripts/_nivel";
 
 const prisma = new PrismaClient();
 
@@ -96,7 +97,7 @@ async function main() {
     data: {
       id: randomUUID(),
       nombre: "Adults B1",
-      nivel: "adults_b1",
+      nivelId: await nivelIdPorNombre(prisma, "Adults B1"),
       profesorId: profesor.id,
       cupo: 15,
       estado: "activo",

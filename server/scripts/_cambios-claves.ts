@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 import { clavesAfectadas } from "../../client/src/features/cambios/claves";
 import type { SenalCambio } from "../../client/src/features/cambios/types";
 import { ok } from "./_check";
@@ -21,6 +22,7 @@ ok("padres", k("padres"), '["padres"] ["sin-cuenta"] ["alumnos"]');
 ok("profesores", k("profesores"), '["profesores"] ["sin-cuenta"] ["cursos"]');
 ok("usuarios", k("usuarios"), '["usuarios"] ["sin-cuenta"]');
 ok("configuración", k("configuracion"), '["configuracion"]');
+ok("niveles: nombre y color se resuelven en el client, alcanza con volver a pedir la lista", k("niveles"), '["niveles"]');
 ok("ciclos: activar o crear uno cambia todo lo que muestran las pantallas", k("ciclos"), "todo");
 const kAccion = (accion: SenalCambio["accion"]) => {
   const r = clavesAfectadas({ dato: "ciclos", accion, ids: {}, por: null });

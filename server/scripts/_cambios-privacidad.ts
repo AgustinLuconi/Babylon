@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 // Cada familia y cada profesor reciben solo los ids de lo suyo: nunca los de otras familias ni cantidades del instituto.
 import { PrismaClient } from "@prisma/client";
 import { CanalEnMemoria } from "../src/core/adapters/CanalEnMemoria";

@@ -1,3 +1,4 @@
+// cubre: whatsapp, configuracion
 // El enviador de WhatsApp (siempre con un mensajero falso: nunca sale a la red): manda lo pendiente dentro de la franja horaria,
 // omite lo que ya no corresponde, reintenta lo transitorio, no manda dos veces con dos enviadores a la vez, y crea los
 // recordatorios sin pasarse del máximo, sin la alerta cerrada y sin reiniciar la cuenta al reabrir una alerta.

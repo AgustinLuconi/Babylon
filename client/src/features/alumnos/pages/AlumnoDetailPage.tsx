@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { etiquetaDeAutor } from "@/features/observaciones/autor";
 import { claseDeFila, useListaConSalidas } from "@/core/hooks/useListaConSalidas";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, FileSignature, FileText, PenLine, Pencil, Plus, RefreshCw, Send, Upload, UserCheck, UserX } from "lucide-react";
@@ -23,7 +24,6 @@ import { mesesDeFechas } from "@/features/asistencia/meses";
 import { useCalificacionesDeAlumno } from "@/features/calificaciones/hooks/useCalificacionesDeAlumno";
 import { useNotasCierreDeAlumno } from "@/features/calificaciones/hooks/useNotasCierreDeAlumno";
 import { PERIODO_LABELS, TIPO_EVALUACION_LABELS, type PeriodoAcademico } from "@/features/calificaciones/types";
-import { NIVEL_GRUPO, NIVEL_LABELS } from "@/features/cursos/types";
 import { useCursos } from "@/features/cursos/hooks/useCursos";
 import { useCuotasPorAlumno } from "@/features/cuotas/hooks/useCuotasPorAlumno";
 import { useRegistrarPago } from "@/features/cuotas/hooks/useRegistrarPago";
@@ -315,7 +315,7 @@ export default function AlumnoDetailPage() {
             </h2>
             <p className="mono tnum text-sm text-muted-foreground">DNI {formatDni(alumno.dni)}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {curso && <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{NIVEL_LABELS[curso.nivel]}</span>}
+              {curso && <NivelPill nivel={curso.nivel} />}
               {estadoCuotaActual && <Badge variant={CUOTA_VARIANT[estadoCuotaActual]}>{CUOTA_LABELS[estadoCuotaActual]}</Badge>}
               <Badge variant={ESTADO_ALUMNO_VARIANT[alumno.estado]}>{ESTADO_ALUMNO_LABELS[alumno.estado]}</Badge>
             </div>

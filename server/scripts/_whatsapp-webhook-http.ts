@@ -1,3 +1,4 @@
+// cubre: whatsapp
 // El webhook de estados de Meta: se verifica la suscripción con el token, solo se aceptan pedidos con la firma válida, el estado de un
 // envío solo avanza (enviado → entregado → leído, o fallido) y un id desconocido se ignora. Requiere una API en API_URL levantada con
 //   PORT=4001 WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verifica-123 (y credenciales falsas: nunca llama a Meta).

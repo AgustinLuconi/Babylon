@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 // La recarga espera a que pasen 300 ms sin señales, pero nunca más que el máximo: con señales que no paran, igual recarga.
 import { crearProgramador } from "../../client/src/features/cambios/programador";
 import { ok } from "./_check";

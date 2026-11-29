@@ -1,3 +1,4 @@
+// cubre: whatsapp, automatizaciones
 // Abrir una alerta de deuda o de faltas deja el aviso inicial en el buzón de salida, dentro de la misma transacción: uno solo por
 // episodio, nada retroactivo, sin repetir por reaperturas, sin teléfono queda registrado, de madrugada espera a la mañana, y si la
 // operación se deshace no queda ni la alerta ni el envío. Nunca llama a Meta (el módulo solo encola; ningún enviador corre acá).

@@ -22,6 +22,8 @@ const CLAVES: Record<Exclude<TipoDato, "ciclos">, QueryKey[]> = {
   sesiones: [["sesiones"]],
   automatizaciones: [["automatizaciones"]],
   whatsapp: [["whatsapp"]],
+  // El nombre y el color de cada nivel se resuelven en el client (los cursos lo traen embebido): alcanza con la lista.
+  niveles: [["niveles"]],
 };
 
 // Activar otro ciclo lectivo cambia todo lo que muestran las pantallas; editar sus fechas o pausas, solo el calendario.

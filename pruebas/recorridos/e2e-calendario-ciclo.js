@@ -1,3 +1,4 @@
+// cubre: ciclos, asistencia, configuracion
 // Calendario del ciclo: el administrador carga fechas y pausas de un ciclo de prueba (2093), ve los errores de la
 // pantalla, edita y borra pausas, cambia el día de vencimiento de la cuota; el profesor ve el aviso de "no hay clases"
 // (con el guardado deshabilitado) en una pausa y fuera del ciclo del ciclo activo.

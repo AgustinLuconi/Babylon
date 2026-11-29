@@ -1,3 +1,4 @@
+// cubre: asistencia, alumnos
 // Clase sin dictar: el profesor marca una clase como "sin clases" (con motivo, confirmando con Enter) y la quita; la familia la ve
 // en su calendario y en el detalle del mes SIN el motivo; secretaría la ve en el legajo CON el motivo; mientras está marcada no se
 // puede tomar asistencia y no queda ninguna fila de asistencia.
