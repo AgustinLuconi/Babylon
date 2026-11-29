@@ -32,6 +32,7 @@ Internet ─► web (Caddy: HTTPS + archivos del client + proxy /api) ─► api
    `POSTGRES_PASSWORD` con `openssl rand -hex 24`, `JWT_SECRET` con `openssl rand -base64 48`, `chmod 600`.
 3. Paquetes de GHCR en **público** (se crean privados la primera vez: GitHub → Packages → Package settings → Change visibility).
 4. `./deploy.sh sha-xxxxxxx` (la etiqueta que muestra la corrida de GitHub Actions).
+5. `./crear-admin.sh` (primer administrador, ver abajo).
 
 ## Actualizar
 
@@ -58,4 +59,13 @@ deshace una migración**: si la versión nueva migró la base, la anterior puede
 - **WhatsApp:** sin `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID` en `api.env` el sistema solo registra lo que enviaría.
   `WHATSAPP_ENTORNO=produccion` es lo único que manda a cualquier número: no ponerlo hasta estar listo.
 - **Primer administrador:** el servidor no crea usuarios al arrancar (ni usa `prisma/seed.ts`, que tiene cuentas de prueba
-  con contraseñas conocidas). Se parte de restaurar la base real o de crear la primera cuenta a mano.
+  con contraseñas conocidas). `./crear-admin.sh` pide email, nombre y contraseña por teclado (la contraseña no se muestra
+  ni queda en el historial) y **solo funciona con la tabla de cuentas vacía**. Las demás cuentas se crean desde la
+  pantalla Usuarios.
+
+## Decisión: producción empieza de cero
+
+La base de producción **no** se restaura desde la de desarrollo: esa tiene 12 cuentas `@babylon.test` con contraseñas
+conocidas y datos de prueba del 2026. Se parte vacía y el ciclo 2025 (los únicos datos reales) se vuelve a cargar con el
+importador (`server/scripts/importar-ciclo-2025/`, la fuente queda solo en la compu de desarrollo, fuera del repo) cuando
+se decida, con autorización explícita: son datos de menores.

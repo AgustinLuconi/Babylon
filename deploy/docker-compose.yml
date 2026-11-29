@@ -63,6 +63,8 @@ services:
         condition: service_healthy
     environment:
       DOMINIO: ${DOMINIO}
+      # El dominio raíz (y www) redirigen a DOMINIO. Sin valor, un nombre .localhost inofensivo (ver client/Caddyfile).
+      DOMINIO_RAIZ: ${DOMINIO_RAIZ:-sin-redireccion.localhost}
     ports:
       - "${PUERTO_HTTP:-80}:80"
       - "${PUERTO_HTTPS:-443}:443"

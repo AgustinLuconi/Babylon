@@ -1,5 +1,15 @@
 # Entrada de producción. DOMINIO viene del compose: un nombre (app.babyloninstitute.com.ar) y Caddy pide solo el
 # certificado HTTPS; para probar en local se usa "http://localhost".
+
+# El dominio raíz y www mandan a la aplicación mientras no haya sitio web. La redirección es TEMPORAL (302) a propósito:
+# un 301 queda guardado para siempre en los navegadores y estorbaría cuando el sitio web ocupe esta dirección. Para
+# sacarla: borrar este bloque (o reemplazarlo por el sitio) y desplegar de nuevo; no toca ningún dato.
+# DOMINIO_RAIZ lo completa el compose (sin valor, un nombre .localhost que Caddy atiende con certificado propio y sin
+# pedir nada a Let's Encrypt).
+{$DOMINIO_RAIZ}, www.{$DOMINIO_RAIZ} {
+	redir https://{$DOMINIO}{uri} temporary
+}
+
 {$DOMINIO} {
 	encode zstd gzip
 

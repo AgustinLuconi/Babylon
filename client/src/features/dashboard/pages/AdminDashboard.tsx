@@ -78,6 +78,8 @@ export default function AdminDashboard() {
     );
     return { grupo, total };
   });
+  // Sin alumnos inscriptos no hay nada que componer: se avisa en vez de dibujar cuatro niveles en cero (parecían cursos).
+  const hayComposicion = composicion.some((c) => c.total > 0);
 
   return (
     <div className="space-y-7">
@@ -276,6 +278,9 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <Panel title="Composición por nivel">
+                {resumen && !hayComposicion ? (
+                  <p className="px-5 py-6 text-center text-sm text-muted-foreground">Todavía no hay alumnos inscriptos.</p>
+                ) : (
                 <div className="px-5 py-5">
                   <MiniBars
                     data={composicion.map((c) => c.total)}
@@ -295,6 +300,7 @@ export default function AdminDashboard() {
                     ))}
                   </div>
                 </div>
+                )}
               </Panel>
             </div>
 
