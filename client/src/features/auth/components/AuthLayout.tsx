@@ -1,98 +1,102 @@
 import type { ReactNode } from "react";
-import logoTintaBlanca from "@/assets/babylon-logo-tinta-blanca.png";
+import { Escudo } from "@/core/components/layout/Escudo";
+import { Logotipo } from "@/core/components/layout/Logotipo";
+import { ACCESO } from "./acceso";
 
-// Armazón de las pantallas públicas de acceso (el ingreso): panel institucional verde a la izquierda y el contenido centrado
-// a la derecha; en móvil, una franja verde con el logo arriba.
-function BrandPanel() {
+// Escudo y logotipo del instituto en dorado (los dos se pintan por máscara: el color sale del CSS).
+function Marca() {
   return (
-    <div
-      className="relative hidden flex-col lg:flex lg:w-[44%] xl:w-[46%]"
-      style={{ background: "#0F3D2E" }}
-    >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)",
-          backgroundSize: "60px 60px",
-        }}
-      />
-
-      <div className="relative px-14 pt-12 xl:px-20">
-        <div className="flex items-center gap-3">
-          <img src={logoTintaBlanca} alt="Babylon English Institute" style={{ width: 38, height: 38, objectFit: "contain" }} />
-          <div className="leading-none">
-            <div className="text-white" style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-0.015em" }}>
-              Babylon
-            </div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.55)", fontWeight: 500, letterSpacing: "0.18em", textTransform: "uppercase", marginTop: 5 }}>
-              English Institute
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="relative flex flex-1 flex-col justify-center px-14 xl:px-20">
-        <img
-          src={logoTintaBlanca}
-          alt="Babylon English Institute"
-          className="relative mb-12"
-          style={{ width: 96, height: 96, objectFit: "contain" }}
-        />
-
-        <p className="text-white" style={{ fontSize: 11, fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase", opacity: 0.55, marginBottom: 14 }}>
-          Sistema de gestión académica
-        </p>
-        <h1 className="leading-none text-white" style={{ fontSize: 48, fontWeight: 600, letterSpacing: "-0.025em" }}>
-          Babylon
-        </h1>
-        <p className="mt-3" style={{ fontSize: 16, fontWeight: 400, color: "rgba(255,255,255,0.7)", letterSpacing: "-0.005em" }}>
-          English Institute
-        </p>
-
-        <div className="mb-8 mt-12" style={{ width: 36, height: 1, background: "rgba(255,255,255,0.35)" }} />
-
-        <p style={{ fontSize: 14.5, color: "rgba(255,255,255,0.82)", maxWidth: 360, lineHeight: 1.65, letterSpacing: "-0.005em" }}>
-          Una plataforma única para administrativos, profesores y familias. Asistencia, calificaciones y cuotas en un
-          solo lugar.
-        </p>
-      </div>
-
-      <div className="relative flex items-center justify-between px-14 pb-10 xl:px-20">
-        <span style={{ fontSize: 11, fontWeight: 500, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>
-          BABYLON ENGLISH INSTITUTE
-        </span>
+    <div className="flex flex-col items-center">
+      <Escudo ancho="clamp(112px, 15vh, 200px)" color={ACCESO.dorado} />
+      <div className="mt-2.5">
+        <Logotipo ancho="clamp(140px, 14vh, 190px)" color={ACCESO.dorado} />
       </div>
     </div>
   );
 }
 
+function Titular() {
+  return (
+    <div>
+      <h1
+        className="font-serif text-[clamp(44px,13vw,76px)] leading-[0.95] lg:text-[clamp(72px,calc(4vw+5vh),116px)]"
+        style={{ color: ACCESO.crema, fontWeight: 400, letterSpacing: "-0.01em" }}
+      >
+        Every
+        <br />
+        language
+        <br />
+        <em style={{ color: ACCESO.doradoClaro, fontWeight: 400 }}>opens</em>
+        <br />a door.
+      </h1>
+
+      <div className="mt-8 flex items-center gap-4 lg:mt-10">
+        <span style={{ width: 42, height: 1, background: ACCESO.doradoClaro }} />
+        <span
+          className="text-[12px] sm:text-[13.5px] lg:text-[clamp(14px,0.95vw,17px)]"
+          style={{ color: ACCESO.doradoClaro, fontWeight: 500, letterSpacing: "0.22em", textTransform: "uppercase" }}
+        >
+          Sistema de gestión académica
+        </span>
+      </div>
+
+      <p
+        className="mt-8 hidden max-w-[380px] text-[14.5px] leading-[1.6] sm:block lg:max-w-[clamp(380px,26vw,470px)] lg:text-[clamp(14.5px,0.85vw,16.5px)]"
+        style={{ color: "rgba(243,235,221,0.72)" }}
+      >
+        Cada idioma abre una puerta. Esta es la de Babylon: asistencia, calificaciones y cuotas, para administrativos,
+        profesores y familias.
+      </p>
+    </div>
+  );
+}
+
+// Armazón de la pantalla de ingreso: titular a la izquierda y, a la derecha, un arco color crema apoyado en el borde
+// inferior con el escudo y el formulario. Se adapta a la pantalla: en escritorio (lg) el arco ocupa todo el alto
+// (menos el margen de sus contornos), su ancho crece con la altura (372 a 560 px) y el contenido va centrado; el
+// titular crece con el ancho y el alto. En celulares y tablets el titular va arriba, con un tamaño que sigue al ancho,
+// y el arco debajo con la altura de su contenido (ocupar toda la pantalla dejaría el formulario fuera de la vista).
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col lg:flex-row">
-      <BrandPanel />
+    <div
+      className="grid min-h-screen overflow-x-clip lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+      style={{ background: ACCESO.fondo }}
+    >
+      <div className="flex items-center px-7 pb-10 pt-12 sm:px-12 lg:px-[5.5vw] lg:py-16">
+        <Titular />
+      </div>
 
-      <div className="flex min-h-screen flex-1 flex-col bg-background lg:min-h-0">
-        <div className="px-6 py-6 lg:hidden" style={{ background: "#0F3D2E" }}>
-          <div className="flex items-center gap-3">
-            <img src={logoTintaBlanca} alt="Babylon English Institute" style={{ width: 34, height: 34, objectFit: "contain" }} />
-            <div className="leading-none">
-              <div className="text-white" style={{ fontSize: 16, fontWeight: 600, letterSpacing: "-0.015em" }}>
-                Babylon
-              </div>
-              <div style={{ fontSize: 9.5, color: "rgba(255,255,255,0.55)", fontWeight: 500, letterSpacing: "0.16em", textTransform: "uppercase", marginTop: 4 }}>
-                English Institute
-              </div>
-            </div>
+      <div className="flex items-end justify-center px-5 pt-6 sm:px-8 lg:justify-start lg:pl-[3vw] lg:pt-12">
+        <div className="relative w-full max-w-[372px] sm:max-w-[420px] lg:w-[clamp(372px,calc(40vh+60px),560px)] lg:max-w-none">
+          {/* Dos contornos finos que repiten la forma del arco por fuera. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute"
+            style={{
+              inset: "-15px -15px 0 -15px",
+              border: "1px solid rgba(201,168,102,0.38)",
+              borderBottom: "none",
+              borderRadius: "9999px 9999px 0 0",
+            }}
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute"
+            style={{
+              inset: "-31px -31px 0 -31px",
+              border: "1px solid rgba(201,168,102,0.16)",
+              borderBottom: "none",
+              borderRadius: "9999px 9999px 0 0",
+            }}
+          />
+
+          <div
+            className="relative px-8 pb-10 pt-24 sm:px-10 lg:flex lg:min-h-[calc(100dvh-56px)] lg:flex-col lg:justify-center lg:px-12 lg:pb-[clamp(28px,4vh,48px)] lg:pt-[clamp(64px,12vh,140px)]"
+            style={{ background: ACCESO.crema, borderRadius: "9999px 9999px 0 0", color: ACCESO.tinta }}
+          >
+            <Marca />
+            <div className="mt-7">{children}</div>
           </div>
-        </div>
-
-        <div className="flex flex-1 items-center justify-center px-6 py-12">
-          <div className="w-full max-w-[380px]">{children}</div>
-        </div>
-
-        <div className="hidden items-center justify-between px-12 pb-8 lg:flex" style={{ fontSize: 11, color: "var(--text-faint)" }}>
-          <span>© 2026 Babylon English Institute</span>
         </div>
       </div>
     </div>

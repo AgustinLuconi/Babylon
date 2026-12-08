@@ -3,9 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { ApiError } from "@/core/lib/apiClient";
 import { AuthLayout } from "../components/AuthLayout";
+import { AvisoError } from "../components/AvisoError";
+import { ACCESO } from "../components/acceso";
 import { useLogin } from "../hooks/useAuth";
 import { ROL_LABELS, type Rol } from "../types";
 
@@ -25,6 +27,13 @@ const MENSAJES_MOTIVO: Record<string, { texto: string; tono: "warning" | "succes
   "roles-cambiados": { texto: "Tus permisos cambiaron: ingresá de nuevo.", tono: "warning" },
   "cuenta-desactivada": { texto: "Tu cuenta fue desactivada. Consultá con el instituto.", tono: "warning" },
 };
+
+// Etiqueta en versalitas y campo con solo la línea de abajo, como en el diseño.
+const ETIQUETA = "block text-[10.5px] font-semibold uppercase tracking-[0.16em]";
+const CAMPO =
+  "w-full rounded-none border-0 border-b border-[rgba(27,36,32,0.55)] bg-transparent px-0 pb-2 pt-2.5 text-[15px] text-[#1B2420] outline-hidden transition-shadow placeholder:text-[#9A9C95] focus:border-[#0B2D24]! focus:shadow-[0_1px_0_0_#0B2D24]!";
+const BOTON_PRINCIPAL =
+  "flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[13px] font-semibold uppercase tracking-[0.14em] transition-opacity hover:opacity-90 disabled:opacity-60";
 
 export default function LoginPage() {
   const {
@@ -59,19 +68,19 @@ export default function LoginPage() {
 
   return (
     <AuthLayout>
-      <p className="eyebrow mb-3">Acceso al sistema</p>
-      <h2 style={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.15, color: "var(--text)" }}>
-        {seleccionRol ? "Elegí con qué rol entrar" : "Iniciar sesión"}
-      </h2>
-      <p className="mt-2 text-[13.5px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-        {seleccionRol
-          ? "Esta cuenta tiene más de un rol habilitado."
-          : "Ingresá con tu cuenta institucional para continuar."}
-      </p>
+      <div className="text-center">
+        <h2 className="font-serif text-[38px] leading-none" style={{ fontWeight: 600, letterSpacing: "-0.01em" }}>
+          {seleccionRol ? "Welcome back." : "Come in."}
+        </h2>
+        <p className="mt-2 text-[13.5px]" style={{ color: ACCESO.tintaSuave }}>
+          {seleccionRol ? "Esta cuenta tiene más de un rol. Elegí con cuál entrar." : "Pasá, estás en casa."}
+        </p>
+      </div>
 
       {aviso && !seleccionRol && (
         <p
-          className="mt-6 rounded border px-3.5 py-3 text-[12.5px]"
+          role="status"
+          className="mt-6 rounded-sm border px-3.5 py-3 text-[12.5px]"
           style={{ borderColor: `var(--${aviso.tono})`, background: `var(--${aviso.tono}-soft)`, color: `var(--${aviso.tono})` }}
         >
           {aviso.texto}
@@ -79,96 +88,82 @@ export default function LoginPage() {
       )}
 
       {seleccionRol ? (
-        <div className="mt-8 space-y-2.5">
+        <div className="mt-7 space-y-3">
           {seleccionRol.rolesDisponibles.map((rol) => (
             <button
               key={rol}
               type="button"
               disabled={login.isPending}
               onClick={() => elegirRol(rol)}
-              className="btn btn-secondary w-full justify-start"
-              style={{ padding: "12px 16px", fontSize: 14 }}
+              className={BOTON_PRINCIPAL}
+              style={{ border: `1px solid ${ACCESO.fondo}`, color: ACCESO.fondo, background: "transparent" }}
             >
               Entrar como {ROL_LABELS[rol]}
             </button>
           ))}
-          {error && (
-            <div
-              className="flex items-start gap-2 px-3.5 py-3"
-              style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", borderRadius: 4 }}
-            >
-              <AlertCircle size={14} style={{ color: "var(--danger)", flexShrink: 0, marginTop: 1 }} />
-              <span className="text-[12.5px]" style={{ color: "var(--danger)" }}>
-                {error}
-              </span>
-            </div>
-          )}
+          {error && <AvisoError>{error}</AvisoError>}
         </div>
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4" noValidate>
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-7 space-y-6" noValidate>
           <div>
-            <label className="label" htmlFor="email">
-              Correo institucional
+            <label className={ETIQUETA} htmlFor="email">
+              Usuario
             </label>
-            <div className="relative">
-              <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-faint)" }} />
-              <input
-                id="email"
-                type="email"
-                autoComplete="username"
-                placeholder="usuario@babylon.test"
-                className="input"
-                style={{ paddingLeft: 34, paddingTop: 10, paddingBottom: 10 }}
-                {...register("email")}
-              />
-            </div>
-            {errors.email && <p className="mt-1.5 text-[12px] text-destructive">{errors.email.message}</p>}
+            <input
+              id="email"
+              type="email"
+              autoComplete="username"
+              placeholder="tu email"
+              className={CAMPO}
+              aria-invalid={errors.email ? true : undefined}
+              aria-describedby={errors.email ? "email-error" : undefined}
+              {...register("email")}
+            />
+            {errors.email && (
+              <p id="email-error" className="mt-1.5 text-[12px] text-destructive">
+                {errors.email.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="label" htmlFor="password">
+            <label className={ETIQUETA} htmlFor="password">
               Contraseña
             </label>
             <div className="relative">
-              <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-faint)" }} />
               <input
                 id="password"
                 type={mostrarPassword ? "text" : "password"}
                 autoComplete="current-password"
-                placeholder="••••••••"
-                className="input"
-                style={{ paddingLeft: 34, paddingRight: 36, paddingTop: 10, paddingBottom: 10 }}
+                className={`${CAMPO} pr-9`}
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? "password-error" : undefined}
                 {...register("password")}
               />
               <button
                 type="button"
                 onClick={() => setMostrarPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 hover:bg-zinc-100"
-                style={{ color: "var(--text-muted)" }}
+                className="absolute bottom-1.5 right-0 rounded-sm p-1 transition-opacity hover:opacity-70"
+                style={{ color: ACCESO.tintaSuave }}
+                aria-label={mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
               >
-                {mostrarPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                {mostrarPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
-            {errors.password && <p className="mt-1.5 text-[12px] text-destructive">{errors.password.message}</p>}
+            {errors.password && (
+              <p id="password-error" className="mt-1.5 text-[12px] text-destructive">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
-          {error && (
-            <div
-              className="flex items-start gap-2 px-3.5 py-3"
-              style={{ background: "var(--danger-soft)", border: "1px solid var(--danger)", borderRadius: 4 }}
-            >
-              <AlertCircle size={14} style={{ color: "var(--danger)", flexShrink: 0, marginTop: 1 }} />
-              <span className="text-[12.5px]" style={{ color: "var(--danger)" }}>
-                {error}
-              </span>
-            </div>
-          )}
+          {error && <AvisoError>{error}</AvisoError>}
 
           <button
             type="submit"
             disabled={login.isPending}
-            className="btn btn-primary w-full justify-center"
-            style={{ padding: "12px 16px", fontSize: 14 }}
+            className={`${BOTON_PRINCIPAL} mt-2`}
+            style={{ background: ACCESO.fondo, color: ACCESO.crema }}
           >
             {login.isPending ? (
               <>
@@ -176,18 +171,14 @@ export default function LoginPage() {
                 Verificando…
               </>
             ) : (
-              <>
-                Ingresar al sistema <ArrowRight size={14} />
-              </>
+              "Ingresar al sistema"
             )}
           </button>
         </form>
       )}
 
-      <div className="my-8" style={{ height: 1, background: "var(--border-hex)" }} />
-
-      <p className="text-center text-[12px] leading-relaxed" style={{ color: "var(--text-faint)" }}>
-        Si no tenés cuenta o olvidaste tu contraseña, pedísela a la administración del instituto.
+      <p className="mt-7 text-center text-[11.5px] leading-relaxed" style={{ color: ACCESO.tintaSuave }}>
+        ¿Olvidaste tu contraseña o no tenés cuenta? Pedísela a la administración del instituto.
       </p>
     </AuthLayout>
   );

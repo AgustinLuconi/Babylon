@@ -5,8 +5,6 @@ import { Avatar } from "@/core/components/ui/avatar";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ROL_LABELS } from "@/features/auth/types";
 import { useThemeStore } from "@/core/store/themeStore";
-import logoTintaBlanca from "@/assets/babylon-logo-tinta-blanca.png";
-import logoTintaVerde from "@/assets/babylon-logo-tinta-verde.png";
 import { AREA_POR_ROL, navPorRol } from "./nav";
 import { obtenerTituloPagina } from "./pageTitles";
 import { useEtiquetasDelPanel } from "@/features/alumnos/hooks/useModoDelPanel";
@@ -20,24 +18,14 @@ import { ProteccionSinGuardar } from "@/core/sinGuardar/ProteccionSinGuardar";
 import { VersionNueva } from "@/core/version/VersionNueva";
 import { CambiosEnVivo } from "@/features/cambios/CambiosEnVivo";
 import { MensajesDeCambios } from "@/features/cambios/MensajesDeCambios";
+import { Escudo } from "./Escudo";
+import { Logotipo } from "./Logotipo";
 
 function BabylonLogo({ dark = false }: { dark?: boolean }) {
   return (
     <div className={`flex items-center gap-2.5 ${dark ? "text-white" : "text-foreground"}`}>
-      <img
-        src={dark ? logoTintaBlanca : logoTintaVerde}
-        alt="Babylon English Institute"
-        className="h-8 w-8 shrink-0 object-contain"
-      />
-      <div className="flex flex-col leading-none">
-        <div className="wordmark text-[15px]">Babylon</div>
-        <div
-          className="wordmark-sub mt-1"
-          style={{ color: dark ? "rgba(255,255,255,0.55)" : "var(--text-faint)" }}
-        >
-          English Institute
-        </div>
-      </div>
+      <Escudo ancho={30} />
+      <Logotipo ancho={92} />
     </div>
   );
 }
