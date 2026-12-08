@@ -54,7 +54,7 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 
 ## Respaldos
 
-- `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` (14 días). Es un respaldo **en el mismo servidor**: no alcanza si
+- `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` del usuario dueño de `~/babylon` (14 días; siempre esa carpeta, aunque se corra con `sudo`). Es un respaldo **en el mismo servidor**: no alcanza si
   el servidor se pierde. Falta la copia afuera (pendiente).
 - Restaurar: `docker compose exec -T postgres pg_restore -U babylon -d babylon --clean --if-exists --no-owner < archivo.dump`
 

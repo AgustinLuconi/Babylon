@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Respaldo de la base de Babylon: un pg_dump en formato comprimido (se restaura con pg_restore) en ~/respaldos.
+# Respaldo de la base de Babylon: un pg_dump en formato comprimido (se restaura con pg_restore) en la carpeta respaldos de quien tiene el servidor
+# (la que queda dos niveles arriba de deploy/: ~/babylon/deploy -> ~/respaldos), corra quien corra el script, con o sin sudo.
 # Se conservan los de los últimos 14 días. Lo llama deploy.sh antes de cada actualización y se puede programar con cron.
 # Esto es un respaldo EN EL MISMO servidor: no reemplaza una copia afuera (ver docs/despliegue.md).
 set -euo pipefail
@@ -7,7 +8,8 @@ cd "$(dirname "$0")"
 
 if docker info >/dev/null 2>&1; then D=(docker); else D=(sudo docker); fi
 
-DESTINO="${RESPALDOS:-$HOME/respaldos}"
+# Fija a propósito: con sudo $HOME es /root y el respaldo iría a parar a otra carpeta.
+DESTINO="${RESPALDOS:-$(cd ../.. && pwd)/respaldos}"
 mkdir -p "$DESTINO"
 chmod 700 "$DESTINO"
 ARCHIVO="$DESTINO/babylon-$(date +%Y-%m-%d-%H%M%S).dump"
@@ -24,6 +26,8 @@ if [ ! -s "$ARCHIVO" ]; then
   exit 1
 fi
 chmod 600 "$ARCHIVO"
+# Con sudo el archivo nacería de root: se lo deja del dueño de la carpeta (es quien lo va a leer y copiar).
+if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO"; fi
 
 find "$DESTINO" -name 'babylon-*.dump' -mtime +14 -delete
 echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1))"
