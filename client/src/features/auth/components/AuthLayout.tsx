@@ -3,13 +3,14 @@ import { Escudo } from "@/core/components/layout/Escudo";
 import { Logotipo } from "@/core/components/layout/Logotipo";
 import { ACCESO } from "./acceso";
 
-// Escudo y logotipo del instituto en dorado (los dos se pintan por máscara: el color sale del CSS).
+// Escudo y logotipo del instituto en dorado (los dos se pintan por máscara: el color sale del CSS). Miden un porcentaje
+// del ancho del arco (`cqw`: el arco es un contenedor), como en el diseño: así guardan la proporción en cualquier pantalla.
 function Marca() {
   return (
     <div className="flex flex-col items-center">
-      <Escudo ancho="clamp(112px, 15vh, 200px)" color={ACCESO.dorado} />
-      <div className="mt-2.5">
-        <Logotipo ancho="clamp(140px, 14vh, 190px)" color={ACCESO.dorado} />
+      <Escudo ancho="42cqw" color={ACCESO.dorado} />
+      <div className="mt-1.5">
+        <Logotipo ancho="40cqw" color={ACCESO.dorado} />
       </div>
     </div>
   );
@@ -53,7 +54,9 @@ function Titular() {
 
 // Armazón de la pantalla de ingreso: titular a la izquierda y, a la derecha, un arco color crema apoyado en el borde
 // inferior con el escudo y el formulario. Se adapta a la pantalla: en escritorio (lg) el arco ocupa todo el alto
-// (menos el margen de sus contornos), su ancho crece con la altura (372 a 560 px) y el contenido va centrado; el
+// (menos el margen de sus contornos) pero nunca más del doble de su ancho (`200cqw`: así, cuando el ancho llega a su
+// tope, el arco se achica entero y conserva su forma, también con el zoom del navegador alejado), su ancho crece con
+// la altura (372 a 560 px) y el contenido va centrado; el
 // titular crece con el ancho y el alto. En celulares y tablets el titular va arriba, con un tamaño que sigue al ancho,
 // y el arco debajo con la altura de su contenido (ocupar toda la pantalla dejaría el formulario fuera de la vista).
 export function AuthLayout({ children }: { children: ReactNode }) {
@@ -67,7 +70,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       </div>
 
       <div className="flex items-end justify-center px-5 pt-6 sm:px-8 lg:justify-start lg:pl-[3vw] lg:pt-12">
-        <div className="relative w-full max-w-[372px] sm:max-w-[420px] lg:w-[clamp(372px,calc(40vh+60px),560px)] lg:max-w-none">
+        <div className="@container relative w-full max-w-[372px] sm:max-w-[420px] lg:w-[clamp(372px,calc(40vh+60px),560px)] lg:max-w-none">
           {/* Dos contornos finos que repiten la forma del arco por fuera. */}
           <span
             aria-hidden
@@ -91,7 +94,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           />
 
           <div
-            className="relative px-8 pb-10 pt-24 sm:px-10 lg:flex lg:min-h-[calc(100dvh-56px)] lg:flex-col lg:justify-center lg:px-12 lg:pb-[clamp(28px,4vh,48px)] lg:pt-[clamp(64px,12vh,140px)]"
+            className="relative px-8 pb-10 pt-24 sm:px-10 lg:flex lg:min-h-[min(calc(100dvh-56px),200cqw)] lg:flex-col lg:justify-center lg:px-12 lg:pb-[clamp(28px,4vh,48px)] lg:pt-[clamp(64px,calc(18vh-58px),140px)]"
             style={{ background: ACCESO.crema, borderRadius: "9999px 9999px 0 0", color: ACCESO.tinta }}
           >
             <Marca />
