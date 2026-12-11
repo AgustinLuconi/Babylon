@@ -34,11 +34,13 @@ export class FallbackLlmClient implements LlmClient {
   async chat(mensajes: MensajeLlm[], herramientas: HerramientaLlm[], opciones?: OpcionesChat): Promise<RespuestaLlm> {
     let ultimo: LlmNoDisponibleError | null = null;
     for (const cliente of this.clientes) {
+      // Un eslabón salteado (el verificador descartó lo que inventó en esta pregunta) no se enfría: en la próxima vale.
+      if (opciones?.saltear?.has(cliente.nombre)) continue;
       if ((this.enfriadoHasta.get(cliente) ?? 0) > this.ahora()) continue;
       try {
         const respuesta = await cliente.chat(mensajes, herramientas, opciones);
         this.enfriadoHasta.delete(cliente);
-        return respuesta;
+        return { ...respuesta, eslabon: respuesta.eslabon ?? cliente.nombre };
       } catch (error) {
         if (!esTransitorio(error)) throw error;
         const espera = Math.min(error.esperarMs ?? this.enfriamientoMs, this.maxEnfriamientoMs);
@@ -48,7 +50,7 @@ export class FallbackLlmClient implements LlmClient {
       }
     }
     // Todos fallaron en esta vuelta (se informa el último motivo) o ya estaban todos descansando.
-    throw new LlmNoDisponibleError(ultimo?.motivo ?? "limite", ultimo ? `ningún proveedor respondió (${ultimo.message})` : "todos los proveedores están en espera", {
+    throw new LlmNoDisponibleError(ultimo?.motivo ?? "limite", ultimo ? `ningún proveedor respondió (${ultimo.message})` : "todos los proveedores están en espera o salteados", {
       proveedor: this.nombre,
     });
   }

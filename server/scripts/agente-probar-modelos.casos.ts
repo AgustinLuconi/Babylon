@@ -2,6 +2,7 @@
 // ni ningún dato real, así que lo que viaja al proveedor son solo estos ejemplos.
 import { z } from "zod";
 import type { HerramientaLlm } from "../src/modules/agente/agente.llm";
+import { normalizarTexto } from "../src/modules/agente/agente.verificador";
 
 // ── Datos de ejemplo (familia inventada) ────────────────────────────────────
 const ALUMNOS = { a1: { nombre: "Sofía", curso: "Kids 2" }, a2: { nombre: "Mateo", curso: "Teens A1" } } as const;
@@ -101,10 +102,8 @@ export interface EvaluacionDeCaso {
   ok: boolean;
 }
 
-// Minúsculas, sin tildes, cualquier espacio como un espacio común (gpt-oss escribe "Aula 2") y con los números sin
-// separadores de miles ("$22.500" y "22500" son lo mismo).
-const normalizar = (t: string) =>
-  t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
+// La misma normalización que el verificador de respuestas de producción: una sola regla para los dos.
+const normalizar = normalizarTexto;
 
 const PALABRAS_ES = ["el", "la", "los", "las", "de", "que", "y", "en", "un", "una", "tiene", "es", "esta", "su", "tu", "para", "con", "hola", "cuota", "clase", "los", "no", "puedo", "dia", "dias"];
 const PALABRAS_EN = ["the", "is", "are", "you", "your", "has", "and", "of", "to", "have", "class", "fee", "hello", "can", "i"];

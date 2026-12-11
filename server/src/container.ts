@@ -77,6 +77,10 @@ import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
 import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
 import { leerEntornoLlm } from "./modules/agente/agente.entorno";
 import { elegirLlmClient } from "./modules/agente/agente.llm.elegir";
+import { AgenteController } from "./modules/agente/agente.controller";
+import { LecturasConServices } from "./modules/agente/agente.lecturas";
+import { PrismaAgenteRepository } from "./modules/agente/agente.repository.prisma";
+import { AgenteService } from "./modules/agente/agente.service";
 
 import { PrismaObservacionRepository } from "./modules/observaciones/observacion.repository.prisma";
 import { ObservacionService } from "./modules/observaciones/observacion.service";
@@ -178,6 +182,8 @@ suscribirWhatsapp(tablero, whatsappService);
 // Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
 const llm = elegirLlmClient(leerEntornoLlm());
+const agenteRepository = new PrismaAgenteRepository(prisma);
+const agenteService = new AgenteService(llm, agenteRepository, new LecturasConServices(alumnoService, cursoService, cuotaService));
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -195,6 +201,8 @@ export const container = {
   whatsappService,
   mensajero,
   llm,
+  // Expuesto para la limpieza diaria de conversaciones y auditoría (ver server.ts).
+  agenteRepository,
   // Solo lo llama server.ts: al abrirse una alerta, el aviso sale apenas se confirma la operación (sin esperar al minuto). Los
   // scripts de prueba que usan este container no lo activan, así que nunca compiten con un enviador.
   activarEnvioInmediato: () =>
@@ -235,5 +243,6 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
+  agenteController: new AgenteController(agenteService, padreService),
   whatsappWebhookController: new WhatsappWebhookController(whatsappService, entornoWhatsapp),
 };

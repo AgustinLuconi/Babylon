@@ -96,6 +96,12 @@ export class CursoService {
     });
   }
 
+  // Un curso con sus horarios (para el asistente: el horario de un alumno).
+  async buscarConHorarios(id: string): Promise<{ curso: Curso; horarios: Horario[] } | null> {
+    const curso = await this.cursoRepo.findById(id);
+    return curso ? { curso, horarios: await this.cursoRepo.findHorariosByCursoId(id) } : null;
+  }
+
   async listarHorarios(): Promise<Horario[]> {
     return this.cursoRepo.findAllHorarios();
   }

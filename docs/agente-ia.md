@@ -63,6 +63,28 @@ política:
    (Fase 2).
 5. **Sabemos siempre quién recibe cada pedido:** el sistema llama directo a cada proveedor (ver por qué se descartó FreeLLMAPI).
 
+## Cerebras y Mistral: revisados otra vez (2026-12-11), siguen afuera
+
+| | Cerebras | Mistral |
+|---|---|---|
+| ¿API gratis permanente? | **No.** Su página de límites responde "Is there a permanently free tier? No. The Free Trial is time- and credit-bounded": USD 5 que vencen a los 30 días y exige medio de pago (cerebras.ai/pricing) | **No.** "Free mode includes a monthly allowance for trying Vibe and Studio, but no API usage": las claves gratis responden 402 (docs.mistral.ai, "Usage and rate limits"). La API es con créditos prepagos o los planes Pro/Team |
+| Datos | Política de privacidad: "We do not retain inputs and outputs associated with our training, inference and chatbot Services"; no encontramos una frase explícita sobre entrenamiento | Términos comerciales (4.2): no entrena con datos de clientes salvo opt-in/opt-out; para una cuenta gratuita no se pudo confirmar (la política de privacidad no cargó) |
+
+Como la regla es "solo modelos gratuitos", ninguno de los dos entra. Si algún día se paga, Cerebras sirve `gpt-oss-120b` y
+`qwen-3.8-27b` (los mismos que Groq) con límites mucho más altos.
+
+## Z.ai: privacidad antes de sumarlo
+
+Z.ai no documenta un interruptor por pedido como el `zdr` de OpenRouter: según docs.z.ai no entrena con lo que llega por la
+API, pero procesa en Singapur y no fija un plazo de retención. Recibiría lo mismo que los demás (nombre de pila de los alumnos,
+claves cortas, montos y fechas; DNI, celulares y emails tapados por `PrivacidadLlmClient`). Sumarlo a `LLM_FALLBACK_ORDEN` es una
+decisión de privacidad de Agustín, no solo de rendimiento.
+
+**Decisión (2026-12-11):** Z.ai entra como respaldo **antes de Gemini**, sabiendo que **procesa en Singapur y no tiene un control
+de retención como el ZDR de OpenRouter** (no hay forma de pedirle por pedido que no guarde nada). Queda pendiente de que esté
+cargada `ZAI_API_KEY`: entonces se corre `agente-probar-modelos.ts --proveedor zai --listar`, la tabla de casos y la medición de
+tokens, y recién ahí se agrega a `LLM_FALLBACK_ORDEN` (`groq,openrouter,zai,gemini`).
+
 ## Z.ai (GLM-4.7-Flash): lo verificado y lo que falta
 
 Verificado en docs.z.ai el 2026-12-11:
@@ -177,3 +199,58 @@ sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapf
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf && sudo sysctl --system
 ```
+
+## El agente (Fase 2)
+
+`POST /api/agente/chat` `{ conversacionId?, mensaje }` (todos los roles; 20 mensajes cada 10 minutos por cuenta) →
+`{ conversacionId, respuesta, acciones }`. `AgenteService` arma el pedido (prompt corto por rol y canal, un mensaje con la fecha
+y, para un responsable, sus alumnos con clave; los últimos 10 mensajes de texto hasta 6.000 caracteres; la pregunta), ofrece
+solo las herramientas del rol y del canal y repite hasta 4 vueltas (25 s en total, 400 tokens de respuesta). Herramientas:
+`mis_alumnos` (responsable), `buscar_alumno` (instituto, solo web), `cuotas_del_alumno` y `horario_del_alumno` (responsable e
+instituto). Cada una queda en `UsoHerramientaAgente` (claves cortas, nunca ids ni textos); las conversaciones se borran a los 90
+días sin mensajes y la auditoría al año (tarea de las 03:00). Sin proveedor responde "El asistente no está disponible en este
+momento.".
+
+### Verificador de respuestas (contra los datos inventados)
+
+Cada respuesta pasa por `agente.verificador.ts` antes de llegar al usuario: los datos de un alumno que menciona (montos, horas,
+fechas, aulas, cantidades) tienen que estar en lo que devolvieron las herramientas **en esa misma pregunta**, o en la pregunta o
+en el contexto del pedido (la fecha y los nombres de pila). El historial no cuenta: un dato de una respuesta anterior pudo haber
+cambiado o haber sido inventado. Las cantidades ("dos cuotas vencidas") valen si hubo al menos una herramienta, porque se cuentan
+de una lista. Si algo no tiene respaldo, la respuesta **se descarta** (no se guarda ni se muestra), queda en la auditoría
+(`UsoHerramientaAgente` con herramienta `verificador_de_respuesta`, resultado `descartado`, el eslabón y solo los **tipos** de
+dato, nunca los valores) y se le hace la misma pregunta al **siguiente eslabón** de la cadena (`OpcionesChat.saltear`; un
+eslabón salteado no se enfría: en la pregunta siguiente vuelve a estar). Hasta 3 intentos por pregunta; si todos inventan,
+"No pude resolverlo, probá de otra forma.". Aplica a todos los modelos.
+
+Además: si la pregunta parece ser sobre un alumno (cuotas, horario, aula, faltas, notas o el nombre de uno de sus alumnos) y el
+modelo contestó **sin consultar ninguna herramienta**, se le repite una vez con `tool_choice: "required"` (Groq lo admite con
+qwen3.8-27b: verificado 2026-12-11). Temperatura 0,1 en todos los pedidos, salvo Gemini 3.x, que la tiene en desuso
+(`sinTemperatura`).
+
+### Tokens con el agente real (2026-12-11, `scripts/agente-medir-tokens.ts`)
+
+Conversaciones inventadas: un responsable (saludo, cuotas, horario y una repregunta) y la secretaría (buscar + cuotas, y una
+repregunta). Cuenta entrada + salida de todas las vueltas.
+
+| Modelo (Groq) | Tokens por pregunta | La más cara | Preguntas por minuto (8.000 tokens/min) | Calidad |
+|---|---|---|---|---|
+| `openai/gpt-oss-120b` | 1.331 | 1.814 (secretaría: buscar + cuotas) | ~6 (peor caso ~4) | 6/6 |
+| `openai/gpt-oss-20b` | 1.365 | 1.919 | ~5 (peor caso ~4) | 6/6 (con el prompt final) |
+| `qwen/qwen3.8-27b` | 1.345 | 2.419 | ~5 (peor caso ~3) | **Inventó un aula y un horario sin consultar** y no siguió una repregunta: no es confiable con el prompt real |
+
+**Con el verificador, `tool_choice: "required"` y temperatura 0,1** (misma fecha, 13 preguntas por modelo: 10 de un
+responsable en dos conversaciones y 3 de la secretaría; cada modelo solo, sin el resto de la cadena):
+
+| Modelo (Groq) | Tokens por pregunta | La más cara | Descartadas por inventar | Hubo que exigirle herramienta | Observaciones |
+|---|---|---|---|---|---|
+| `openai/gpt-oss-120b` | 1.753 | 3.886 | 1 (un aula tomada del historial: la regla la descarta aunque sea cierta) | 1 | Correcto en todo lo demás, sumas incluidas |
+| `openai/gpt-oss-20b` | 1.590 | 3.291 | 0 | 0 | Contó mal una vez ("dos cuotas vencidas" con cuatro: las cantidades no se verifican) y una vez gastó los 400 tokens razonando y respondió "¡" |
+| `qwen/qwen3.8-27b` | 2.494 | 4.479 | **0 de 13** | **7 de 13** | Contesta sin consultar en la mitad de las preguntas; obligado a usar la herramienta, acierta. Con pausas de 12 s Groq lo cortó por cupo (429) en casi la mitad: necesita ~30 s entre preguntas |
+| `qwen/qwen3.8-27b` con `reasoning_effort: "none"` | 2.572 | 4.479 | 0 de 13 | 7 de 13 | Igual que sin el parámetro: en Groq no razona por defecto (salida de 12 a 160 tokens en todos los modos; con `"medium"` tampoco cambió) |
+
+Primera pasada (antes de admitir sumas): el verificador descartaba "En total debés $100.000" aunque saliera de sumar cuotas; ahora
+un monto vale si es la suma de montos devueltos por las herramientas.
+
+Cada modelo de Groq tiene su propio cupo, así que con tres eslabones de Groq la cadena suma ~15–18 preguntas por minuto antes de
+llegar a OpenRouter. Un saludo cuesta ~450; una pregunta con herramienta ~1.200–1.300; la del instituto (tres vueltas) ~1.800.

@@ -94,6 +94,23 @@ describe("FallbackLlmClient", () => {
     assert.equal((await pedir(c)).texto, "a");
   });
 
+  test("informa el eslabón que respondió y saltea los pedidos sin enfriarlos", async () => {
+    const a = new FakeLlmClient([ok("a1"), ok("a2")], "a");
+    const b = new FakeLlmClient([ok("b")], "b");
+    const c = new FallbackLlmClient([a, b]);
+    assert.equal((await pedir(c)).eslabon, "a");
+    const r = await c.chat([{ rol: "usuario", texto: "hola" }], [], { saltear: new Set(["a"]) });
+    assert.deepEqual([r.texto, r.eslabon], ["b", "b"]);
+    // "a" no quedó enfriado: la pregunta siguiente lo vuelve a usar.
+    assert.equal((await pedir(c)).texto, "a2");
+  });
+
+  test("todos salteados: falla sin llamar a nadie", async () => {
+    const a = new FakeLlmClient([], "a");
+    await assert.rejects(new FallbackLlmClient([a]).chat([], [], { saltear: new Set(["a"]) }), LlmNoDisponibleError);
+    assert.equal(a.pedidos.length, 0);
+  });
+
   test("sin clientes no se puede construir", () => {
     assert.throws(() => new FallbackLlmClient([]), /al menos un cliente/);
   });

@@ -32,6 +32,8 @@ import { automatizacionRoutes } from "./modules/automatizaciones/automatizacion.
 import { iniciarAutomatizaciones } from "./modules/automatizaciones/automatizacion.scheduler";
 import { iniciarWhatsapp } from "./modules/whatsapp/whatsapp.scheduler";
 import { whatsappRoutes } from "./modules/whatsapp/whatsapp.routes";
+import { agenteRoutes } from "./modules/agente/agente.routes";
+import { iniciarLimpiezaDelAgente } from "./modules/agente/agente.scheduler";
 import { whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.webhook.routes";
 
 const app = express();
@@ -66,6 +68,7 @@ app.use("/api/reportes", reporteRoutes(container.reporteController));
 app.use("/api/notificaciones", notificacionRoutes(container.notificacionController));
 app.use("/api/automatizaciones", automatizacionRoutes(container.automatizacionController));
 app.use("/api/whatsapp", whatsappRoutes(container.whatsappController));
+app.use("/api/agente", agenteRoutes(container.agenteController));
 app.use("/api/tiempo-real", tiempoRealRoutes(container.canalEnVivo, container.validadorDeSesion));
 
 app.use(errorHandler);
@@ -77,5 +80,6 @@ app.listen(config.PORT, "0.0.0.0", () => {
   iniciarAvisosPeriodicos(container.notificacionService);
   iniciarAutomatizaciones(container.automatizacionService);
   iniciarWhatsapp(container.whatsappService);
+  iniciarLimpiezaDelAgente(container.agenteRepository);
   container.activarEnvioInmediato();
 });

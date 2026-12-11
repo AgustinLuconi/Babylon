@@ -58,12 +58,22 @@ export interface RespuestaLlm {
   fin: "texto" | "herramientas" | "largo" | "otro";
   // Tokens del pedido y de la respuesta, si el proveedor los informa (para medir contra el cupo por minuto de Groq).
   uso?: { entrada: number; salida: number };
+  // Qué eslabón de la cadena respondió (su `nombre`, p. ej. "groq/openai/gpt-oss-120b"): para descartar su respuesta y
+  // pedirle la misma pregunta al siguiente (`OpcionesChat.saltear`).
+  eslabon?: string;
 }
 
 export interface OpcionesChat {
   maxTokens?: number;
   // La cancelación del que llama (por ejemplo, el tope de tiempo de todo el pedido): no cuenta como falla del proveedor.
   signal?: AbortSignal;
+  // 0 a 2. Baja (0,1) para que el modelo no invente: el agente solo transcribe lo que dicen las herramientas.
+  temperatura?: number;
+  // Obliga a pedir alguna herramienta (`tool_choice: "required"`): para cuando la pregunta es sobre un alumno y el modelo
+  // contestó sin consultar nada. Sin herramientas ofrecidas no tiene efecto.
+  herramientaObligatoria?: boolean;
+  // Eslabones (por `nombre`) que no deben responder esta vez: el verificador descartó lo que inventaron en esta pregunta.
+  saltear?: ReadonlySet<string>;
 }
 
 export interface LlmClient {

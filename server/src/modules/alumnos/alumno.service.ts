@@ -106,6 +106,11 @@ export class AlumnoService {
     return Object.fromEntries(incompletos.map((a) => [a.alumnoId, a.faltan]));
   }
 
+  // Lectura simple, sin controles de dueño: la usa el asistente, que ya resolvió quién pregunta y vuelve a comprobarlo.
+  async buscarPorId(id: string): Promise<Alumno | null> {
+    return this.alumnoRepo.findById(id);
+  }
+
   async listarPorPadre(padreId: string): Promise<Alumno[]> {
     return this.alumnoRepo.findByPadreId(padreId);
   }

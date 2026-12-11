@@ -24,9 +24,11 @@ export function opcionesDeProveedor(proveedor: string): {
   cuerpoExtra?: Record<string, unknown>;
   extraEnLlamadasAjenas?: Record<string, unknown>;
   maxTokensMinimo?: number;
+  sinTemperatura?: boolean;
 } {
   if (proveedor === "openrouter") return { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER };
-  if (proveedor === "gemini") return { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI };
+  // Gemini 3.x: `temperature` en desuso (la API lo ignora y lo rechazará en próximas generaciones).
+  if (proveedor === "gemini") return { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI, sinTemperatura: true };
   return {};
 }
 

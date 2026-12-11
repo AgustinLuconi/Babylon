@@ -1,0 +1,94 @@
+// Verificador de respuestas: un dato de un alumno que aparece en la respuesta (monto, hora, fecha, aula, cantidad) tiene que
+// haber salido de una herramienta en esta misma pregunta (o estar en la pregunta o en el contexto del pedido). Si no, el modelo
+// lo inventó: la respuesta se descarta y se pregunta al siguiente eslabón de la cadena. Es la misma idea que el evaluador de
+// `scripts/agente-probar-modelos.casos.ts` (que usa `normalizarTexto` de acá), llevada a producción.
+
+export type TipoDeDato = "monto" | "hora" | "fecha" | "aula" | "cantidad";
+
+export interface DatoEncontrado {
+  tipo: TipoDeDato;
+  valor: string;
+}
+
+// Minúsculas, sin tildes, cualquier espacio como un espacio común (gpt-oss escribe "Aula 2") y con los números sin
+// separadores de miles ("$22.500" y "22500" son lo mismo). Sin markdown de negrita.
+export const normalizarTexto = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const NUMEROS: Record<string, number> = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const COSAS_CONTABLES = "cuotas?|faltas?|clases?|inasistencias?|ausencias?|tardanzas?|tardes|evaluaciones|alumnos?|hijos?|notas?";
+
+const dosDigitos = (n: number | string) => String(n).padStart(2, "0");
+
+export function datosEnTexto(texto: string): DatoEncontrado[] {
+  const t = normalizarTexto(texto);
+  const datos: DatoEncontrado[] = [];
+  for (const m of t.matchAll(/\$\s?(\d+)/g)) datos.push({ tipo: "monto", valor: m[1]! });
+  // "17:00", "17.30", "17 hs", "17 h".
+  for (const m of t.matchAll(/\b(\d{1,2})[:.](\d{2})\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:${m[2]}` });
+  for (const m of t.matchAll(/\b(\d{1,2}) ?hs?\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:00` });
+  // "10/11", "10/11/2026", "10 de noviembre".
+  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/g)) datos.push({ tipo: "fecha", valor: `${dosDigitos(m[1]!)}/${dosDigitos(m[2]!)}` });
+  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})\\b`, "g"))) {
+    datos.push({ tipo: "fecha", valor: `${dosDigitos(m[1]!)}/${dosDigitos(MESES.indexOf(m[2]!) + 1)}` });
+  }
+  for (const m of t.matchAll(/\baula (\w+)/g)) datos.push({ tipo: "aula", valor: m[1]! });
+  for (const m of t.matchAll(new RegExp(`\\b(\\d+|${Object.keys(NUMEROS).join("|")}) (?:\\w+ )?(${COSAS_CONTABLES})\\b`, "g"))) {
+    const n = /^\d+$/.test(m[1]!) ? Number(m[1]) : NUMEROS[m[1]!]!;
+    datos.push({ tipo: "cantidad", valor: String(n) });
+  }
+  return datos;
+}
+
+export interface Verificacion {
+  ok: boolean;
+  sinRespaldo: DatoEncontrado[];
+}
+
+// `respaldo`: lo que devolvieron las herramientas en esta pregunta. `otros`: la pregunta y el contexto del pedido (un dato que
+// aparece ahí tampoco es inventado, pero no se suma con nada).
+// `usoHerramientas`: si hubo al menos una herramienta con resultado ok. Las cantidades se pueden contar a partir de los datos
+// ("dos cuotas vencidas" sale de una lista), así que alcanza con que haya habido una herramienta. Un monto vale si aparece tal
+// cual o si es la suma de varios montos de las herramientas ("en total debés $50.000" con dos cuotas de $25.000); el resto
+// tiene que aparecer tal cual.
+export function verificarRespuesta(respuesta: string, respaldo: string[], usoHerramientas: boolean, otros: string[] = []): Verificacion {
+  const deHerramientas = respaldo.flatMap(datosEnTexto);
+  const conocidos = new Set([...deHerramientas, ...otros.flatMap(datosEnTexto)].map((d) => `${d.tipo}:${d.valor}`));
+  const sumas = sumasPosibles(deHerramientas.filter((d) => d.tipo === "monto").map((d) => Number(d.valor)));
+  const sinRespaldo = datosEnTexto(respuesta).filter((d) => {
+    if (d.tipo === "cantidad") return !usoHerramientas && !conocidos.has(`cantidad:${d.valor}`);
+    if (d.tipo === "monto" && sumas.has(Number(d.valor))) return false;
+    return !conocidos.has(`${d.tipo}:${d.valor}`);
+  });
+  return { ok: sinRespaldo.length === 0, sinRespaldo };
+}
+
+// ¿La pregunta parece ser sobre un alumno? (para obligar al modelo a usar una herramienta si contestó sin ninguna).
+const PALABRAS_DE_ALUMNO = /\b(cuota|cuotas|debe|deb[oe]s?|deuda|pag|horario|hora|clase|clases|aula|curso|cursa|falt|asist|nota|notas|venc|evaluaci)/;
+export function pareceSobreAlumno(pregunta: string, nombres: string[]): boolean {
+  const t = normalizarTexto(pregunta);
+  return PALABRAS_DE_ALUMNO.test(t) || nombres.some((n) => n && new RegExp(`\\b${normalizarTexto(n)}\\b`).test(t));
+}
+
+// Todas las sumas de subconjuntos de los montos (cada monto se usa a lo sumo una vez). Con muchos montos se corta en un tope
+// de sumas distintas: en la práctica son las cuotas de una familia (pocas, casi siempre del mismo valor).
+const MAX_SUMAS = 5000;
+function sumasPosibles(montos: number[]): Set<number> {
+  const sumas = new Set<number>();
+  for (const m of montos) {
+    if (!Number.isFinite(m)) continue;
+    for (const s of [...sumas]) {
+      if (sumas.size >= MAX_SUMAS) break;
+      sumas.add(s + m);
+    }
+    sumas.add(m);
+  }
+  return sumas;
+}

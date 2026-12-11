@@ -38,3 +38,16 @@ export const limiteTiempoReal = rateLimit({
   handler: responderDemasiados,
   keyGenerator: (req) => req.auth?.sesionId ?? ipKeyGenerator(req.ip ?? ""),
 });
+
+// Asistente de IA: 20 mensajes cada 10 minutos por cuenta (va después de authMiddleware). Cuida el cupo gratuito de los
+// modelos, compartido por todo el instituto.
+export const limiteAsistente = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({ error: "Hiciste muchas preguntas seguidas al asistente. Probá de nuevo en unos minutos." });
+  },
+  keyGenerator: (req) => req.auth?.sub ?? ipKeyGenerator(req.ip ?? ""),
+});

@@ -672,3 +672,58 @@ model AlertaAutomatica {
   @@index([alumnoId])
   @@index([evaluacionId])
 }
+
+// --- Asistente de IA (Fase 2). Ver docs/superpowers/specs/2026-12-10-agente-ia-v2-design.md §12.
+model ConversacionAgente {
+  id              String   @id
+  // "web" | "whatsapp"
+  canal           String
+  usuarioId       String?
+  telefono        String?
+  rol             Rol
+  // Instituto: alumnos encontrados con buscar_alumno y su clave corta ([{ clave, id, nombreDePila }]).
+  claves          Json     @default("[]")
+  creadaEn        DateTime
+  ultimoMensajeEn DateTime
+
+  mensajes MensajeAgente[]
+
+  @@index([usuarioId, ultimoMensajeEn])
+  @@index([ultimoMensajeEn])
+}
+
+model MensajeAgente {
+  id             String   @id
+  // Orden de llegada (dos mensajes pueden tener la misma fecha).
+  orden          Int      @default(autoincrement())
+  conversacionId String
+  // "usuario" | "asistente"
+  autor          String
+  texto          String
+  modelo         String?
+  creadoEn       DateTime
+
+  conversacion ConversacionAgente @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+
+  @@index([conversacionId, orden])
+}
+
+// Auditoría de las herramientas: claves cortas, nunca textos ni datos personales. Se conserva 1 año.
+model UsoHerramientaAgente {
+  id             String   @id
+  conversacionId String
+  usuarioId      String?
+  telefono       String?
+  rol            Rol
+  canal          String
+  herramienta    String
+  argumentos     Json
+  // "ok" | "denegado" | "error"
+  resultado      String
+  detalle        String?
+  duracionMs     Int
+  creadoEn       DateTime
+
+  @@index([creadoEn])
+  @@index([usuarioId])
+}

@@ -18,6 +18,8 @@ export interface OpcionesOpenAICompatible {
   // Piso del tope de tokens de la respuesta: un modelo que razona antes de contestar (muse-ember por OpenRouter) gasta el
   // tope en el razonamiento y se corta sin responder. Si el que llama pide menos, se sube a esto; si pide más, se respeta.
   maxTokensMinimo?: number;
+  // No mandar `temperature`: en Gemini 3.x está en desuso ("la API lo ignora y dará error en próximas generaciones").
+  sinTemperatura?: boolean;
 }
 
 // Cualquier proveedor con la API de chat de OpenAI: Groq, Gemini, OpenRouter, Z.ai… Es el único archivo que conoce el SDK.
@@ -28,6 +30,7 @@ export class OpenAICompatibleLlmClient implements LlmClient {
   private readonly cuerpoExtra: Record<string, unknown>;
   private readonly extraEnLlamadasAjenas: Record<string, unknown> | undefined;
   private readonly maxTokensMinimo: number;
+  private readonly sinTemperatura: boolean;
 
   constructor(o: OpcionesOpenAICompatible) {
     this.nombre = o.nombre;
@@ -35,11 +38,13 @@ export class OpenAICompatibleLlmClient implements LlmClient {
     this.cuerpoExtra = o.cuerpoExtra ?? {};
     this.extraEnLlamadasAjenas = o.extraEnLlamadasAjenas;
     this.maxTokensMinimo = o.maxTokensMinimo ?? 0;
+    this.sinTemperatura = o.sinTemperatura ?? false;
     // Sin reintentos del SDK: si un proveedor falla, decide `FallbackLlmClient` (otro proveedor, no el mismo otra vez).
     this.sdk = new OpenAI({ baseURL: o.baseURL, apiKey: o.apiKey, timeout: o.timeoutMs, maxRetries: 0 });
   }
 
   async chat(mensajes: MensajeLlm[], herramientas: HerramientaLlm[], opciones: OpcionesChat = {}): Promise<RespuestaLlm> {
+    if (opciones.saltear?.has(this.nombre)) throw new LlmNoDisponibleError("limite", `${this.nombre}: salteado en esta pregunta`, { proveedor: this.nombre });
     let r: OpenAI.Chat.Completions.ChatCompletion;
     try {
       r = await this.sdk.chat.completions.create(
@@ -48,6 +53,8 @@ export class OpenAICompatibleLlmClient implements LlmClient {
           model: this.model,
           messages: mensajes.map((m) => this.aMensajeOpenAI(m)),
           ...(herramientas.length > 0 ? { tools: herramientas.map(aHerramientaOpenAI) } : {}),
+          ...(herramientas.length > 0 && opciones.herramientaObligatoria ? { tool_choice: "required" as const } : {}),
+          ...(opciones.temperatura !== undefined && !this.sinTemperatura ? { temperature: opciones.temperatura } : {}),
           // `max_tokens` y no `max_completion_tokens`: es el que aceptan todos los compatibles.
           ...(opciones.maxTokens !== undefined ? { max_tokens: Math.max(opciones.maxTokens, this.maxTokensMinimo) } : {}),
         },
@@ -77,6 +84,7 @@ export class OpenAICompatibleLlmClient implements LlmClient {
       modelo: r.model ?? null,
       fin: eleccion.finish_reason === "stop" ? "texto" : eleccion.finish_reason === "tool_calls" ? "herramientas" : eleccion.finish_reason === "length" ? "largo" : "otro",
       ...(r.usage ? { uso: { entrada: r.usage.prompt_tokens, salida: r.usage.completion_tokens } } : {}),
+      eslabon: this.nombre,
     };
   }
 

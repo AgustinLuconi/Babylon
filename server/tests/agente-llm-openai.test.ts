@@ -63,7 +63,7 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
       [{ nombre: "cuotas_del_alumno", descripcion: "Cuotas", parametros: { type: "object", properties: { alumno: { type: "string" } } } }],
       { maxTokens: 300 },
     );
-    assert.deepEqual(r, { texto: "Hola, ¿en qué te ayudo?", llamadas: [], modelo: "modelo-real-7b", fin: "texto" });
+    assert.deepEqual(r, { texto: "Hola, ¿en qué te ayudo?", llamadas: [], modelo: "modelo-real-7b", fin: "texto", eslabon: "prueba" });
     const p = recibidos[0]!;
     assert.equal(p.url, "/v1/chat/completions");
     assert.equal(p.autorizacion, `Bearer ${CLAVE}`);
@@ -103,6 +103,31 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
     respuesta = { estado: 200, cuerpo: { ...completado({ content: "ok" }, "stop"), usage: { prompt_tokens: 812, completion_tokens: 45, total_tokens: 857 } } };
     const r = await cliente().chat([{ rol: "usuario", texto: "hola" }], []);
     assert.deepEqual(r.uso, { entrada: 812, salida: 45 });
+  });
+
+  test("temperatura y herramienta obligatoria viajan; el eslabón que respondió vuelve en la respuesta", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const h = [{ nombre: "mis_alumnos", descripcion: "x", parametros: { type: "object", properties: {} } }];
+    const r = await cliente().chat([{ rol: "usuario", texto: "hola" }], h, { temperatura: 0.1, herramientaObligatoria: true });
+    assert.equal(recibidos[0]!.cuerpo.temperature, 0.1);
+    assert.equal(recibidos[0]!.cuerpo.tool_choice, "required");
+    assert.equal(r.eslabon, "prueba");
+    // Sin herramientas no hay nada que obligar; sin temperatura pedida no se manda.
+    await cliente().chat([{ rol: "usuario", texto: "hola" }], [], { herramientaObligatoria: true });
+    assert.equal("tool_choice" in recibidos[1]!.cuerpo, false);
+    assert.equal("temperature" in recibidos[1]!.cuerpo, false);
+  });
+
+  test("`sinTemperatura` (Gemini 3.x) no la manda aunque se pida", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const c = new OpenAICompatibleLlmClient({ nombre: "gemini/x", baseURL, apiKey: CLAVE, model: "x", timeoutMs: 2000, sinTemperatura: true });
+    await c.chat([{ rol: "usuario", texto: "hola" }], [], { temperatura: 0.1 });
+    assert.equal("temperature" in recibidos[0]!.cuerpo, false);
+  });
+
+  test("salteado en esta pregunta: no llama al proveedor", async () => {
+    await assert.rejects(cliente().chat([{ rol: "usuario", texto: "hola" }], [], { saltear: new Set(["prueba"]) }), LlmNoDisponibleError);
+    assert.equal(recibidos.length, 0);
   });
 
   test("sin herramientas no manda `tools`", async () => {

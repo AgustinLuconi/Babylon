@@ -140,7 +140,7 @@ describe("elegirLlmClient", () => {
   });
   test("opciones por proveedor: ZDR a OpenRouter, relleno de firma a Gemini, nada a Groq", () => {
     assert.deepEqual(opcionesDeProveedor("openrouter"), { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER });
-    assert.deepEqual(opcionesDeProveedor("gemini"), { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI });
+    assert.deepEqual(opcionesDeProveedor("gemini"), { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI, sinTemperatura: true });
     assert.deepEqual(RELLENO_FIRMA_GEMINI, { google: { thought_signature: "skip_thought_signature_validator" } });
     assert.deepEqual(opcionesDeProveedor("groq"), {});
   });
