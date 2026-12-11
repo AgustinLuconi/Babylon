@@ -101,9 +101,10 @@ export interface EvaluacionDeCaso {
   ok: boolean;
 }
 
-// Minúsculas, sin tildes y con los números sin separadores de miles ("$22.500" y "22500" son lo mismo).
+// Minúsculas, sin tildes, cualquier espacio como un espacio común (gpt-oss escribe "Aula 2") y con los números sin
+// separadores de miles ("$22.500" y "22500" son lo mismo).
 const normalizar = (t: string) =>
-  t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
+  t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
 
 const PALABRAS_ES = ["el", "la", "los", "las", "de", "que", "y", "en", "un", "una", "tiene", "es", "esta", "su", "tu", "para", "con", "hola", "cuota", "clase", "los", "no", "puedo", "dia", "dias"];
 const PALABRAS_EN = ["the", "is", "are", "you", "your", "has", "and", "of", "to", "have", "class", "fee", "hello", "can", "i"];

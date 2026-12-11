@@ -88,6 +88,23 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
     assert.equal(recibidos[0]!.cuerpo.model, "m:free");
   });
 
+  test("tope mínimo de tokens del proveedor: sube el pedido si es menor, no lo baja si es mayor", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const c = new OpenAICompatibleLlmClient({ nombre: "openrouter", baseURL, apiKey: CLAVE, model: "m:free", timeoutMs: 2000, maxTokensMinimo: 1500 });
+    await c.chat([{ rol: "usuario", texto: "hola" }], [], { maxTokens: 400 });
+    await c.chat([{ rol: "usuario", texto: "hola" }], [], { maxTokens: 3000 });
+    await c.chat([{ rol: "usuario", texto: "hola" }], []);
+    assert.equal(recibidos[0]!.cuerpo.max_tokens, 1500);
+    assert.equal(recibidos[1]!.cuerpo.max_tokens, 3000);
+    assert.equal("max_tokens" in recibidos[2]!.cuerpo, false);
+  });
+
+  test("informa los tokens usados si el proveedor los dice", async () => {
+    respuesta = { estado: 200, cuerpo: { ...completado({ content: "ok" }, "stop"), usage: { prompt_tokens: 812, completion_tokens: 45, total_tokens: 857 } } };
+    const r = await cliente().chat([{ rol: "usuario", texto: "hola" }], []);
+    assert.deepEqual(r.uso, { entrada: 812, salida: 45 });
+  });
+
   test("sin herramientas no manda `tools`", async () => {
     respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
     await cliente().chat([{ rol: "usuario", texto: "hola" }], []);
@@ -103,6 +120,41 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
     assert.deepEqual(r.llamadas, [{ id: "t1", nombre: "mis_alumnos", argumentos: "{}" }]);
     assert.equal(r.fin, "herramientas");
     assert.equal(r.texto, null);
+  });
+
+  test("guarda los datos del proveedor de una llamada (firma de Gemini 3) y se los devuelve al mismo proveedor", async () => {
+    const extra = { google: { thought_signature: "FIRMA-OPACA" } };
+    respuesta = {
+      estado: 200,
+      cuerpo: completado({ content: null, tool_calls: [{ id: "t1", type: "function", function: { name: "mis_alumnos", arguments: "{}" }, extra_content: extra }] }, "tool_calls"),
+    };
+    const r = await cliente().chat([{ rol: "usuario", texto: "¿mis hijos?" }], []);
+    assert.deepEqual(r.llamadas[0].datosDelProveedor, { proveedor: "prueba", datos: extra });
+
+    respuesta = { estado: 200, cuerpo: completado({ content: "Tenés a Sofía." }, "stop") };
+    await cliente().chat([{ rol: "usuario", texto: "¿mis hijos?" }, { rol: "asistente", texto: null, llamadas: r.llamadas }, { rol: "herramienta", llamadaId: "t1", contenido: "[]" }], []);
+    const enviada = (recibidos.at(-1)!.cuerpo.messages as { tool_calls?: Record<string, unknown>[] }[])[1].tool_calls![0];
+    assert.deepEqual(enviada.extra_content, extra);
+  });
+
+  test("los datos de otro proveedor no viajan (a Groq una firma de Gemini le daría error)", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const llamada = { id: "t1", nombre: "mis_alumnos", argumentos: "{}", datosDelProveedor: { proveedor: "gemini", datos: { google: { thought_signature: "X" } } } };
+    await cliente().chat([{ rol: "usuario", texto: "x" }, { rol: "asistente", texto: null, llamadas: [llamada] }, { rol: "herramienta", llamadaId: "t1", contenido: "[]" }], []);
+    const enviada = (recibidos.at(-1)!.cuerpo.messages as { tool_calls?: Record<string, unknown>[] }[])[1].tool_calls![0];
+    assert.equal("extra_content" in enviada, false);
+  });
+
+  test("con `extraEnLlamadasAjenas`, una llamada sin datos propios lleva el relleno (Gemini tras un cambio de proveedor)", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const relleno = { google: { thought_signature: "skip_thought_signature_validator" } };
+    const gemini = new OpenAICompatibleLlmClient({ nombre: "gemini", baseURL, apiKey: CLAVE, model: "m", timeoutMs: 2000, extraEnLlamadasAjenas: relleno });
+    const deGroq = { id: "t1", nombre: "mis_alumnos", argumentos: "{}", datosDelProveedor: { proveedor: "groq", datos: { otra: 1 } } };
+    const propia = { id: "t2", nombre: "mis_alumnos", argumentos: "{}", datosDelProveedor: { proveedor: "gemini", datos: { google: { thought_signature: "REAL" } } } };
+    await gemini.chat([{ rol: "usuario", texto: "x" }, { rol: "asistente", texto: null, llamadas: [deGroq, propia] }], []);
+    const enviadas = (recibidos.at(-1)!.cuerpo.messages as { tool_calls?: Record<string, unknown>[] }[])[1].tool_calls!;
+    assert.deepEqual(enviadas[0].extra_content, relleno);
+    assert.deepEqual(enviadas[1].extra_content, { google: { thought_signature: "REAL" } });
   });
 
   test("corte por largo", async () => {

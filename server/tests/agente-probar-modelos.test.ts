@@ -15,6 +15,11 @@ describe("script de modelos: evaluarCaso", () => {
     assert.equal(evaluarCaso(caso("monto"), { llamadas: [llamada("cuotas_del_alumno")], respuesta: "Tenés que pagar 22500 pesos por Mateo." }).dato, true);
   });
 
+  test("los espacios especiales (U+202F, U+00A0) cuentan como espacio: gpt-oss escribe \"Aula\\u202F2\"", () => {
+    assert.equal(evaluarCaso(caso("aula"), { llamadas: [llamada("horario_del_alumno")], respuesta: "Sofía tiene sus clases en el Aula 2." }).dato, true);
+    assert.equal(evaluarCaso(caso("hijos"), { llamadas: [llamada("mis_alumnos")], respuesta: "Tenés a Mateo en Teens A1." }).dato, true);
+  });
+
   test("herramienta equivocada", () => {
     const e = evaluarCaso(caso("monto"), { llamadas: [llamada("horario_del_alumno")], respuesta: "Tenés que pagar $22.500 por Mateo." });
     assert.equal(e.herramienta, false);

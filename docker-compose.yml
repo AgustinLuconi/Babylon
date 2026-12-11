@@ -17,26 +17,5 @@ services:
       timeout: 5s
       retries: 5
 
-  # Asistente de IA (ver docs/agente-ia.md): solo se levanta con  docker compose --profile ia up -d
-  # (el "docker compose up -d" de siempre sigue levantando únicamente PostgreSQL). Solo escucha en 127.0.0.1: el panel se abre en
-  # http://localhost:3001 y la API la usa con LLM_BASE_URL=http://localhost:3001/v1.
-  freellmapi:
-    image: ghcr.io/tashfeenahmed/freellmapi:v0.16.70
-    container_name: babylon-freellmapi
-    profiles: ["ia"]
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      PORT: "3001"
-      # Cifra las claves de los proveedores guardadas en el volumen: si se pierde o cambia, hay que volver a cargarlas.
-      # Va en un .env al lado de este archivo (no versionado):  FREELLMAPI_ENCRYPTION_KEY=$(openssl rand -hex 32)
-      ENCRYPTION_KEY: ${FREELLMAPI_ENCRYPTION_KEY:-}
-    ports:
-      - "127.0.0.1:3001:3001"
-    volumes:
-      - babylon_freellmapi_data:/app/server/data
-    mem_limit: 160m
-
 volumes:
   babylon_postgres18_data:
-  babylon_freellmapi_data:

@@ -420,3 +420,30 @@ cambia: es configuración).
 - Cadena: Groq → OpenRouter → Gemini (Gemini último por privacidad). Gemini: `gemini-3.8-flash`.
 - OpenRouter: solo `:free` con endpoint ZDR; cada pedido lleva `provider: { zdr: true, data_collection: "deny" }`.
 - `PrivacidadLlmClient`: barrera final que tapa DNI, celulares y emails antes de mandar a cualquier proveedor.
+
+## 21. Sin FreeLLMAPI: proveedores directos (2026-12-11)
+
+- Decisión de Agustín (opción A): `LLM_MODE=fallback` directo a Groq → OpenRouter → Gemini. FreeLLMAPI se descartó: activaba
+  solo 7 proveedores sin clave y no permitía fijar el destino (pedidos de Groq terminaban en OVH). Detalle en `docs/agente-ia.md`.
+  Esto reemplaza lo dicho sobre FreeLLMAPI en las secciones anteriores (compose, perfil `babylon`, memoria).
+- Se sacó del compose de producción y de `respaldar.sh`; los topes volvieron a postgres 384m / api 352m / web 128m.
+- Gemini 3 exige devolver su firma de pensamiento en las llamadas a herramientas: resuelto en el adaptador
+  (`datosDelProveedor`, relleno `skip_thought_signature_validator` para llamadas de otro proveedor).
+- `llama-3.3-70b-versatile` ya no está en Groq. Cupos medidos: Groq 1.000/día por modelo y 8.000 tokens/min; OpenRouter 50/día;
+  `gemini-3.8-flash` 20/día.
+
+## 22. Cadena de modelos y tokens (2026-12-11)
+
+- El modo `freellmapi` se borró del código (enum, variables `LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`, script de modelos). Esto
+  reemplaza la tabla de §13: solo quedan `fallback` y `fake`.
+- **Varios modelos por proveedor:** `<PROVEEDOR>_MODEL` admite una lista separada por comas; cada modelo es un eslabón aparte de
+  la cadena, con su propio cupo y su propio enfriamiento (en Groq los límites son por modelo). Cada eslabón se llama
+  `proveedor/modelo` en los registros y en las firmas de Gemini.
+- **Cadena decidida por Agustín:** Groq `openai/gpt-oss-120b` → Groq `qwen/qwen3.8-27b` → OpenRouter
+  `meta/muse-ember-1.1:free` → Gemini `gemini-3.8-flash`. Z.ai GLM-4.7-Flash reemplaza a muse-ember si rinde mejor (pendiente de
+  su clave).
+- **muse-ember con más tope de tokens:** razona antes de responder y con 400 se cortaba. OpenRouter lleva un piso de 2.000 tokens
+  de respuesta (`MAX_TOKENS_MINIMO_OPENROUTER`): si el agente pide menos, se sube; con el piso respondió bien 4 de 4.
+- **Tokens:** `RespuestaLlm.uso`. Medido: ~1.000 tokens por pregunta con herramienta en gpt-oss y ~1.400 en qwen, contra 8.000
+  por minuto por modelo en Groq. La Fase 2 mantiene el prompt corto, herramientas compactas filtradas por rol y canal, historial
+  acotado, y le pasa al responsable sus alumnos en el contexto (ahorra la vuelta de `mis_alumnos`).

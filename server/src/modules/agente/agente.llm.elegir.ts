@@ -11,6 +11,25 @@ export { PROVEEDORES_LLM } from "./agente.entorno";
 // OpenRouter rechaza el pedido en vez de mandarlo a otro lado (y la cadena pasa al siguiente proveedor).
 export const POLITICA_OPENROUTER = { provider: { zdr: true, data_collection: "deny" } };
 
+// Gemini 3 exige una firma de pensamiento en cada llamada a herramienta del turno (400 si falta). Las suyas se le devuelven
+// tal cual; a una llamada que pidió otro proveedor de la cadena le va el relleno que documenta Google para ese caso.
+export const RELLENO_FIRMA_GEMINI = { google: { thought_signature: "skip_thought_signature_validator" } };
+
+// Piso del tope de tokens en OpenRouter: muse-ember razona antes de responder y con 400 tokens se cortaba sin contestar
+// (2026-12-11). OpenRouter no tiene cupo por tokens (sí 50 pedidos por día), así que un piso alto no cuesta cupo.
+export const MAX_TOKENS_MINIMO_OPENROUTER = 2000;
+
+// Lo propio de cada proveedor que no cambia entre pedidos: un solo lugar para el sistema y para el script de modelos.
+export function opcionesDeProveedor(proveedor: string): {
+  cuerpoExtra?: Record<string, unknown>;
+  extraEnLlamadasAjenas?: Record<string, unknown>;
+  maxTokensMinimo?: number;
+} {
+  if (proveedor === "openrouter") return { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER };
+  if (proveedor === "gemini") return { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI };
+  return {};
+}
+
 const avisarTapado = (n: number) => console.warn(`[agente] se taparon datos personales en ${n} mensaje(s) antes de mandarlos al modelo`);
 
 // Qué cliente de modelos usa el sistema, según el entorno. `null` = no hay proveedor configurado: el agente responde su texto
@@ -26,19 +45,18 @@ function clienteSegun(e: EntornoLlm): LlmClient | null {
       return null;
     case "fake":
       return new FakeLlmClient([], "fake", { texto: "Respuesta de prueba del asistente (LLM_MODE=fake).", llamadas: [], modelo: "fake", fin: "texto" });
-    case "freellmapi":
-      return new OpenAICompatibleLlmClient({ nombre: "freellmapi", ...e.conexion, timeoutMs: e.timeoutMs });
     case "fallback":
       return new FallbackLlmClient(
         e.cadena.map(
           (c) =>
             new OpenAICompatibleLlmClient({
-              nombre: c.proveedor,
+              // Proveedor y modelo: cada eslabón se distingue en los registros y en las firmas de Gemini.
+              nombre: `${c.proveedor}/${c.model}`,
               baseURL: c.baseURL,
               apiKey: c.apiKey,
               model: c.model,
               timeoutMs: e.timeoutMs,
-              ...(c.proveedor === "openrouter" ? { cuerpoExtra: POLITICA_OPENROUTER } : {}),
+              ...opcionesDeProveedor(c.proveedor),
             }),
         ),
         { alCambiar: (proveedor, motivo) => console.warn(`[agente] ${proveedor} no disponible (${motivo}): se prueba el siguiente`) },

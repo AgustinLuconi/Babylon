@@ -29,20 +29,5 @@ chmod 600 "$ARCHIVO"
 # Con sudo el archivo nacería de root: se lo deja del dueño de la carpeta (es quien lo va a leer y copiar).
 if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO"; fi
 
-# FreeLLMAPI (asistente de IA): su carpeta de datos (claves de proveedores cifradas, perfiles). Sirve solo junto con
-# FREELLMAPI_ENCRYPTION_KEY de deploy/.env. Si el contenedor no corre, se saltea sin fallar: perderlo solo obliga a recargar las claves.
-if [ -n "$("${D[@]}" compose ps -q freellmapi 2>/dev/null)" ]; then
-  IA="$DESTINO/freellmapi-$(date +%Y-%m-%d-%H%M%S).tar"
-  if "${D[@]}" compose cp freellmapi:/app/server/data - > "$IA" 2>/dev/null && [ -s "$IA" ]; then
-    chmod 600 "$IA"
-    if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$IA"; fi
-    echo "Respaldo de FreeLLMAPI: $IA"
-  else
-    rm -f "$IA"
-    echo "AVISO: no se pudo respaldar FreeLLMAPI (la base sí quedó respaldada)." >&2
-  fi
-fi
-
 find "$DESTINO" -name 'babylon-*.dump' -mtime +14 -delete
-find "$DESTINO" -name 'freellmapi-*.tar' -mtime +14 -delete
 echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1))"

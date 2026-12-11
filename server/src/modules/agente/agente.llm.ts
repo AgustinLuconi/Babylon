@@ -39,6 +39,9 @@ export interface LlamadaHerramienta {
   id: string;
   nombre: string;
   argumentos: string;
+  // Datos opacos que el proveedor exige recibir de vuelta tal cual (p. ej. la firma de pensamiento de Gemini 3: sin ella
+  // responde 400). Se guardan con el nombre del proveedor que los dio y solo se le devuelven a ese mismo proveedor.
+  datosDelProveedor?: { proveedor: string; datos: Record<string, unknown> };
 }
 
 export type MensajeLlm =
@@ -49,10 +52,12 @@ export type MensajeLlm =
 export interface RespuestaLlm {
   texto: string | null;
   llamadas: LlamadaHerramienta[];
-  // Qué modelo respondió de verdad (FreeLLMAPI elige uno de su cadena).
+  // Qué modelo respondió de verdad (el proveedor puede informar una versión más precisa que la pedida).
   modelo: string | null;
   // `largo`: se cortó por el tope de tokens.
   fin: "texto" | "herramientas" | "largo" | "otro";
+  // Tokens del pedido y de la respuesta, si el proveedor los informa (para medir contra el cupo por minuto de Groq).
+  uso?: { entrada: number; salida: number };
 }
 
 export interface OpcionesChat {
