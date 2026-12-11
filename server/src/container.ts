@@ -75,6 +75,8 @@ import { WhatsappController } from "./modules/whatsapp/whatsapp.controller";
 import { WhatsappWebhookController } from "./modules/whatsapp/whatsapp.webhook.controller";
 import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
 import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
+import { leerEntornoLlm } from "./modules/agente/agente.entorno";
+import { elegirLlmClient } from "./modules/agente/agente.llm.elegir";
 
 import { PrismaObservacionRepository } from "./modules/observaciones/observacion.repository.prisma";
 import { ObservacionService } from "./modules/observaciones/observacion.service";
@@ -173,6 +175,9 @@ const entornoWhatsapp = leerEntorno();
 const mensajero = elegirMensajero(entornoWhatsapp);
 const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero);
 suscribirWhatsapp(tablero, whatsappService);
+// Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
+// Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
+const llm = elegirLlmClient(leerEntornoLlm());
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -189,6 +194,7 @@ export const container = {
   // Expuestos para el enviador de WhatsApp (ver server.ts) y para verificarlo.
   whatsappService,
   mensajero,
+  llm,
   // Solo lo llama server.ts: al abrirse una alerta, el aviso sale apenas se confirma la operación (sin esperar al minuto). Los
   // scripts de prueba que usan este container no lo activan, así que nunca compiten con un enviador.
   activarEnvioInmediato: () =>

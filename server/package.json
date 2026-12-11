@@ -23,6 +23,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.0",
     "jsonwebtoken": "^9.0.2",
+    "openai": "^7.72.0",
     "prisma": "^6.19.3",
     "zod": "^4.6.5"
   },

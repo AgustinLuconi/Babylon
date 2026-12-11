@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { LlmNoDisponibleError } from "../src/modules/agente/agente.llm";
+import { OpenAICompatibleLlmClient } from "../src/modules/agente/agente.llm.openai";
+
+const CLAVE = "CLAVE-SECRETA-DEL-PROVEEDOR";
+
+// Un servidor HTTP local hace de proveedor: las pruebas nunca salen a la red.
+let respuesta: { estado: number; cuerpo: unknown; cabeceras?: Record<string, string>; demoraMs?: number } = { estado: 200, cuerpo: {} };
+let recibidos: { url?: string; autorizacion?: string; cuerpo: Record<string, unknown> }[] = [];
+let servidor: Server;
+let baseURL = "";
+
+before(async () => {
+  servidor = createServer((req, res) => {
+    let datos = "";
+    req.on("data", (c) => (datos += c));
+    req.on("end", () => {
+      recibidos.push({ url: req.url, autorizacion: req.headers.authorization, cuerpo: datos ? JSON.parse(datos) : {} });
+      const r = respuesta;
+      const enviar = () => {
+        if (res.destroyed) return;
+        res.writeHead(r.estado, { "content-type": "application/json", ...(r.cabeceras ?? {}) });
+        res.end(JSON.stringify(r.cuerpo));
+      };
+      if (r.demoraMs) setTimeout(enviar, r.demoraMs);
+      else enviar();
+    });
+  });
+  await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
+  baseURL = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}/v1`;
+});
+after(() => {
+  servidor.closeAllConnections();
+  servidor.close();
+});
+beforeEach(() => {
+  recibidos = [];
+});
+
+const cliente = (timeoutMs = 2000) => new OpenAICompatibleLlmClient({ nombre: "prueba", baseURL, apiKey: CLAVE, model: "modelo-x", timeoutMs });
+
+const completado = (mensaje: Record<string, unknown>, fin: string) => ({
+  id: "c1",
+  object: "chat.completion",
+  created: 1,
+  model: "modelo-real-7b",
+  choices: [{ index: 0, message: { role: "assistant", ...mensaje }, finish_reason: fin }],
+});
+
+describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
+  test("manda clave, modelo, herramientas y el historial con llamadas; lee un texto", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "Hola, ¿en qué te ayudo?" }, "stop") };
+    const r = await cliente().chat(
+      [
+        { rol: "sistema", texto: "Sos el asistente." },
+        { rol: "usuario", texto: "¿Debo algo?" },
+        { rol: "asistente", texto: null, llamadas: [{ id: "ll1", nombre: "cuotas_del_alumno", argumentos: '{"alumno":"a1"}' }] },
+        { rol: "herramienta", llamadaId: "ll1", contenido: '{"cuotas":[]}' },
+      ],
+      [{ nombre: "cuotas_del_alumno", descripcion: "Cuotas", parametros: { type: "object", properties: { alumno: { type: "string" } } } }],
+      { maxTokens: 300 },
+    );
+    assert.deepEqual(r, { texto: "Hola, ¿en qué te ayudo?", llamadas: [], modelo: "modelo-real-7b", fin: "texto" });
+    const p = recibidos[0]!;
+    assert.equal(p.url, "/v1/chat/completions");
+    assert.equal(p.autorizacion, `Bearer ${CLAVE}`);
+    assert.equal(p.cuerpo.model, "modelo-x");
+    assert.equal(p.cuerpo.max_tokens, 300);
+    assert.deepEqual(p.cuerpo.tools, [
+      { type: "function", function: { name: "cuotas_del_alumno", description: "Cuotas", parameters: { type: "object", properties: { alumno: { type: "string" } } } } },
+    ]);
+    assert.deepEqual(p.cuerpo.messages, [
+      { role: "system", content: "Sos el asistente." },
+      { role: "user", content: "¿Debo algo?" },
+      { role: "assistant", content: null, tool_calls: [{ id: "ll1", type: "function", function: { name: "cuotas_del_alumno", arguments: '{"alumno":"a1"}' } }] },
+      { role: "tool", tool_call_id: "ll1", content: '{"cuotas":[]}' },
+    ]);
+  });
+
+  test("el cuerpo extra del proveedor viaja en el pedido", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    const c = new OpenAICompatibleLlmClient({ nombre: "openrouter", baseURL, apiKey: CLAVE, model: "m:free", timeoutMs: 2000, cuerpoExtra: { provider: { zdr: true, data_collection: "deny" } } });
+    await c.chat([{ rol: "usuario", texto: "hola" }], []);
+    assert.deepEqual(recibidos[0]!.cuerpo.provider, { zdr: true, data_collection: "deny" });
+    assert.equal(recibidos[0]!.cuerpo.model, "m:free");
+  });
+
+  test("sin herramientas no manda `tools`", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    await cliente().chat([{ rol: "usuario", texto: "hola" }], []);
+    assert.equal("tools" in recibidos[0]!.cuerpo, false);
+  });
+
+  test("lee las llamadas a herramientas", async () => {
+    respuesta = {
+      estado: 200,
+      cuerpo: completado({ content: null, tool_calls: [{ id: "t1", type: "function", function: { name: "mis_alumnos", arguments: "{}" } }] }, "tool_calls"),
+    };
+    const r = await cliente().chat([{ rol: "usuario", texto: "¿quiénes son mis hijos?" }], []);
+    assert.deepEqual(r.llamadas, [{ id: "t1", nombre: "mis_alumnos", argumentos: "{}" }]);
+    assert.equal(r.fin, "herramientas");
+    assert.equal(r.texto, null);
+  });
+
+  test("corte por largo", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "Una respuesta cor" }, "length") };
+    assert.equal((await cliente().chat([{ rol: "usuario", texto: "x" }], [])).fin, "largo");
+  });
+});
+
+describe("OpenAICompatibleLlmClient: errores", () => {
+  const motivo = async (c: OpenAICompatibleLlmClient) => {
+    try {
+      await c.chat([{ rol: "usuario", texto: "x" }], []);
+    } catch (e) {
+      assert.ok(e instanceof LlmNoDisponibleError, `no es LlmNoDisponibleError: ${String(e)}`);
+      assert.ok(!e.message.includes(CLAVE), "el mensaje no puede llevar la clave");
+      assert.equal(e.proveedor, "prueba");
+      return e;
+    }
+    assert.fail("tenía que fallar");
+  };
+
+  test("429 → límite, con el Retry-After", async () => {
+    respuesta = { estado: 429, cuerpo: { error: { message: `Rate limit for key ${CLAVE}` } }, cabeceras: { "retry-after": "7" } };
+    const e = await motivo(cliente());
+    assert.equal(e.motivo, "limite");
+    assert.equal(e.esperarMs, 7000);
+  });
+  test("503 → servidor", async () => {
+    respuesta = { estado: 503, cuerpo: { error: { message: "caído" } } };
+    assert.equal((await motivo(cliente())).motivo, "servidor");
+  });
+  test("401 → credenciales", async () => {
+    respuesta = { estado: 401, cuerpo: { error: { message: `bad key ${CLAVE}` } } };
+    assert.equal((await motivo(cliente())).motivo, "credenciales");
+  });
+  test("400 → pedido", async () => {
+    respuesta = { estado: 400, cuerpo: { error: { message: "tools not supported" } } };
+    assert.equal((await motivo(cliente())).motivo, "pedido");
+  });
+  test("sin respuesta a tiempo → tiempo", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "tarde" }, "stop"), demoraMs: 800 };
+    assert.equal((await motivo(cliente(200))).motivo, "tiempo");
+  });
+  test("puerto cerrado → red", async () => {
+    const c = new OpenAICompatibleLlmClient({ nombre: "prueba", baseURL: "http://127.0.0.1:1/v1", apiKey: CLAVE, model: "m", timeoutMs: 2000 });
+    assert.equal((await motivo(c)).motivo, "red");
+  });
+  test("la cancelación del que llama se propaga como cancelación, no como falla del proveedor", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "tarde" }, "stop"), demoraMs: 800 };
+    const control = new AbortController();
+    setTimeout(() => control.abort(), 50);
+    await assert.rejects(cliente().chat([{ rol: "usuario", texto: "x" }], [], { signal: control.signal }), (e: unknown) => !(e instanceof LlmNoDisponibleError));
+  });
+});

@@ -55,7 +55,8 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 ## Respaldos
 
 - `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` del usuario dueño de `~/babylon` (14 días; siempre esa carpeta, aunque se corra con `sudo`). Es un respaldo **en el mismo servidor**: no alcanza si
-  el servidor se pierde. Falta la copia afuera (pendiente).
+  el servidor se pierde. Falta la copia afuera (pendiente). Si FreeLLMAPI está corriendo, también deja `freellmapi-*.tar`
+  (su carpeta de datos: claves de proveedores cifradas). Sirve solo con la misma `FREELLMAPI_ENCRYPTION_KEY` de `deploy/.env`.
 - Restaurar: `docker compose exec -T postgres pg_restore -U babylon -d babylon --clean --if-exists --no-owner < archivo.dump`
 
 ## Para comprobar en el primer despliegue
@@ -66,6 +67,10 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 - **WhatsApp (YCloud, ver `docs/whatsapp-ycloud.md`):** sin `YCLOUD_API_KEY`/`YCLOUD_NUMERO_REMITENTE` en `api.env` el sistema solo
   registra lo que enviaría. El webhook es `https://<dominio>/api/whatsapp/webhook` (Caddy ya lo pasa con el resto de `/api`).
   `WHATSAPP_ENTORNO=produccion` es lo único que manda a cualquier número: no ponerlo hasta estar listo.
+- **Asistente de IA (ver `docs/agente-ia.md`):** `FREELLMAPI_ENCRYPTION_KEY` es obligatoria en `deploy/.env` (sin ella el
+  compose no arranca). Las variables `LLM_*` van en `api.env`; sin `LLM_MODE` el asistente dice que no está disponible. El
+  panel de FreeLLMAPI solo se abre por túnel SSH (`127.0.0.1:3001`). Los topes de memoria se repartieron para que entre en
+  1 GB (postgres 320m, api 320m, web 128m, freellmapi 160m); revisar `free -h` y la sección "Memoria" de ese documento.
 - **Primer administrador:** el servidor no crea usuarios al arrancar (ni usa `prisma/seed.ts`, que tiene cuentas de prueba
   con contraseñas conocidas). `./crear-admin.sh` pide email, nombre y contraseña por teclado (la contraseña no se muestra
   ni queda en el historial) y **solo funciona con la tabla de cuentas vacía**. Las demás cuentas se crean desde la

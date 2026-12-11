@@ -2,7 +2,7 @@
 # Variables de este archivo (.env, al lado de este compose): TAG, DOMINIO, POSTGRES_PASSWORD (ver .env.example).
 # Variables de la API (api.env): JWT_SECRET, WhatsApp, etc. (ver api.env.example).
 #
-# Seguridad: SOLO el servicio "web" publica puertos (80 y 443). La base y la API no se publican: Docker se saltea ufw
+# Seguridad: SOLO el servicio "web" publica puertos hacia afuera (80 y 443); freellmapi escucha solo en 127.0.0.1 (túnel SSH). La base y la API no se publican: Docker se saltea ufw
 # con los puertos publicados, así que lo que no hace falta afuera no se publica.
 name: babylon-prod
 
@@ -18,7 +18,7 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=128MB
+      - shared_buffers=96MB
       - -c
       - effective_cache_size=512MB
       - -c
@@ -35,7 +35,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    mem_limit: 384m
+    # Topes repartidos para que entre FreeLLMAPI (ver docs/agente-ia.md, "Memoria").
+    mem_limit: 320m
 
   api:
     image: ghcr.io/agustinluconi/babylon-api:${TAG:?falta TAG en deploy/.env}
@@ -52,8 +53,8 @@ services:
       # Un solo proxy delante (el contenedor web): sin esto los límites de pedidos verían todos la misma IP.
       TRUST_PROXY: "1"
       # El tope del montón de Node queda por debajo del límite del contenedor.
-      NODE_OPTIONS: --max-old-space-size=256
-    mem_limit: 352m
+      NODE_OPTIONS: --max-old-space-size=224
+    mem_limit: 320m
 
   web:
     image: ghcr.io/agustinluconi/babylon-web:${TAG}
@@ -75,7 +76,26 @@ services:
       - caddy_config:/config
     mem_limit: 128m
 
+  # Asistente de IA (ver docs/agente-ia.md): proxy a modelos gratuitos. La API lo usa por la red interna
+  # (LLM_BASE_URL=http://freellmapi:3001/v1). Publicado SOLO en 127.0.0.1: no se ve desde internet y el panel se abre con
+  #   ssh -L 3001:127.0.0.1:3001 <servidor>   y después http://localhost:3001 en la compu propia.
+  # Sin el perfil de actualización automática (Watchtower) del proyecto original: monta el socket de Docker.
+  freellmapi:
+    image: ghcr.io/tashfeenahmed/freellmapi:v0.16.70
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      # Cifra las claves de los proveedores guardadas en el volumen. Si se pierde, hay que volver a cargarlas.
+      ENCRYPTION_KEY: ${FREELLMAPI_ENCRYPTION_KEY:?falta FREELLMAPI_ENCRYPTION_KEY en deploy/.env}
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - freellmapi_data:/app/server/data
+    mem_limit: 160m
+
 volumes:
   postgres_data:
+  freellmapi_data:
   caddy_data:
   caddy_config:

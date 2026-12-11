@@ -28,7 +28,7 @@ cd "$RAIZ/server"
 source ~/.nvm/nvm.sh >/dev/null && nvm use >/dev/null
 # Las pruebas nunca usan las credenciales reales de YCloud que pueda tener server/.env: dotenv no pisa una variable ya definida
 # (aunque esté vacía), así que todo lo que se lance desde acá arranca "sin conectar" salvo la API de :4001, que pone las suyas falsas.
-export YCLOUD_API_KEY= YCLOUD_NUMERO_REMITENTE= YCLOUD_WEBHOOK_SECRET= WHATSAPP_ENTORNO= WHATSAPP_SOLO_A=
+export YCLOUD_API_KEY= YCLOUD_NUMERO_REMITENTE= YCLOUD_WEBHOOK_SECRET= WHATSAPP_ENTORNO= WHATSAPP_SOLO_A= LLM_MODE= LLM_API_KEY= LLM_FALLBACK_ORDEN= GROQ_API_KEY= GROQ_MODEL= GEMINI_API_KEY= GEMINI_MODEL= OPENROUTER_API_KEY= OPENROUTER_MODEL=
 
 # Qué pruebas se corren: SEL_MODO = todo | seleccion | nada; SELECCION = los nombres elegidos, uno por línea.
 SEL_MODO=todo; CLIENTE=si; SELECCION=""
