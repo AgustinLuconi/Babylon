@@ -127,16 +127,17 @@ Si se agrega una funcionalidad, lo ideal es sumar su script `server/scripts/_<te
 
 ## WhatsApp: scripts que necesitan una API aparte
 
-`_whatsapp-repo`, `_whatsapp-encolar` y `_whatsapp-enviar` corren solos contra la base (usan un mensajero falso: **nunca llaman a Meta**).
-`_whatsapp-http` y `_whatsapp-webhook-http` necesitan una API en otro puerto con credenciales **falsas** y los secretos del webhook:
+`_whatsapp-repo`, `_whatsapp-encolar`, `_whatsapp-enviar` y `_whatsapp-ycloud` corren solos contra la base (usan un mensajero falso:
+**nunca llaman a YCloud**). `_whatsapp-http` y `_whatsapp-webhook-http` necesitan una API en otro puerto con credenciales **falsas**
+(sin `WHATSAPP_SOLO_A`: no hay a quién mandar) y el secreto del webhook:
 
 ```bash
 cd server
-PORT=4001 WHATSAPP_TOKEN=TOKEN-SECRETO WHATSAPP_PHONE_NUMBER_ID=1 WHATSAPP_ENTORNO=prueba \
-  WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verifica-123 node --import tsx src/server.ts &
+PORT=4001 YCLOUD_API_KEY=CLAVE-SECRETA-FALSA YCLOUD_NUMERO_REMITENTE=+5493584000000 WHATSAPP_ENTORNO=prueba \
+  YCLOUD_WEBHOOK_SECRET=whsec_prueba node --import tsx src/server.ts &
 API_URL=http://localhost:4001 pnpm exec tsx scripts/_whatsapp-http.ts | python3 ../pruebas/bin/chequear.py
 API_URL=http://localhost:4001 pnpm exec tsx scripts/_whatsapp-webhook-http.ts | python3 ../pruebas/bin/chequear.py
-kill %1   # y dejar la fecha de activación como estaba: UPDATE "Configuracion" SET "whatsappActivadoDesde" = NULL
+kill %1   # y dejar todo como estaba: UPDATE "Configuracion" SET "whatsappActivadoDesde" = NULL, "whatsappSinSaldoDesde" = NULL
 ```
 
 Con credenciales cargadas, el arranque de la API **fija `Configuracion.whatsappActivadoDesde`** (el sistema se considera conectado):

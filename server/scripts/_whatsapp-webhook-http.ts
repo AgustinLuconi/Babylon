@@ -1,82 +1,117 @@
 // cubre: whatsapp
-// El webhook de estados de Meta: se verifica la suscripción con el token, solo se aceptan pedidos con la firma válida, el estado de un
-// envío solo avanza (enviado → entregado → leído, o fallido) y un id desconocido se ignora. Requiere una API en API_URL levantada con
-//   PORT=4001 WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verifica-123 (y credenciales falsas: nunca llama a Meta).
+// El webhook de YCloud por HTTP: solo se acepta un pedido con la firma válida (`YCloud-Signature`, sobre el cuerpo crudo y con
+// el timestamp reciente), se responde 204 apenas se guarda el evento, un evento repetido no se procesa dos veces, el estado de un
+// envío solo avanza (enviado → entregado → leído, o fallido) y un mensaje de una familia o un eco del celular se guardan sin que
+// el sistema responda nada. Requiere una API en API_URL levantada con YCLOUD_WEBHOOK_SECRET=whsec_prueba y credenciales falsas
+// (ver pruebas/bin/bateria.sh): nunca llama a YCloud.
 import { createHmac } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo, P } from "./_mundo-avisos";
 
 const API = process.env.API_URL ?? "http://localhost:4001";
-const SECRETO = "secreto-de-prueba";
-const VERIFICA = "verifica-123";
+const SECRETO = "whsec_prueba";
 const prisma = new PrismaClient();
-const firma = (cuerpo: string, secreto = SECRETO) => `sha256=${createHmac("sha256", secreto).update(cuerpo).digest("hex")}`;
-const estados = (...s: { id: string; status: string; errors?: unknown[] }[]) => JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "1", changes: [{ field: "messages", value: { messaging_product: "whatsapp", statuses: s } }] }] });
+const ahoraT = () => Math.floor(Date.now() / 1000);
+const firma = (cuerpo: string, secreto = SECRETO, t = ahoraT()) => `t=${t},s=${createHmac("sha256", secreto).update(`${t}.${cuerpo}`).digest("hex")}`;
 const post = (cuerpo: string, cabeceras: Record<string, string> = {}) => fetch(`${API}/api/whatsapp/webhook`, { method: "POST", headers: { "Content-Type": "application/json", ...cabeceras }, body: cuerpo });
+const enviar = (cuerpo: string) => post(cuerpo, { "YCloud-Signature": firma(cuerpo) });
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let nEvento = 0;
+// Todo mensaje que manda el sistema lleva su referencia (`externalId`) y YCloud la devuelve en cada estado.
+const referencias = new Map<string, string>();
+const estado = (mensajeId: string, status: string, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ id: `${P}-evt-${++nEvento}`, type: "whatsapp.message.updated", apiVersion: "v2", createTime: new Date().toISOString(), whatsappMessage: { id: mensajeId, wabaId: "w", from: "+5493584000000", to: "+5491155551234", status, externalId: referencias.get(mensajeId) ?? `${P}-ref-${mensajeId}`, ...extra } });
 
 (async () => {
   const inicio = new Date();
   const m = await crearMundo(prisma);
   try {
+    // El celular de la ficha de un responsable (inventado).
+    await prisma.padre.update({ where: { id: m.padreAjenoId }, data: { telefono: "+5491100000003" } });
     const alertaId = `${P}-al1`;
     await prisma.alertaAutomatica.create({ data: { id: alertaId, regla: "deuda_cuotas", alumnoId: m.hijo1, cursoId: m.cursoId, nivel: 2, abiertaEn: new Date() } });
     let n = 0;
-    const envio = (mensajeIdMeta: string, estado = "enviado") =>
-      prisma.envioWhatsapp.create({ data: { id: `${P}-env${++n}`, alertaId, numero: n, regla: "deuda_cuotas", alumnoId: m.hijo1, padreId: m.padreId, telefono: "5491155551234", plantilla: "babylon_cuotas_vencidas", parametros: [], estado, proximoIntentoEn: new Date(), mensajeIdMeta, enviadoEn: new Date() } });
-    const estadoDe = async (mensajeIdMeta: string) => (await prisma.envioWhatsapp.findUniqueOrThrow({ where: { mensajeIdMeta } })).estado;
-    const enviar = (cuerpo: string) => post(cuerpo, { "X-Hub-Signature-256": firma(cuerpo) });
+    const envio = (mensajeIdProveedor: string, estadoInicial = "enviado") => {
+      referencias.set(mensajeIdProveedor, `${P}-env${n + 1}`);
+      return prisma.envioWhatsapp.create({ data: { id: `${P}-env${++n}`, alertaId, numero: n, regla: "deuda_cuotas", alumnoId: m.hijo1, padreId: m.padreId, telefono: "5491155551234", plantilla: "babylon_cuotas_vencidas", parametros: [], estado: estadoInicial, proximoIntentoEn: new Date(), mensajeIdProveedor, enviadoEn: new Date() } });
+    };
+    // El webhook responde antes de procesar: se espera a que el procesamiento (inmediato, fuera del pedido) termine.
+    const estadoDe = async (mensajeIdProveedor: string) => {
+      await espera(300);
+      return (await prisma.envioWhatsapp.findUniqueOrThrow({ where: { mensajeIdProveedor } })).estado;
+    };
 
-    // Verificación de la suscripción (GET)
-    const ver = (q: string) => fetch(`${API}/api/whatsapp/webhook?${q}`);
-    const bien = await ver(`hub.mode=subscribe&hub.verify_token=${VERIFICA}&hub.challenge=12345`);
-    ok("GET con el token correcto devuelve el desafío", `${bien.status} ${await bien.text()}`, "200 12345");
-    ok("GET con otro token: 403", (await ver("hub.mode=subscribe&hub.verify_token=otro&hub.challenge=1")).status, 403);
-    ok("GET con otro modo: 403", (await ver(`hub.mode=unsubscribe&hub.verify_token=${VERIFICA}&hub.challenge=1`)).status, 403);
-    ok("GET sin nada: 403", (await ver("")).status, 403);
+    ok("ya no existe la verificación por GET de Meta", (await fetch(`${API}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1`)).status === 200, false);
 
-    // Estados con firma válida: avanzan y no retroceden
-    await envio("wamid.A");
-    ok("entregado", `${(await enviar(estados({ id: "wamid.A", status: "delivered" }))).status} ${await estadoDe("wamid.A")}`, "200 entregado");
-    ok("leído", `${(await enviar(estados({ id: "wamid.A", status: "read" }))).status} ${await estadoDe("wamid.A")}`, "200 leido");
-    await enviar(estados({ id: "wamid.A", status: "delivered" }));
-    ok("un 'delivered' tardío después de 'read' no retrocede", await estadoDe("wamid.A"), "leido");
-    await enviar(estados({ id: "wamid.A", status: "failed", errors: [{ code: 1, title: "x" }] }));
-    ok("un 'failed' tardío no pisa un mensaje ya leído", await estadoDe("wamid.A"), "leido");
-    await envio("wamid.B");
-    await enviar(estados({ id: "wamid.B", status: "read" }));
-    ok("leído directo desde enviado (sin 'delivered' antes)", await estadoDe("wamid.B"), "leido");
-    await envio("wamid.C");
-    await enviar(estados({ id: "wamid.C", status: "failed", errors: [{ code: 131026, title: "Message undeliverable", message: "no tiene WhatsApp" }] }));
-    const fallido = await prisma.envioWhatsapp.findUniqueOrThrow({ where: { mensajeIdMeta: "wamid.C" } });
+    // Estados con firma válida: 204, avanzan y no retroceden
+    await envio(`${P}-A`);
+    ok("entregado", `${(await enviar(estado(`${P}-A`, "delivered", { totalPrice: 0.026, currency: "USD", pricingCategory: "utility" }))).status} ${await estadoDe(`${P}-A`)}`, "204 entregado");
+    const conPrecio = await prisma.envioWhatsapp.findUniqueOrThrow({ where: { mensajeIdProveedor: `${P}-A` } });
+    ok("guarda el precio y la categoría", `${conPrecio.precio} ${conPrecio.moneda} ${conPrecio.categoriaDePrecio}`, "0.026 USD utility");
+    ok("leído", `${(await enviar(estado(`${P}-A`, "read"))).status} ${await estadoDe(`${P}-A`)}`, "204 leido");
+    await enviar(estado(`${P}-A`, "delivered"));
+    ok("un 'delivered' tardío después de 'read' no retrocede", await estadoDe(`${P}-A`), "leido");
+    await enviar(estado(`${P}-A`, "failed", { errorCode: "131026" }));
+    ok("un 'failed' tardío no pisa un mensaje ya leído", await estadoDe(`${P}-A`), "leido");
+    await envio(`${P}-C`);
+    await enviar(estado(`${P}-C`, "failed", { errorCode: "131026", errorMessage: "Message undeliverable" }));
+    await espera(300);
+    const fallido = await prisma.envioWhatsapp.findUniqueOrThrow({ where: { mensajeIdProveedor: `${P}-C` } });
     ok("fallido guarda el motivo", `${fallido.estado} ${fallido.detalle?.includes("131026")}`, "fallido true");
-    await envio("wamid.D");
-    await enviar(estados({ id: "wamid.D", status: "delivered" }));
-    await enviar(estados({ id: "wamid.D", status: "failed", errors: [{ code: 2, title: "y" }] }));
-    ok("fallido pisa a entregado", await estadoDe("wamid.D"), "fallido");
-    const desconocido = await enviar(estados({ id: "wamid.NO-EXISTE", status: "read" }));
-    ok("un id desconocido se ignora con 200", desconocido.status, 200);
-    const varios = await enviar(estados({ id: "wamid.E", status: "delivered" }, { id: "wamid.F", status: "read" }));
-    ok("varios estados en un pedido sin envíos conocidos: 200", varios.status, 200);
+    ok("un id desconocido se acepta (204) y se ignora", (await enviar(estado(`${P}-NO-EXISTE`, "read"))).status, 204);
 
-    // Firma inválida o ausente: 403 y no cambia nada
-    await envio("wamid.G");
-    const cuerpoG = estados({ id: "wamid.G", status: "read" });
-    ok("sin firma: 403", (await post(cuerpoG)).status, 403);
-    ok("firma con otro secreto: 403", (await post(cuerpoG, { "X-Hub-Signature-256": firma(cuerpoG, "otro") })).status, 403);
-    ok("firma de otro cuerpo: 403", (await post(cuerpoG, { "X-Hub-Signature-256": firma(estados({ id: "wamid.G", status: "delivered" })) })).status, 403);
-    ok("con firma inválida el envío no cambió", await estadoDe("wamid.G"), "enviado");
+    // El mismo evento dos veces (YCloud reintenta): se guarda y se procesa una sola vez
+    await envio(`${P}-D`);
+    const repetido = estado(`${P}-D`, "delivered");
+    const r1 = await enviar(repetido);
+    const r2 = await enviar(repetido);
+    await espera(300);
+    const idRepetido = (JSON.parse(repetido) as { id: string }).id;
+    ok("un evento repetido responde 204 las dos veces y queda una sola fila", `${r1.status} ${r2.status} ${await prisma.eventoWhatsapp.count({ where: { id: idRepetido } })}`, "204 204 1");
+
+    // Mensajes de una familia y ecos del celular: se guardan; el sistema no responde
+    const entrante = JSON.stringify({ id: `${P}-evt-in`, type: "whatsapp.inbound_message.received", apiVersion: "v2", createTime: new Date().toISOString(), whatsappInboundMessage: { id: `${P}-in-1`, from: "+5491100000003", to: "+5493584000000", type: "text", text: { body: "Hola" }, sendTime: new Date().toISOString() } });
+    const eco = JSON.stringify({ id: `${P}-evt-eco`, type: "whatsapp.smb.message.echoes", apiVersion: "v2", createTime: new Date().toISOString(), whatsappMessage: { id: `${P}-eco-1`, wabaId: "w", from: "+5493584000000", to: "+5491100000003", type: "text", text: { body: "Te esperamos" }, sendTime: new Date().toISOString() } });
+    ok("mensaje de una familia: 204", (await enviar(entrante)).status, 204);
+    ok("eco del celular del instituto: 204", (await enviar(eco)).status, 204);
+    await espera(300);
+    ok("los dos quedan guardados con su dirección", (await prisma.mensajeWhatsapp.findMany({ where: { id: { in: [`${P}-in-1`, `${P}-eco-1`] } }, orderBy: { id: "asc" } })).map((x) => x.direccion).join(","), "eco,entrante");
+    ok("y no salió ningún mensaje del sistema hacia ese número", await prisma.mensajeWhatsapp.count({ where: { telefono: "5491100000003", direccion: "saliente" } }), 0);
+
+    // El número también es de uso personal: lo de alguien que no es responsable responde 204 (si no, YCloud reintenta) y no se guarda
+    const personal = JSON.stringify({ id: `${P}-evt-personal`, type: "whatsapp.inbound_message.received", apiVersion: "v2", createTime: new Date().toISOString(), whatsappInboundMessage: { id: `${P}-in-personal`, from: "+5491100000009", to: "+5493584000000", type: "text", text: { body: "¿Venís el sábado?" }, sendTime: new Date().toISOString() } });
+    const ecoPersonal = JSON.stringify({ id: `${P}-evt-eco-personal`, type: "whatsapp.smb.message.echoes", apiVersion: "v2", createTime: new Date().toISOString(), whatsappMessage: { id: `${P}-eco-personal`, wabaId: "w", from: "+5493584000000", to: "+5491100000009", type: "text", text: { body: "Sí" }, sendTime: new Date().toISOString() } });
+    const estadoPersonal = JSON.stringify({ id: `${P}-evt-estado-personal`, type: "whatsapp.message.updated", apiVersion: "v2", createTime: new Date().toISOString(), whatsappMessage: { id: `${P}-yc-personal`, wabaId: "w", from: "+5493584000000", to: "+5491100000009", status: "read" } });
+    ok("mensaje, eco y estado de una conversación personal: 204", `${(await enviar(personal)).status} ${(await enviar(ecoPersonal)).status} ${(await enviar(estadoPersonal)).status}`, "204 204 204");
+    await espera(300);
+    ok("y no queda nada guardado (ni en la bandeja ni como mensaje)", `${await prisma.eventoWhatsapp.count({ where: { id: { in: [`${P}-evt-personal`, `${P}-evt-eco-personal`, `${P}-evt-estado-personal`] } } })} ${await prisma.mensajeWhatsapp.count({ where: { telefono: "5491100000009" } })}`, "0 0");
+
+    // Firma inválida, vieja o ausente: 401 y no se guarda nada
+    await envio(`${P}-G`);
+    const cuerpoG = estado(`${P}-G`, "read");
+    const idG = (JSON.parse(cuerpoG) as { id: string }).id;
+    ok("sin firma: 401", (await post(cuerpoG)).status, 401);
+    ok("firma con otro secreto: 401", (await post(cuerpoG, { "YCloud-Signature": firma(cuerpoG, "otro") })).status, 401);
+    ok("firma de otro cuerpo: 401", (await post(cuerpoG, { "YCloud-Signature": firma(estado(`${P}-G`, "delivered")) })).status, 401);
+    ok("firma de hace 10 minutos: 401", (await post(cuerpoG, { "YCloud-Signature": firma(cuerpoG, SECRETO, ahoraT() - 600) })).status, 401);
+    ok("la firma de Meta no sirve: 401", (await post(cuerpoG, { "X-Hub-Signature-256": `sha256=${createHmac("sha256", SECRETO).update(cuerpoG).digest("hex")}` })).status, 401);
+    await espera(300);
+    ok("con firma inválida no se guardó el evento ni cambió el envío", `${await prisma.eventoWhatsapp.count({ where: { id: idG } })} ${await estadoDe(`${P}-G`)}`, "0 enviado");
     // Una sesión de administrador no reemplaza a la firma
     const login = await fetch(`${API}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email("admin"), password: CLAVE }) });
     const token = ((await login.json()) as { token: string }).token;
-    ok("una sesión de administrador no reemplaza a la firma", (await post(cuerpoG, { Authorization: `Bearer ${token}` })).status, 403);
-    // Firma válida pero cuerpo que no es JSON
+    ok("una sesión de administrador no reemplaza a la firma", (await post(cuerpoG, { Authorization: `Bearer ${token}` })).status, 401);
+    // Firma válida pero cuerpo que no es JSON o sin el sobre de un evento
     const basura = "esto no es json";
-    ok("firma válida con un cuerpo que no es JSON: 400", (await post(basura, { "X-Hub-Signature-256": firma(basura) })).status, 400);
-    ok("un pedido con firma válida y JSON sin statuses: 200", (await enviar(JSON.stringify({ object: "whatsapp_business_account", entry: [] }))).status, 200);
+    ok("firma válida con un cuerpo que no es JSON: 400", (await post(basura, { "YCloud-Signature": firma(basura) })).status, 400);
+    const sinSobre = JSON.stringify({ hola: 1 });
+    ok("firma válida con JSON sin id ni tipo: 400", (await post(sinSobre, { "YCloud-Signature": firma(sinSobre) })).status, 400);
   } catch (error) {
     ok("sin excepciones", String(error), "ninguna");
   } finally {
+    await prisma.eventoWhatsapp.deleteMany({ where: { id: { startsWith: P } } });
+    await prisma.mensajeWhatsapp.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { telefono: { in: ["5491100000003", "5491100000009"] } }] } });
     await prisma.envioWhatsapp.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { creadoEn: { gte: inicio } }] } });
     await limpiarMundo(prisma);
     await prisma.$disconnect();

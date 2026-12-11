@@ -169,7 +169,8 @@ suscribirAutomatizaciones(tablero, automatizacionService);
 suscribirAvisos(tablero, notificacionService);
 // WhatsApp: el aviso inicial se guarda en el buzón de salida dentro de la transacción que abre la alerta. No toma ningún bloqueo de
 // regla, así que su lugar en el orden no cambia los bloqueos. Sin credenciales de Meta, el mensajero solo registra.
-const mensajero = elegirMensajero(leerEntorno());
+const entornoWhatsapp = leerEntorno();
+const mensajero = elegirMensajero(entornoWhatsapp);
 const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero);
 suscribirWhatsapp(tablero, whatsappService);
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
@@ -228,5 +229,5 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
-  whatsappWebhookController: new WhatsappWebhookController(whatsappService, leerEntorno()),
+  whatsappWebhookController: new WhatsappWebhookController(whatsappService, entornoWhatsapp),
 };

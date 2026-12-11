@@ -9,12 +9,34 @@ import { useActualizarHorarioWhatsapp } from "../hooks/useActualizarHorarioWhats
 import { useCampoAlDia } from "../hooks/useCampoAlDia";
 import { useEnviosWhatsapp } from "../hooks/useEnviosWhatsapp";
 import { useEstadoWhatsapp } from "../hooks/useEstadoWhatsapp";
-import { ESTADO_LABELS, REGLA_LABELS } from "../types";
+import { ESTADO_LABELS, formatearCosto, REGLA_LABELS, type EnvioDeWhatsapp, type GastoDelMes } from "../types";
 
 const hora = (texto: string): number | null => {
   const n = Number(texto);
   return texto.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 23 ? n : null;
 };
+
+// Cada mensaje se cobra: cuántos salieron este mes y lo que costaron según YCloud. Los avisos de hermanos van en un mismo mensaje.
+function GastoDelMesActual({ mes }: { mes: GastoDelMes }) {
+  const costo = mes.costos.length === 0 ? "—" : mes.costos.map((c) => formatearCosto(c.total, c.moneda)).join(" + ");
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-sm border px-3 py-2 text-[12.5px]" style={{ borderColor: "var(--border-hex)" }} data-seccion="gasto-whatsapp">
+      <span>
+        Este mes: <strong className="tnum">{mes.mensajes}</strong> {mes.mensajes === 1 ? "mensaje" : "mensajes"}
+        {mes.avisos !== mes.mensajes && <span className="text-muted-foreground"> ({mes.avisos} avisos: los de hermanos van juntos)</span>}
+      </span>
+      <span>
+        Costo según YCloud: <strong className="tnum">{costo}</strong>
+        {mes.sinPrecio > 0 && <span className="text-muted-foreground"> · {mes.sinPrecio} todavía sin precio</span>}
+      </span>
+    </div>
+  );
+}
+
+function costoDelEnvio(e: EnvioDeWhatsapp): string {
+  if (e.agrupado) return "En el mensaje de un hermano";
+  return e.precio !== null && e.moneda ? formatearCosto(e.precio, e.moneda) : "—";
+}
 
 // Horario de envío (hora de Argentina) y la lista de los envíos recientes, los más nuevos primero.
 export function EnviosDeWhatsapp() {
@@ -42,6 +64,12 @@ export function EnviosDeWhatsapp() {
             Los mensajes a las familias salen solo dentro de este horario (hora de Argentina); lo que se abre fuera de horario espera a que llegue.
           </p>
         </div>
+        {estado && <GastoDelMesActual mes={estado.mes} />}
+        {estado?.sinSaldoDesde && (
+          <p className="rounded-sm border px-3 py-2 text-[12.5px]" style={{ borderColor: "var(--danger)", color: "var(--danger)", background: "var(--danger-soft)" }} data-aviso="whatsapp-sin-saldo">
+            Sin saldo en YCloud desde el {formatFechaHora(estado.sinSaldoDesde)}: los avisos esperan en la cola y salen solos cuando se cargue saldo.
+          </p>
+        )}
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -85,6 +113,7 @@ export function EnviosDeWhatsapp() {
                     <th>Mensaje</th>
                     <th>Estado</th>
                     <th>Teléfono</th>
+                    <th>Costo</th>
                     <th>Detalle</th>
                   </tr>
                 </thead>
@@ -98,6 +127,7 @@ export function EnviosDeWhatsapp() {
                       <td>{e.numero === 0 ? "Aviso" : `Recordatorio ${e.numero}`}</td>
                       <td>{e.registrado ? "Registrado (no se envió)" : ESTADO_LABELS[e.estado]}</td>
                       <td className="tnum">{e.telefonoFinal ? `…${e.telefonoFinal}` : "—"}</td>
+                      <td className="tnum">{costoDelEnvio(e)}</td>
                       <td>{e.detalle ?? "—"}</td>
                     </tr>
                   ))}
@@ -122,7 +152,7 @@ export function EnviosDeWhatsapp() {
           </>
         )}
         <p className="border-t px-4 py-3 text-[12px] text-muted-foreground" style={{ borderColor: "var(--border-hex)" }}>
-          Nunca se muestra el teléfono completo. Un envío "Omitido" no salió porque la alerta ya se había cerrado, estaba fuera de las pruebas o los recordatorios
+          Nunca se muestra el teléfono completo. Si dos hermanos están en alerta a la vez, la familia recibe un solo mensaje con los dos. Un envío "Omitido" no salió porque la alerta ya se había cerrado, estaba fuera de las pruebas o los recordatorios
           se desactivaron. <Link to="/notificaciones" className="underline">Ver los avisos del equipo</Link>.
         </p>
       </div>

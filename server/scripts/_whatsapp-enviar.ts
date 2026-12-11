@@ -63,10 +63,14 @@ const servicioCon = (mensajero: Mensajero) =>
         estado: "pendiente",
         intentos: 0,
         proximoIntentoEn: new Date(MEDIODIA.getTime() - MIN),
-        mensajeIdMeta: null,
+        mensajeIdProveedor: null,
         detalle: null,
         creadoEn: new Date(MEDIODIA.getTime() - MIN),
         enviadoEn: null,
+        precio: null,
+        moneda: null,
+        categoriaDePrecio: null,
+        agrupadoCon: null,
         ...c,
       };
       await repo.crearSiNoExiste(e);
@@ -82,7 +86,7 @@ const servicioCon = (mensajero: Mensajero) =>
     const id1 = await envio(a1);
     ok("enviarPendientes manda 1", await servicioCon(falso).enviarPendientes(MEDIODIA), 1);
     const f1 = await fila(id1);
-    ok("queda enviado con el id de Meta y la hora de envío", `${f1.estado} ${f1.mensajeIdMeta} ${f1.enviadoEn !== null}`, "enviado wamid.UNO true");
+    ok("queda enviado con el id de Meta y la hora de envío", `${f1.estado} ${f1.mensajeIdProveedor} ${f1.enviadoEn !== null}`, "enviado wamid.UNO true");
     ok("el mensajero recibió el pedido con la plantilla, el destino y el idioma", `${falso.enviados[0].plantilla} ${falso.enviados[0].destino} ${falso.enviados[0].idioma}`, "babylon_cuotas_vencidas 5491155551234 es_AR");
 
     // (b) Fuera de la franja no manda
@@ -136,8 +140,11 @@ const servicioCon = (mensajero: Mensajero) =>
     const cuando: [string, string | null][] = [[m.hijo1, m.cursoId], [m.hijo2, m.cursoId], [m.hijo1, m.cursoMultiId], [m.hijo2, m.cursoMultiId], [m.hijo1, null]];
     for (const [alumnoId, cursoId] of cuando) await envio(await alerta(alumnoId, { cursoId }));
     const [x, y] = await Promise.all([servicioCon(dosA).enviarPendientes(MEDIODIA), servicioCon(dosB).enviarPendientes(MEDIODIA)]);
-    ok("dos enviadores a la vez mandan 5 en total", x + y, 5);
-    ok("sin repetir ningún mensaje", new Set([...dosA.enviados, ...dosB.enviados].map((p) => p.parametros[1])).size, 5);
+    // Son todos de la misma familia: según cuál los tome, salen en uno o en pocos mensajes, pero cada aviso una sola vez.
+    ok("dos enviadores a la vez: los 5 avisos quedan enviados", await prisma.envioWhatsapp.count({ where: { alertaId: { startsWith: P }, estado: "enviado" } }), 5);
+    const nombres = [...dosA.enviados, ...dosB.enviados].flatMap((p) => p.parametros[1].match(/Alumno\d+/g) ?? []);
+    ok("sin repetir ningún aviso en dos mensajes", `${nombres.length} ${new Set(nombres).size}`, "5 5");
+    ok("y salió un mensaje por grupo tomado (nunca más mensajes que avisos)", x + y >= 1 && x + y <= 5, true);
     await limpiarEnvios();
 
     // (f) Arriendo: un envío tomado por un enviador que murió no se reenvía antes de 5 minutos y sí después
@@ -161,7 +168,7 @@ const servicioCon = (mensajero: Mensajero) =>
     // (j) El mensajero de registro: queda enviado con un id de registro
     const idReg = await envio(await alerta(m.hijo1));
     await servicioCon(new MensajeroDeRegistro()).enviarPendientes(MEDIODIA);
-    ok("modo registro: enviado con id de registro", `${(await fila(idReg)).estado} ${(await fila(idReg)).mensajeIdMeta?.startsWith("registro:")}`, "enviado true");
+    ok("modo registro: enviado con id de registro", `${(await fila(idReg)).estado} ${(await fila(idReg)).mensajeIdProveedor?.startsWith("registro:")}`, "enviado true");
     await limpiarEnvios();
 
     // (g) Recordatorios
@@ -266,7 +273,7 @@ const servicioCon = (mensajero: Mensajero) =>
     // (m) Lo que solo se registró (sin conexión) no cuenta como aviso que salió
     await reiniciar();
     const aM = await alerta(m.hijo1);
-    await envio(aM, { ...enviadoHace(4), mensajeIdMeta: "registro:abc" });
+    await envio(aM, { ...enviadoHace(4), mensajeIdProveedor: "registro:abc" });
     ok("un aviso solo registrado no genera recordatorios reales", await svc.crearRecordatorios(MEDIODIA), 0);
 
     // (n) Lo encolado antes de conectar no sale después de conectar
@@ -303,18 +310,81 @@ const servicioCon = (mensajero: Mensajero) =>
     // (p) Un mismo enviador no se pisa a sí mismo
     await reiniciar();
     for (const alumno of [m.hijo1, m.hijo2]) await envio(await alerta(alumno), { alumnoId: alumno });
-    const lento: Mensajero = { modo: "conectado", permiteEnviarA: () => true, enviarPlantilla: async (p) => (await new Promise((r) => setTimeout(r, 250)), { ok: true, mensajeId: `lento:${p.parametros[1]}` }) };
+    const lento: Mensajero = { modo: "conectado", permiteEnviarA: () => true, enviarTexto: async () => ({ ok: true, mensajeId: "texto" }), enviarPlantilla: async (p) => (await new Promise((r) => setTimeout(r, 250)), { ok: true, mensajeId: `lento:${p.parametros[1]}` }) };
     const unico = servicioCon(lento);
     const [pasada1, pasada2] = await Promise.all([unico.enviarPendientes(MEDIODIA), unico.enviarPendientes(MEDIODIA)]);
-    ok("dos pasadas a la vez del mismo enviador: una sola trabaja", `${Math.max(pasada1, pasada2)} ${Math.min(pasada1, pasada2)}`, "2 0");
+    // Los dos son hermanos: salen en un solo mensaje.
+    ok("dos pasadas a la vez del mismo enviador: una sola trabaja", `${Math.max(pasada1, pasada2)} ${Math.min(pasada1, pasada2)}`, "1 0");
     ok("y cada envío salió una sola vez", await prisma.envioWhatsapp.count({ where: { id: { startsWith: P }, estado: "enviado" } }), 2);
+
+    // (q) Un mensaje por familia: los avisos de hermanos de la misma regla salen juntos, con el plural correcto
+    await reiniciar();
+    const g1 = await envio(await alerta(m.hijo1), { alumnoId: m.hijo1, parametros: ["Marta", "Tomás Pérez", "2"] });
+    const g2 = await envio(await alerta(m.hijo2), { alumnoId: m.hijo2, parametros: ["Marta", "Lucía Pérez", "1"], creadoEn: new Date(MEDIODIA.getTime() - MIN / 2) });
+    const familia = new MensajeroFalso();
+    const servicioFamilia = servicioCon(familia);
+    ok("dos hermanos en deuda: un solo mensaje", await servicioFamilia.enviarPendientes(MEDIODIA), 1);
+    const [msj] = familia.enviados;
+    ok("el mensaje lleva a los dos, con el plural correcto", msj.parametros[1], "de Lucía Pérez (1 cuota) y de Tomás Pérez (2 cuotas)");
+    ok("dos variables: el responsable de hoy y el detalle", msj.parametros.length, 2);
+    ok("la referencia es la del primero", msj.referencia, g1);
+    const [q1, q2] = [await fila(g1), await fila(g2)];
+    ok("el primero lleva el id del mensaje", `${q1.estado} ${q1.mensajeIdProveedor !== null} ${q1.agrupadoCon}`, "enviado true null");
+    ok("el hermano queda enviado y agrupado con el primero", `${q2.estado} ${q2.mensajeIdProveedor} ${q2.agrupadoCon}`, `enviado null ${g1}`);
+    const instante = { desde: MEDIODIA, hasta: new Date(MEDIODIA.getTime() + 1) };
+    const gasto = await repo.gastoEntre(instante.desde, instante.hasta);
+    ok("el gasto cuenta un mensaje con dos avisos, todavía sin precio", `${gasto.mensajes} ${gasto.avisos} ${gasto.sinPrecio}`, "1 2 1");
+    // El webhook informa el estado del mensaje: vale para los dos; el precio queda solo en el primero
+    await servicioFamilia.recibirEvento({ id: `${P}-evq-1`, tipo: "whatsapp.message.updated", cuerpo: { id: `${P}-evq-1`, type: "whatsapp.message.updated", whatsappMessage: { id: q1.mensajeIdProveedor, status: "delivered", externalId: g1, totalPrice: 0.03, currency: "USD", pricingCategory: "utility" } } });
+    await servicioFamilia.procesarEventos();
+    const [e1, e2] = [await fila(g1), await fila(g2)];
+    ok("entregado: los dos", `${e1.estado} ${e2.estado}`, "entregado entregado");
+    ok("el precio, una sola vez", `${e1.precio} ${e2.precio}`, "0.03 null");
+    const conPrecio = await repo.gastoEntre(instante.desde, instante.hasta);
+    ok("el gasto del mes suma el mensaje una vez", JSON.stringify({ c: conPrecio.costos, s: conPrecio.sinPrecio }), JSON.stringify({ c: [{ moneda: "USD", total: 0.03 }], s: 0 }));
+    // Sin saldo informado por el webhook: vuelven los dos a la cola y dejan de estar agrupados
+    const g3 = await envio(await alerta(m.hijo1, { cursoId: m.cursoMultiId }), { alumnoId: m.hijo1, parametros: ["Marta", "Tomás Pérez", "3"] });
+    const g4 = await envio(await alerta(m.hijo2, { cursoId: m.cursoMultiId }), { alumnoId: m.hijo2, parametros: ["Marta", "Lucía Pérez", "2"], creadoEn: new Date(MEDIODIA.getTime() - MIN / 2) });
+    await servicioFamilia.enviarPendientes(MEDIODIA);
+    const q3 = await fila(g3);
+    await servicioFamilia.recibirEvento({ id: `${P}-evq-2`, tipo: "whatsapp.message.updated", cuerpo: { id: `${P}-evq-2`, type: "whatsapp.message.updated", whatsappMessage: { id: q3.mensajeIdProveedor, status: "failed", errorCode: "BALANCE_INSUFFICIENT", externalId: g3 } } });
+    await servicioFamilia.procesarEventos();
+    const [h3, h4] = [await fila(g3), await fila(g4)];
+    ok("sin saldo: los dos vuelven a la cola, sin agrupar", `${h3.estado} ${h4.estado} ${h4.agrupadoCon}`, "pendiente pendiente null");
+    await prisma.configuracion.update({ where: { id: "instituto" }, data: { whatsappSinSaldoDesde: null } });
+    // Con el aviso de un hermano que ya no corresponde (alerta cerrada), el otro sale solo
+    await reiniciar();
+    const g5 = await envio(await alerta(m.hijo1), { alumnoId: m.hijo1, parametros: ["Marta", "Tomás Pérez", "2"] });
+    const g6 = await envio(await alerta(m.hijo2, { abierta: false }), { alumnoId: m.hijo2, parametros: ["Marta", "Lucía Pérez", "1"] });
+    const solo = new MensajeroFalso();
+    await servicioCon(solo).enviarPendientes(MEDIODIA);
+    ok("el que ya no corresponde queda omitido y el otro sale solo", `${(await fila(g6)).estado} ${(await fila(g5)).estado} ${solo.enviados[0]?.parametros[1]}`, "omitido enviado de Tomás Pérez (2 cuotas)");
+    // Un adulto que es su propio responsable: el mensaje le habla a él ("a tu nombre"), sin repetir su nombre
+    await reiniciar();
+    const vinculoOriginal = (await prisma.alumno.findUniqueOrThrow({ where: { id: m.hijo1 } })).vinculoResponsable;
+    await prisma.alumno.update({ where: { id: m.hijo1 }, data: { vinculoResponsable: "propio" } });
+    await envio(await alerta(m.hijo1), { alumnoId: m.hijo1, parametros: ["Marta", "Tomás Pérez", "2"] });
+    await envio(await alerta(m.hijo2), { alumnoId: m.hijo2, parametros: ["Marta", "Lucía Pérez", "1"], creadoEn: new Date(MEDIODIA.getTime() - MIN / 2) });
+    const adulto = new MensajeroFalso();
+    await servicioCon(adulto).enviarPendientes(MEDIODIA);
+    ok("adulto con otro alumno a cargo: lo suyo primero, sin repetir su nombre", adulto.enviados[0]?.parametros[1], "a tu nombre (2 cuotas) y de Lucía Pérez (1 cuota)");
+    await prisma.alumno.update({ where: { id: m.hijo1 }, data: { vinculoResponsable: vinculoOriginal } });
+    // Sin conexión (solo registro), ninguno de los dos cuenta como aviso que salió ni suma al gasto
+    await reiniciar();
+    const g7 = await envio(await alerta(m.hijo1), { alumnoId: m.hijo1, parametros: ["Marta", "Tomás Pérez", "2"] });
+    const g8 = await envio(await alerta(m.hijo2), { alumnoId: m.hijo2, parametros: ["Marta", "Lucía Pérez", "1"], creadoEn: new Date(MEDIODIA.getTime() - MIN / 2) });
+    await servicioCon(new MensajeroDeRegistro()).enviarPendientes(MEDIODIA);
+    const [r7, r8] = [await fila(g7), await fila(g8)];
+    ok("sin conexión: los dos quedan solo registrados", `${r7.mensajeIdProveedor?.startsWith("registro:")} ${r8.mensajeIdProveedor?.startsWith("registro:")} ${r8.agrupadoCon === g7}`, "true true true");
+    ok("y no suman al gasto", (await repo.gastoEntre(MEDIODIA, new Date(MEDIODIA.getTime() + 1))).mensajes, 0);
   } catch (error) {
     ok("sin excepciones", String(error), "ninguna");
   } finally {
+    await prisma.eventoWhatsapp.deleteMany({ where: { id: { startsWith: P } } });
     await prisma.envioWhatsapp.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { creadoEn: { gte: inicio } }] } });
     await limpiarMundo(prisma);
     await prisma.automatizacion.updateMany({ where: { regla: "deuda_cuotas" }, data: { avisarPorWhatsapp: origen.deuda?.avisarPorWhatsapp ?? false, diasEntreAvisos: origen.deuda?.diasEntreAvisos ?? 7, recordarCadaDias: origen.deuda?.recordarCadaDias ?? null, maximoDeRecordatorios: origen.deuda?.maximoDeRecordatorios ?? 3 } });
-    await prisma.configuracion.updateMany({ where: { id: "instituto" }, data: { whatsappActivadoDesde: origen.conf?.whatsappActivadoDesde ?? null, whatsappHoraDesde: origen.conf?.whatsappHoraDesde ?? 9, whatsappHoraHasta: origen.conf?.whatsappHoraHasta ?? 20 } });
+    await prisma.configuracion.updateMany({ where: { id: "instituto" }, data: { whatsappActivadoDesde: origen.conf?.whatsappActivadoDesde ?? null, whatsappHoraDesde: origen.conf?.whatsappHoraDesde ?? 9, whatsappHoraHasta: origen.conf?.whatsappHoraHasta ?? 20, whatsappSinSaldoDesde: origen.conf?.whatsappSinSaldoDesde ?? null } });
     await prisma.$disconnect();
     process.exit(0);
   }

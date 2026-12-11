@@ -14,7 +14,7 @@ const falso = {
 } as unknown as NotificacionService;
 const tablero = new TableroDeAnuncios<EventosDelSistema>();
 suscribirAvisos(tablero, falso);
-const TODOS = "sync alumno_con_deuda,alumno_con_faltas,alumno_con_faltas_profesor,alumno_en_riesgo,asistencia_pendiente,ciclo_por_cerrar,cierre_sin_publicar,cuota,cuotas_vencidas,datos_incompletos,documentacion_hijo,documentacion_pendiente,evaluacion_proxima,evaluacion_sin_notas,evaluacion_sin_notas_profesor,mensajes_familia,mensajes_instituto,notas_sin_publicar";
+const TODOS = "sync alumno_con_deuda,alumno_con_faltas,alumno_con_faltas_profesor,alumno_en_riesgo,asistencia_pendiente,ciclo_por_cerrar,cierre_sin_publicar,cuota,cuotas_vencidas,datos_incompletos,documentacion_hijo,documentacion_pendiente,evaluacion_proxima,evaluacion_sin_notas,evaluacion_sin_notas_profesor,mensajes_familia,mensajes_instituto,notas_sin_publicar,whatsapp_sin_saldo";
 
 const prueba = async <K extends keyof EventosDelSistema & string>(nombre: K, datos: EventosDelSistema[K], esperado: string) => {
   llamadas.length = 0;

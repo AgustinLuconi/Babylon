@@ -5,8 +5,8 @@ const MINUTO = 60_000;
 const HORA = 60 * MINUTO;
 const DIA = 24 * HORA;
 
-// Un celular ya normalizado (`+549` y 10 dígitos) en el formato de Meta (sin el +). Cualquier otra cosa no se manda.
-export function telefonoParaMeta(telefono: string | null): string | null {
+// Un celular ya normalizado (`+549` y 10 dígitos) en el formato de WhatsApp (sin el +). Cualquier otra cosa no se manda.
+export function telefonoParaWhatsapp(telefono: string | null): string | null {
   if (!telefono || !/^\+549\d{10}$/.test(telefono)) return null;
   return telefono.slice(1);
 }
@@ -84,8 +84,83 @@ export function plantillaPara(regla: ReglaDeFamilia, numero: number): PlantillaI
   return numero === 0 ? base : (`${base}_recordatorio` as PlantillaId);
 }
 
-// Los parámetros de la plantilla, en orden ({{1}}, {{2}}…). Las faltas suman el curso.
+// Los datos de un aviso, tal como se guardan en el envío (uno por alumno): responsable, alumno, cantidad y, en las faltas, el curso.
+// No son los parámetros del mensaje: el mensaje junta los avisos de los hermanos (`parametrosDelMensaje`).
+const CURSO_SIN_NOMBRE = "su curso";
 export function parametrosDePlantilla(a: { regla: ReglaDeFamilia; responsable: string; alumno: string; nivel: number; curso: string | null }): string[] {
   const base = [a.responsable, a.alumno, String(a.nivel)];
-  return a.regla === "deuda_cuotas" ? base : [...base, a.curso ?? "su curso"];
+  return a.regla === "deuda_cuotas" ? base : [...base, a.curso ?? CURSO_SIN_NOMBRE];
+}
+
+// El mes calendario de Argentina en el que cae `ahora`, como intervalo [desde, hasta). Argentina está en UTC−3 todo el año (sin
+// horario de verano): la medianoche del día 1 es a las 03:00 UTC.
+export function mesEnArgentina(ahora: Date): { desde: Date; hasta: Date } {
+  const { anio, mes } = fechaHoraEnArgentina(ahora);
+  return { desde: new Date(Date.UTC(anio, mes - 1, 1, 3)), hasta: new Date(Date.UTC(anio, mes, 1, 3)) };
+}
+
+// ── Un mensaje por familia ──────────────────────────────────────────────
+// Los avisos de hermanos que salen a la vez (mismo responsable, misma regla y del mismo tipo: aviso inicial o recordatorio) van
+// en un solo mensaje, porque cada mensaje se cobra. Dos de distinta regla (deuda y faltas) no se juntan: son plantillas distintas.
+export function claveDeGrupo(e: { padreId: string | null; regla: ReglaDeFamilia; numero: number }): string | null {
+  return e.padreId === null ? null : `${e.padreId}|${e.regla}|${e.numero === 0 ? "inicial" : "recordatorio"}`;
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+// "A", "A y B", "A, B y C".
+export function enumerar(partes: string[]): string {
+  return partes.length <= 1 ? (partes[0] ?? "") : `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+}
+
+// Lo que se dice de cada alumno dentro de {{2}}, con el plural puesto por el sistema (la misma plantilla sirve para 1 o varios):
+//  - deuda:  "de Tomás Pérez (2 cuotas)"; un adulto que es su propio responsable, "a tu nombre (2 cuotas)".
+//  - faltas: "de Tomás Pérez en Kids 1 (3 clases seguidas)"; el adulto, "en tu cursada de Adults B1 (3 clases seguidas)".
+// Así un mensaje a un adulto que además tiene hijos se lee bien: "a tu nombre (2 cuotas) y de Tomás Pérez (1 cuota)".
+function detalleDeAlumno(regla: ReglaDeFamilia, aviso: AvisoDelMensaje): string {
+  const [, alumno, nivel, cursoGuardado] = aviso.parametros;
+  const n = Number(nivel);
+  const cantidad = Number.isInteger(n) && n > 0 ? n : 0;
+  if (regla === "deuda_cuotas") {
+    const cuotas = cantidad > 0 ? ` (${plural(cantidad, "cuota", "cuotas")})` : "";
+    return aviso.propio ? `a tu nombre${cuotas}` : `de ${alumno}${cuotas}`;
+  }
+  // "su curso" es lo que se guardó cuando la alerta no tenía curso: en el mensaje no se nombra.
+  const curso = cursoGuardado && cursoGuardado !== CURSO_SIN_NOMBRE ? cursoGuardado : null;
+  const clases = cantidad > 0 ? ` (${plural(cantidad, "clase seguida", "clases seguidas")})` : "";
+  return aviso.propio ? `en tu cursada${curso ? ` de ${curso}` : ""}${clases}` : `de ${alumno}${curso ? ` en ${curso}` : ""}${clases}`;
+}
+
+export interface AvisoDelMensaje {
+  // Lo guardado en el envío: responsable, alumno, cantidad[, curso].
+  parametros: string[];
+  // El alumno es su propio responsable (se resuelve al mandar).
+  propio?: boolean;
+}
+
+// Los parámetros del mensaje ({{1}} el responsable, {{2}} el detalle de cada alumno), a partir de los avisos que salen juntos. Lo
+// del propio adulto va primero; después los alumnos por nombre (el mismo alumno en dos cursos aparece dos veces).
+export function parametrosDelMensaje(regla: ReglaDeFamilia, avisos: AvisoDelMensaje[]): [string, string] {
+  const ordenados = [...avisos].sort(
+    (a, b) => Number(b.propio ?? false) - Number(a.propio ?? false) || (a.parametros[1] ?? "").localeCompare(b.parametros[1] ?? "", "es") || (a.parametros[3] ?? "").localeCompare(b.parametros[3] ?? "", "es"),
+  );
+  return [ordenados[0]?.parametros[0] ?? "", enumerar(ordenados.map((a) => detalleDeAlumno(regla, a)))];
+}
+
+// Ventana de atención de WhatsApp: 24 h desde el último mensaje que escribió la familia. Abierta, se puede mandar texto libre;
+// cerrada, solo una plantilla aprobada. Los ecos (lo que escribe el instituto desde el celular) no la abren.
+export const VENTANA_DE_ATENCION_MS = DIA;
+export function ventanaAbierta(ultimoEntrante: Date | null, ahora: Date): boolean {
+  return ultimoEntrante !== null && ahora.getTime() - ultimoEntrante.getTime() < VENTANA_DE_ATENCION_MS;
+}
+export function formatoPosible(ultimoEntrante: Date | null, ahora: Date): "texto" | "plantilla" {
+  return ventanaAbierta(ultimoEntrante, ahora) ? "texto" : "plantilla";
+}
+
+// Sin saldo en YCloud: cada cuánto se vuelve a probar con un solo envío. Mientras no se pruebe, la cola espera entera.
+export const ESPERA_SIN_SALDO_MS = 15 * MINUTO;
+export function puedeProbarConSaldo(sinSaldoDesde: Date | null, ultimaPrueba: Date | null, ahora: Date): boolean {
+  if (sinSaldoDesde === null) return true;
+  const desde = ultimaPrueba ?? sinSaldoDesde;
+  return ahora.getTime() - desde.getTime() >= ESPERA_SIN_SALDO_MS;
 }

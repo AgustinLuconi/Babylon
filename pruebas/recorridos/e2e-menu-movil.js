@@ -31,7 +31,7 @@ const ALTO = 640;
 
     await abrirMenu();
     await cajon.waitFor();
-    ok("el menú muestra un solo logo", await cajon.locator('img[alt="Babylon English Institute"]').count(), 1);
+    ok("el menú muestra un solo logo", await cajon.getByRole("img", { name: "Babylon Instituto de Inglés", exact: true }).count(), 1);
     const nav = cajon.locator("nav");
     ok("la lista del menú se desplaza por dentro (su contenido es más alto que el espacio que tiene)", await nav.evaluate((el) => el.scrollHeight > el.clientHeight), true);
     ok("el botón de cerrar sesión está siempre a la vista, sin desplazar nada", await aLaVista(cajon.getByTitle("Cerrar sesión")), true);

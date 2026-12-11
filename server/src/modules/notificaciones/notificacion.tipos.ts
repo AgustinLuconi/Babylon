@@ -29,6 +29,7 @@ export const TIPOS: Record<TipoNotificacion, { grupo: Grupo; clase: ClaseNotific
   evaluacion_sin_notas_profesor: { grupo: "profesor", clase: "estado", etiqueta: "Evaluaciones sin notas en mis cursos" },
   descuento_hermanos_instituto: { grupo: "staff", clase: "evento", etiqueta: "Cambios en el descuento por hermanos" },
   descuento_hermanos: { grupo: "padre", clase: "evento", etiqueta: "Cambios en el descuento por hermanos" },
+  whatsapp_sin_saldo: { grupo: "admin", clase: "estado", etiqueta: "WhatsApp sin saldo" },
 };
 
 const todos = Object.keys(TIPOS) as TipoNotificacion[];

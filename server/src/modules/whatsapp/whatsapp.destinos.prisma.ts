@@ -18,6 +18,7 @@ export class PrismaDestinosDeAviso implements DestinosDeAviso {
       responsable: alumno.padre?.nombre ?? "familia",
       telefono: alumno.padre?.telefono ?? null,
       alumno: `${alumno.nombre} ${alumno.apellido}`,
+      propio: alumno.vinculoResponsable === "propio",
       curso: curso?.nombre ?? null,
     };
   }

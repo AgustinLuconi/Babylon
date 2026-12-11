@@ -36,10 +36,13 @@ const MIN = 60_000;
       estado: "pendiente",
       intentos: 0,
       proximoIntentoEn: new Date(Date.now() - MIN),
-      mensajeIdMeta: null,
+      mensajeIdProveedor: null,
       detalle: null,
       creadoEn: new Date(),
       enviadoEn: null,
+      precio: null,
+      moneda: null,
+      categoriaDePrecio: null,
       ...c,
     });
 
@@ -93,7 +96,7 @@ const MIN = 60_000;
     await repo.crearSiNoExiste(envio(abiertaSinCurso, { alumnoId: m.hijo2, estado: "pendiente", creadoEn: haceDias(1) }));
     ok("un pendiente de una alerta abierta sí cuenta", (await repo.ultimoEnvioDelCaso("deuda_cuotas", m.hijo2, null)) !== null, true);
     await prisma.envioWhatsapp.deleteMany({ where: { alertaId: { in: [cerradaSinCurso, abiertaSinCurso] } } });
-    await repo.crearSiNoExiste(envio(abiertaSinCurso, { alumnoId: m.hijo2, estado: "enviado", mensajeIdMeta: "registro:xyz", creadoEn: haceDias(1) }));
+    await repo.crearSiNoExiste(envio(abiertaSinCurso, { alumnoId: m.hijo2, estado: "enviado", mensajeIdProveedor: "registro:xyz", creadoEn: haceDias(1) }));
     ok("un envío solo registrado (sin conexión) no cuenta como aviso que salió", await repo.ultimoEnvioDelCaso("deuda_cuotas", m.hijo2, null), null);
 
     // Cancelar recordatorios pendientes: solo numero > 0

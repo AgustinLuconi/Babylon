@@ -1,17 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { ConfigDeAviso, EstadoEnvio } from "../src/modules/whatsapp/whatsapp.entity";
+import type { ConfigDeAviso, EstadoEnvio, PlantillaId } from "../src/modules/whatsapp/whatsapp.entity";
+import { PLANTILLAS, textoDelMensaje } from "../src/modules/whatsapp/whatsapp.plantillas";
 import {
   alertaElegible,
+  ESPERA_SIN_SALDO_MS,
+  formatoPosible,
+  puedeProbarConSaldo,
+  VENTANA_DE_ATENCION_MS,
+  ventanaAbierta,
   decidirAvisoInicial,
   dentroDeLaFranja,
   esperaDeReintentoMs,
+  claveDeGrupo,
+  enumerar,
+  mesEnArgentina,
+  parametrosDelMensaje,
   parametrosDePlantilla,
   plantillaPara,
   proximoMomentoPermitido,
   recordatorioCorresponde,
   reintentosAgotados,
-  telefonoParaMeta,
+  telefonoParaWhatsapp,
 } from "../src/modules/whatsapp/whatsapp.reglas";
 
 const FRANJA = { horaDesde: 9, horaHasta: 20 };
@@ -21,12 +31,12 @@ const ahora = new Date("2026-11-25T15:00:00Z");
 const hace = (ms: number) => new Date(ahora.getTime() - ms);
 const config = (c: Partial<ConfigDeAviso> = {}): ConfigDeAviso => ({ avisarPorWhatsapp: true, diasEntreAvisos: 7, recordarCadaDias: null, maximoDeRecordatorios: 3, ...c });
 
-describe("telefonoParaMeta", () => {
-  test("quita el + del formato normalizado", () => assert.equal(telefonoParaMeta("+5491155551234"), "5491155551234"));
+describe("telefonoParaWhatsapp", () => {
+  test("quita el + del formato normalizado", () => assert.equal(telefonoParaWhatsapp("+5491155551234"), "5491155551234"));
   test("sin teléfono o con formato no normalizado, null", () => {
-    assert.equal(telefonoParaMeta(null), null);
-    assert.equal(telefonoParaMeta("1155551234"), null);
-    assert.equal(telefonoParaMeta("abc"), null);
+    assert.equal(telefonoParaWhatsapp(null), null);
+    assert.equal(telefonoParaWhatsapp("1155551234"), null);
+    assert.equal(telefonoParaWhatsapp("abc"), null);
   });
 });
 
@@ -118,5 +128,117 @@ describe("plantillas y parámetros", () => {
     assert.deepEqual(parametrosDePlantilla({ regla: "deuda_cuotas", responsable: "Marta", alumno: "Tomás Pérez", nivel: 3, curso: "Inglés Kids" }), ["Marta", "Tomás Pérez", "3"]);
     assert.deepEqual(parametrosDePlantilla({ regla: "inasistencias_seguidas", responsable: "Marta", alumno: "Tomás Pérez", nivel: 3, curso: "Inglés Kids" }), ["Marta", "Tomás Pérez", "3", "Inglés Kids"]);
     assert.deepEqual(parametrosDePlantilla({ regla: "inasistencias_seguidas", responsable: "Marta", alumno: "Tomás Pérez", nivel: 3, curso: null }), ["Marta", "Tomás Pérez", "3", "su curso"]);
+  });});
+
+describe("un mensaje por familia", () => {
+  test("se agrupan los avisos del mismo responsable, regla y tipo", () => {
+    const clave = (padreId: string | null, regla: "deuda_cuotas" | "inasistencias_seguidas", numero: number) => claveDeGrupo({ padreId, regla, numero });
+    assert.equal(clave("p1", "deuda_cuotas", 0), clave("p1", "deuda_cuotas", 0));
+    // Los recordatorios de hermanos se juntan aunque cada uno lleve su número.
+    assert.equal(clave("p1", "deuda_cuotas", 1), clave("p1", "deuda_cuotas", 3));
+    assert.notEqual(clave("p1", "deuda_cuotas", 0), clave("p1", "deuda_cuotas", 1));
+    assert.notEqual(clave("p1", "deuda_cuotas", 0), clave("p1", "inasistencias_seguidas", 0));
+    assert.notEqual(clave("p1", "deuda_cuotas", 0), clave("p2", "deuda_cuotas", 0));
+    assert.equal(clave(null, "deuda_cuotas", 0), null);
+  });
+  test("el mes del gasto es el de Argentina", () => {
+    // 1 de diciembre a la 01:00 de Argentina: diciembre.
+    assert.deepEqual(mesEnArgentina(new Date("2026-12-01T04:00:00Z")), { desde: new Date("2026-12-01T03:00:00Z"), hasta: new Date("2027-01-01T03:00:00Z") });
+    // 30 de noviembre a las 23:30 de Argentina (ya 1 de diciembre en UTC): sigue siendo noviembre.
+    assert.deepEqual(mesEnArgentina(new Date("2026-12-01T02:30:00Z")), { desde: new Date("2026-11-01T03:00:00Z"), hasta: new Date("2026-12-01T03:00:00Z") });
+  });
+  test("enumerar", () => {
+    assert.equal(enumerar([]), "");
+    assert.equal(enumerar(["A"]), "A");
+    assert.equal(enumerar(["A", "B"]), "A y B");
+    assert.equal(enumerar(["A", "B", "C"]), "A, B y C");
+  });
+  test("deuda: el plural lo pone el sistema", () => {
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Marta", "Tomás Pérez", "1"] }]), ["Marta", "de Tomás Pérez (1 cuota)"]);
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Marta", "Tomás Pérez", "3"] }]), ["Marta", "de Tomás Pérez (3 cuotas)"]);
+  });
+  test("deuda de hermanos: un solo mensaje, ordenado por nombre", () => {
+    const avisos = [{ parametros: ["Marta", "Tomás Pérez", "2"] }, { parametros: ["Marta", "Lucía Pérez", "1"] }];
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", avisos), ["Marta", "de Lucía Pérez (1 cuota) y de Tomás Pérez (2 cuotas)"]);
+  });
+  test("faltas: con el curso, y el mismo alumno en dos cursos aparece dos veces", () => {
+    assert.deepEqual(parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Marta", "Tomás Pérez", "3", "Kids 1"] }]), ["Marta", "de Tomás Pérez en Kids 1 (3 clases seguidas)"]);
+    const avisos = [
+      { parametros: ["Marta", "Tomás Pérez", "3", "Kids 2"] },
+      { parametros: ["Marta", "Tomás Pérez", "2", "Kids 1"] },
+      { parametros: ["Marta", "Ana Pérez", "4", "Teens A1"] },
+    ];
+    assert.deepEqual(parametrosDelMensaje("inasistencias_seguidas", avisos), ["Marta", "de Ana Pérez en Teens A1 (4 clases seguidas), de Tomás Pérez en Kids 1 (2 clases seguidas) y de Tomás Pérez en Kids 2 (3 clases seguidas)"]);
+    // Una alerta sin curso guardó "su curso": no se nombra.
+    assert.deepEqual(parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Marta", "Tomás Pérez", "3", "su curso"] }]), ["Marta", "de Tomás Pérez (3 clases seguidas)"]);
+  });
+  test("un adulto que es su propio responsable: se le habla a él, sin repetir su nombre", () => {
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Juan", "Juan Gómez", "2"], propio: true }]), ["Juan", "a tu nombre (2 cuotas)"]);
+    assert.deepEqual(parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Juan", "Juan Gómez", "3", "Adults B1"], propio: true }]), ["Juan", "en tu cursada de Adults B1 (3 clases seguidas)"]);
+    assert.deepEqual(parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Juan", "Juan Gómez", "3", "su curso"], propio: true }]), ["Juan", "en tu cursada (3 clases seguidas)"]);
+  });
+  test("un adulto que además tiene hijos: lo suyo primero", () => {
+    const avisos = [{ parametros: ["Juan", "Ana Gómez", "1"] }, { parametros: ["Juan", "Juan Gómez", "2"], propio: true }];
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", avisos), ["Juan", "a tu nombre (2 cuotas) y de Ana Gómez (1 cuota)"]);
+  });
+  test("un dato raro no rompe el mensaje", () => {
+    assert.deepEqual(parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Marta", "Tomás Pérez", "x"] }]), ["Marta", "de Tomás Pérez"]);
+  });
+});
+
+describe("ventana de 24 h", () => {
+  const ahora = new Date("2026-12-09T15:00:00.000Z");
+  const hace = (ms: number) => new Date(ahora.getTime() - ms);
+  test("sin mensajes de la familia está cerrada: solo plantilla", () => {
+    assert.equal(ventanaAbierta(null, ahora), false);
+    assert.equal(formatoPosible(null, ahora), "plantilla");
+  });
+  test("abierta hasta 24 h después del último mensaje de la familia (sin incluir el límite)", () => {
+    assert.equal(formatoPosible(hace(60_000), ahora), "texto");
+    assert.equal(ventanaAbierta(hace(VENTANA_DE_ATENCION_MS - 1), ahora), true);
+    assert.equal(ventanaAbierta(hace(VENTANA_DE_ATENCION_MS), ahora), false);
+  });
+});
+
+describe("pausa sin saldo", () => {
+  const ahora = new Date("2026-12-09T15:00:00.000Z");
+  const hace = (ms: number) => new Date(ahora.getTime() - ms);
+  test("con saldo siempre se puede mandar", () => assert.equal(puedeProbarConSaldo(null, null, ahora), true));
+  test("sin saldo se prueba de nuevo recién pasada la espera, contando desde la última prueba", () => {
+    assert.equal(puedeProbarConSaldo(hace(60_000), null, ahora), false);
+    assert.equal(puedeProbarConSaldo(hace(ESPERA_SIN_SALDO_MS), null, ahora), true);
+    assert.equal(puedeProbarConSaldo(hace(5 * ESPERA_SIN_SALDO_MS), hace(60_000), ahora), false);
+    assert.equal(puedeProbarConSaldo(hace(5 * ESPERA_SIN_SALDO_MS), hace(ESPERA_SIN_SALDO_MS), ahora), true);
+  });
+});
+
+describe("plantillas", () => {
+  const ids: PlantillaId[] = ["babylon_cuotas_vencidas", "babylon_faltas_seguidas", "babylon_cuotas_vencidas_recordatorio", "babylon_faltas_seguidas_recordatorio"];
+  test("están las cuatro que usa el sistema, sin repetir", () => {
+    assert.deepEqual(PLANTILLAS.map((p) => p.nombre).sort(), [...ids].sort());
+    for (const regla of ["deuda_cuotas", "inasistencias_seguidas"] as const) for (const n of [0, 1]) assert.ok(PLANTILLAS.some((p) => p.nombre === plantillaPara(regla, n)));
+  });
+  test("cada una tiene exactamente {{1}} y {{2}}, y no empieza ni termina con una variable (Meta lo rechaza)", () => {
+    for (const p of PLANTILLAS) {
+      assert.deepEqual([...p.texto.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1]), ["1", "2"], p.nombre);
+      assert.ok(!/^\{\{/.test(p.texto) && !/\}\}[.!?]?$/.test(p.texto), p.nombre);
+      assert.ok(p.texto.includes("Babylon Instituto de Inglés"), p.nombre);
+      assert.ok(!p.texto.includes("English Institute"), p.nombre);
+    }
+  });
+  const texto = (nombre: PlantillaId) => (PLANTILLAS.find((p) => p.nombre === nombre) as { texto: string }).texto;
+  test("así lo lee una familia con dos hijos", () => {
+    const msj = textoDelMensaje(texto("babylon_cuotas_vencidas"), parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Marta", "Tomás Pérez", "2"] }, { parametros: ["Marta", "Lucía Pérez", "1"] }]));
+    assert.equal(msj, "Hola Marta, te escribimos de Babylon Instituto de Inglés. Hay cuotas vencidas sin pagar de Lucía Pérez (1 cuota) y de Tomás Pérez (2 cuotas). Si ya las abonaste, ignorá este mensaje. Cualquier duda, respondé por acá.");
+  });
+  test("así lo lee un adulto que estudia por su cuenta", () => {
+    const deuda = textoDelMensaje(texto("babylon_cuotas_vencidas_recordatorio"), parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Juan", "Juan Gómez", "2"], propio: true }]));
+    assert.equal(deuda, "Hola Juan, te recordamos que en Babylon Instituto de Inglés siguen sin pagar cuotas vencidas a tu nombre (2 cuotas). Si ya las abonaste, ignorá este mensaje. Cualquier duda, respondé por acá.");
+    const faltas = textoDelMensaje(texto("babylon_faltas_seguidas"), parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Juan", "Juan Gómez", "3", "Adults B1"], propio: true }]));
+    assert.equal(faltas, "Hola Juan, te escribimos de Babylon Instituto de Inglés. Registramos faltas seguidas sin justificar en tu cursada de Adults B1 (3 clases seguidas). Si hubo un motivo, avisanos respondiendo este mensaje.");
+  });
+  test("los ejemplos que se mandan a revisión son como los mensajes reales", () => {
+    assert.equal(PLANTILLAS[0].ejemplo[1], parametrosDelMensaje("deuda_cuotas", [{ parametros: ["Marta", "Tomás Pérez", "2"] }, { parametros: ["Marta", "Lucía Pérez", "1"] }])[1]);
+    assert.equal(PLANTILLAS[1].ejemplo[1], parametrosDelMensaje("inasistencias_seguidas", [{ parametros: ["Marta", "Tomás Pérez", "3", "Kids 1"] }])[1]);
   });
 });

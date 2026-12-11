@@ -1,8 +1,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { traducirErrorDeEscritura } from "../../core/adapters/prismaErrores";
 import type { Cambios } from "../../core/ports";
-import type { EnvioWhatsapp, EstadoEnvio, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
-import type { CandidatoARecordar, EnvioConNombres, EnvioWhatsappRepository } from "./whatsapp.repository";
+import type { DireccionMensaje, EnvioWhatsapp, EstadoEnvio, MensajeWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
+import type { CandidatoARecordar, EnvioConNombres, EnvioWhatsappRepository, EventoPendiente, GastoDeWhatsapp } from "./whatsapp.repository";
 
 type Fila = Awaited<ReturnType<PrismaClient["envioWhatsapp"]["findUniqueOrThrow"]>>;
 const aEnvio = (f: Fila): EnvioWhatsapp => ({
@@ -18,10 +18,14 @@ const aEnvio = (f: Fila): EnvioWhatsapp => ({
   estado: f.estado as EstadoEnvio,
   intentos: f.intentos,
   proximoIntentoEn: f.proximoIntentoEn,
-  mensajeIdMeta: f.mensajeIdMeta,
+  mensajeIdProveedor: f.mensajeIdProveedor,
   detalle: f.detalle,
   creadoEn: f.creadoEn,
   enviadoEn: f.enviadoEn,
+  precio: f.precio,
+  moneda: f.moneda,
+  categoriaDePrecio: f.categoriaDePrecio,
+  agrupadoCon: f.agrupadoCon,
 });
 const aDatos = (e: EnvioWhatsapp) => ({ ...e, parametros: e.parametros as Prisma.InputJsonValue });
 
@@ -94,7 +98,7 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
         alerta: { cursoId },
         AND: [
           { OR: [{ estado: { in: ENVIADOS } }, { estado: "pendiente", alerta: { resueltaEn: null } }] },
-          { OR: [{ mensajeIdMeta: null }, { NOT: { mensajeIdMeta: { startsWith: PREFIJO_DE_REGISTRO } } }] },
+          { OR: [{ mensajeIdProveedor: null }, { NOT: { mensajeIdProveedor: { startsWith: PREFIJO_DE_REGISTRO } } }] },
         ],
       },
       orderBy: { creadoEn: "desc" },
@@ -120,8 +124,64 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
     return filas.map(aEnvio);
   }
 
-  async buscarPorMensajeIdMeta(mensajeId: string, tx?: unknown): Promise<EnvioWhatsapp | null> {
-    const fila = await this.client(tx).envioWhatsapp.findUnique({ where: { mensajeIdMeta: mensajeId } });
+  async reclamarCompaneros(lider: EnvioWhatsapp, ahora: Date, limite: number, tx?: unknown): Promise<EnvioWhatsapp[]> {
+    if (lider.padreId === null) return [];
+    const db = this.client(tx);
+    const arriendo = new Date(ahora.getTime() + ARRIENDO_MS);
+    const inicial = lider.numero === 0;
+    const tomados = await db.$queryRaw<{ id: string }[]>`
+      UPDATE "EnvioWhatsapp" SET "proximoIntentoEn" = ${arriendo}, "intentos" = "intentos" + 1
+      WHERE "id" IN (
+        SELECT "id" FROM "EnvioWhatsapp"
+        WHERE "estado" = 'pendiente' AND "proximoIntentoEn" <= ${ahora} AND "id" <> ${lider.id}
+          AND "padreId" = ${lider.padreId} AND "regla" = ${lider.regla} AND ((${inicial} AND "numero" = 0) OR (NOT ${inicial} AND "numero" > 0))
+        ORDER BY "proximoIntentoEn", "id" LIMIT ${limite}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING "id"`;
+    if (tomados.length === 0) return [];
+    const filas = await db.envioWhatsapp.findMany({ where: { id: { in: tomados.map((t) => t.id) } }, orderBy: [{ creadoEn: "asc" }, { id: "asc" }] });
+    return filas.map(aEnvio);
+  }
+
+  async reflejarEnAgrupados(liderId: string, cambios: { estado: EstadoEnvio; detalle: string | null }, tx?: unknown): Promise<number> {
+    const { count } = await this.client(tx).envioWhatsapp.updateMany({ where: { agrupadoCon: liderId }, data: cambios });
+    return count;
+  }
+
+  async devolverAgrupadosALaCola(liderId: string, proximoIntentoEn: Date, detalle: string, tx?: unknown): Promise<number> {
+    const { count } = await this.client(tx).envioWhatsapp.updateMany({
+      where: { agrupadoCon: liderId },
+      data: { estado: "pendiente", agrupadoCon: null, mensajeIdProveedor: null, enviadoEn: null, intentos: { decrement: 1 }, proximoIntentoEn, detalle },
+    });
+    return count;
+  }
+
+  async gastoEntre(desde: Date, hasta: Date, tx?: unknown): Promise<GastoDeWhatsapp> {
+    const db = this.client(tx);
+    const salieron = {
+      enviadoEn: { gte: desde, lt: hasta },
+      estado: { in: [...ENVIADOS, "fallido"] },
+      OR: [{ mensajeIdProveedor: null }, { NOT: { mensajeIdProveedor: { startsWith: PREFIJO_DE_REGISTRO } } }],
+    } satisfies Prisma.EnvioWhatsappWhereInput;
+    const mensaje = { ...salieron, agrupadoCon: null } satisfies Prisma.EnvioWhatsappWhereInput;
+    const [mensajes, avisos, porMoneda, sinPrecio] = await Promise.all([
+      db.envioWhatsapp.count({ where: mensaje }),
+      db.envioWhatsapp.count({ where: salieron }),
+      db.envioWhatsapp.groupBy({ by: ["moneda"], where: { ...mensaje, precio: { not: null }, moneda: { not: null } }, _sum: { precio: true } }),
+      // Meta no cobra un mensaje que no se entregó: uno fallido no queda "sin precio".
+      db.envioWhatsapp.count({ where: { ...mensaje, estado: { in: ENVIADOS }, precio: null } }),
+    ]);
+    return {
+      mensajes,
+      avisos,
+      costos: porMoneda.map((g) => ({ moneda: g.moneda as string, total: Math.round((g._sum.precio ?? 0) * 10_000) / 10_000 })).sort((a, b) => a.moneda.localeCompare(b.moneda)),
+      sinPrecio,
+    };
+  }
+
+  async buscarPorMensajeIdProveedor(mensajeId: string, tx?: unknown): Promise<EnvioWhatsapp | null> {
+    const fila = await this.client(tx).envioWhatsapp.findUnique({ where: { mensajeIdProveedor: mensajeId } });
     return fila ? aEnvio(fila) : null;
   }
 
@@ -150,7 +210,7 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
     const delCaso = (regla: string, alumnoId: string, cursoId: string | null) => envios.filter((e) => e.regla === regla && e.alumnoId === alumnoId && e.alerta.cursoId === cursoId);
     return alertas.map((a) => {
       const caso = delCaso(a.regla, a.alumnoId as string, a.cursoId);
-      const reales = caso.filter((e) => !e.mensajeIdMeta?.startsWith(PREFIJO_DE_REGISTRO));
+      const reales = caso.filter((e) => !e.mensajeIdProveedor?.startsWith(PREFIJO_DE_REGISTRO));
       const propios = envios.filter((e) => e.alertaId === a.id);
       const conPlazo = reales.filter((e) => e.estado !== "sin-telefono");
       const ultimo = conPlazo.length > 0 ? conPlazo[conPlazo.length - 1] : null;
@@ -186,5 +246,56 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
       total,
       filas: filas.map((f) => ({ ...aEnvio(f), alumnoNombre: nombre(alumnos.find((a) => a.id === f.alumnoId)), responsableNombre: nombre(padres.find((p) => p.id === f.padreId)) })),
     };
+  }
+
+  async guardarEvento(evento: { id: string; tipo: string; cuerpo: unknown }, tx?: unknown): Promise<boolean> {
+    const { count } = await this.client(tx).eventoWhatsapp.createMany({ data: [{ id: evento.id, tipo: evento.tipo, cuerpo: evento.cuerpo as Prisma.InputJsonValue }], skipDuplicates: true });
+    return count === 1;
+  }
+
+  async eventosPendientes(limite: number, maxIntentos: number, soloNuevos: boolean, tx?: unknown): Promise<EventoPendiente[]> {
+    const filas = await this.client(tx).eventoWhatsapp.findMany({
+      where: { procesadoEn: null, intentos: soloNuevos ? 0 : { lt: maxIntentos } },
+      orderBy: [{ recibidoEn: "asc" }, { id: "asc" }],
+      take: limite,
+    });
+    return filas.map((f) => ({ id: f.id, tipo: f.tipo, cuerpo: f.cuerpo, intentos: f.intentos }));
+  }
+
+  async marcarEventoProcesado(id: string, ahora: Date, tx?: unknown): Promise<void> {
+    await this.client(tx).eventoWhatsapp.update({ where: { id }, data: { procesadoEn: ahora } });
+  }
+
+  async marcarEventoConError(id: string, error: string, abandonar: boolean, ahora: Date, tx?: unknown): Promise<void> {
+    await this.client(tx).eventoWhatsapp.update({ where: { id }, data: { intentos: { increment: 1 }, error, ...(abandonar && { procesadoEn: ahora }) } });
+  }
+
+  async borrarEventosProcesadosAntesDe(limite: Date, tx?: unknown): Promise<number> {
+    const { count } = await this.client(tx).eventoWhatsapp.deleteMany({ where: { procesadoEn: { lt: limite } } });
+    return count;
+  }
+
+  async registrarMensaje(m: MensajeWhatsapp, tx?: unknown): Promise<boolean> {
+    const { count } = await this.client(tx).mensajeWhatsapp.createMany({ data: [m], skipDuplicates: true });
+    return count === 1;
+  }
+
+  async actualizarEstadoDeMensaje(id: string, estado: string, tx?: unknown): Promise<boolean> {
+    const { count } = await this.client(tx).mensajeWhatsapp.updateMany({ where: { id, direccion: "saliente" satisfies DireccionMensaje }, data: { estado } });
+    return count === 1;
+  }
+
+  async ultimoEntrante(telefono: string, tx?: unknown): Promise<Date | null> {
+    const fila = await this.client(tx).mensajeWhatsapp.findFirst({
+      where: { telefono, direccion: "entrante" satisfies DireccionMensaje },
+      orderBy: { momento: "desc" },
+      select: { momento: true },
+    });
+    return fila?.momento ?? null;
+  }
+
+  async esTelefonoDeResponsable(telefono: string, tx?: unknown): Promise<boolean> {
+    // Las fichas guardan el celular como `+549` + 10 dígitos (`normalizarCelular`).
+    return (await this.client(tx).padre.findFirst({ where: { telefono: `+${telefono}` }, select: { id: true } })) !== null;
   }
 }

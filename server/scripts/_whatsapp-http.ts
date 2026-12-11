@@ -1,8 +1,8 @@
 // cubre: whatsapp, automatizaciones, cambios-en-vivo
 // API de WhatsApp y su configuración por regla: solo administración, rangos validados, cancelar recordatorios pendientes al cambiar
 // la configuración, nada de credenciales ni teléfonos completos en las respuestas, y la señal en vivo solo para la administración.
-// Requiere la API en :4000 levantada con credenciales FALSAS y sin lista de números de prueba (nunca llama a Meta):
-//   WHATSAPP_TOKEN=TOKEN-SECRETO WHATSAPP_PHONE_NUMBER_ID=1 WHATSAPP_ENTORNO=prueba bash pruebas/bin/api.sh start
+// Requiere una API levantada con credenciales FALSAS de YCloud y sin lista de números de prueba (nunca llama a YCloud):
+//   YCLOUD_API_KEY=CLAVE-SECRETA-FALSA YCLOUD_NUMERO_REMITENTE=+5493584000000 WHATSAPP_ENTORNO=prueba (ver pruebas/bin/bateria.sh)
 import { PrismaClient } from "@prisma/client";
 import { CanalEnMemoria } from "../src/core/adapters/CanalEnMemoria";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
@@ -49,8 +49,10 @@ const FAR = new Date(Date.now() + 99 * 86_400_000);
 
     // Estado: el modo y la franja, sin credenciales
     const estado = await pedir("GET", "/api/whatsapp/estado", "admin");
-    ok("el estado trae el modo, la activación y la franja", `${estado.d.modo} ${estado.d.horaDesde} ${estado.d.horaHasta} ${"activadoDesde" in estado.d}`, "solo-pruebas 9 20 true");
-    ok("el estado no contiene el token ni ninguna credencial", /TOKEN-SECRETO|phoneNumberId|appSecret|verifyToken/i.test(estado.texto), false);
+    ok("el estado trae el modo, la activación, el saldo y la franja", `${estado.d.modo} ${estado.d.horaDesde} ${estado.d.horaHasta} ${"activadoDesde" in estado.d} ${"sinSaldoDesde" in estado.d}`, "solo-pruebas 9 20 true true");
+    const mes = estado.d.mes;
+    ok("el estado trae el gasto del mes (mensajes, avisos, costos, sin precio)", `${typeof mes?.mensajes} ${typeof mes?.avisos} ${Array.isArray(mes?.costos)} ${typeof mes?.sinPrecio} ${typeof mes?.desde}`, "number number true number string");
+    ok("el estado no contiene la clave ni ninguna credencial", /CLAVE-SECRETA-FALSA|apiKey|remitente|secreto|whsec|5493584000000/i.test(estado.texto), false);
 
     // Rangos de la configuración por regla
     const malos: [string, unknown][] = [
@@ -107,7 +109,8 @@ const FAR = new Date(Date.now() + 99 * 86_400_000);
     const inicial = mios.find((e) => e.id === `${P}-inicial`);
     ok("la lista trae los envíos con alumno y responsable", `${envios.status} ${mios.length >= 5} ${inicial?.alumnoNombre} ${inicial?.responsableNombre} ${envios.d.porPagina}`, "200 true Tomasav Pruebaav Pruebaav padre 20");
     ok("la lista no muestra el teléfono completo, solo cómo termina", `${envios.texto.includes("5491155551234")} ${inicial?.telefonoFinal}`, "false 1234");
-    ok("la lista no contiene credenciales", /TOKEN-SECRETO|mensajeIdMeta/i.test(envios.texto), false);
+    ok("cada envío dice si fue agrupado y su costo", `${"agrupado" in (inicial ?? {})} ${"precio" in (inicial ?? {})} ${"moneda" in (inicial ?? {})}`, "true true true");
+    ok("la lista no contiene credenciales", /TOKEN-SECRETO|mensajeIdProveedor/i.test(envios.texto), false);
     ok("la página 0 es 400", (await pedir("GET", "/api/whatsapp/envios?pagina=0", "admin")).status, 400);
     ok("una página sin resultados responde vacío", `${(await pedir("GET", "/api/whatsapp/envios?pagina=9999", "admin")).d.envios.length}`, "0");
 

@@ -170,7 +170,7 @@ const CLAVE = "prueba1234";
     }
     await anonimo.goto(`${BASE}/login`);
     ok("la pantalla de ingreso no tiene '¿Olvidaste tu contraseña?'", (await texto(anonimo)).includes("¿Olvidaste tu contraseña?"), false);
-    ok("y explica a quién pedirla", (await texto(anonimo)).includes("pedísela a la administración"), true);
+    ok("y explica a quién pedirla", (await texto(anonimo)).includes("Pedísela a la administración"), true);
     const propia = await nueva();
     await entrarYEsperar(propia, "secre");
     await propia.goto(`${BASE}/mi-cuenta`);

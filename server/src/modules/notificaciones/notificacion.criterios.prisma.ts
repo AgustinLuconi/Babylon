@@ -77,6 +77,8 @@ export class PrismaCriteriosDeAvisos implements CriteriosDeAvisos {
         return this.evaluacionesSinNotas(tx);
       case "evaluacion_sin_notas_profesor":
         return this.evaluacionesSinNotasParaProfesores(tx);
+      case "whatsapp_sin_saldo":
+        return this.whatsappSinSaldo(tx);
     }
   }
 
@@ -302,6 +304,17 @@ export class PrismaCriteriosDeAvisos implements CriteriosDeAvisos {
       .map((d) =>
         aviso({ ...d, tipo: "ciclo_por_cerrar", clave: `ciclo-por-cerrar:${ciclo.id}`, tono: "warning", texto, recurso: { tipo: "pase-de-anio", cicloId: ciclo.id }, nivel: 0 }),
       );
+  }
+
+  // YCloud rechazó un envío por falta de saldo: los avisos a las familias esperan en la cola hasta que se cargue. Solo el
+  // administrador (es quien maneja la cuenta de YCloud).
+  private async whatsappSinSaldo(tx?: unknown): Promise<AvisoEsperado[]> {
+    const conf = await this.db(tx).configuracion.findUnique({ where: { id: "instituto" }, select: { whatsappSinSaldoDesde: true } });
+    if (!conf?.whatsappSinSaldoDesde) return [];
+    const texto = "WhatsApp se quedó sin saldo en YCloud: los avisos a las familias están en espera. Cargá saldo y salen solos.";
+    return (await this.staff(tx))
+      .filter((d) => d.rol === "admin")
+      .map((d) => aviso({ ...d, tipo: "whatsapp_sin_saldo", clave: "whatsapp-sin-saldo", tono: "danger", texto, recurso: { tipo: "whatsapp" }, nivel: 0 }));
   }
 
   private async evaluacionesProximas(ahora: Date, tx?: unknown): Promise<AvisoEsperado[]> {

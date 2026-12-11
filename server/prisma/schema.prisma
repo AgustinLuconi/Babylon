@@ -111,11 +111,11 @@ enum EstadoEvaluacion {
 }
 
 model Ciclo {
-  id        String  @id
-  anio      Int     @unique
+  id        String    @id
+  anio      Int       @unique
   activo    Boolean
   // Un ciclo bloqueado no admite escrituras de lo que le pertenece (cursos, inscripciones, asistencia, notas…).
-  bloqueado Boolean @default(false)
+  bloqueado Boolean   @default(false)
   // Inicio y fin de las clases del ciclo (días calendario, medianoche UTC). Los dos null = el calendario por defecto (1 de
   // marzo al 30 de noviembre del año del ciclo). Una restricción de la base impide cargar solo uno de los dos.
   inicio    DateTime?
@@ -146,13 +146,13 @@ model PausaDelCiclo {
 }
 
 model Usuario {
-  id                String        @id
-  nombre            String
-  email             String        @unique
-  passwordHash      String
-  roles             Rol[]
-  estado            EstadoUsuario
-  fechaCreacion     DateTime
+  id            String        @id
+  nombre        String
+  email         String        @unique
+  passwordHash  String
+  roles         Rol[]
+  estado        EstadoUsuario
+  fechaCreacion DateTime
 
   padre    Padre?
   profesor Profesor?
@@ -163,14 +163,14 @@ model Usuario {
 }
 
 model Padre {
-  id        String       @id
+  id        String  @id
   nombre    String
   apellido  String
-  dni       String?      @unique
+  dni       String? @unique
   direccion String?
   telefono  String?
   email     String?
-  usuarioId String?      @unique
+  usuarioId String? @unique
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
   alumnos Alumno[]
@@ -193,10 +193,10 @@ model Profesor {
 }
 
 model Alumno {
-  id                      String       @id
+  id                      String        @id
   nombre                  String
   apellido                String
-  dni                     String?      @unique
+  dni                     String?       @unique
   fechaNacimiento         DateTime?
   direccion               String?
   telefono                String?
@@ -210,8 +210,8 @@ model Alumno {
   cursoId                 String?
   aplicaDescuentoHermanos Boolean
 
-  padre          Padre?         @relation(fields: [padreId], references: [id])
-  curso          Curso?         @relation(fields: [cursoId], references: [id])
+  padre          Padre?             @relation(fields: [padreId], references: [id])
+  curso          Curso?             @relation(fields: [cursoId], references: [id])
   asistencias    Asistencia[]
   cuotas         Cuota[]
   documentos     Documento[]
@@ -356,7 +356,7 @@ model Evaluacion {
   // Cuándo pasó a \"publicada\" (null en las publicadas antes de que existiera el campo).
   publicadaEn DateTime?
 
-  curso          Curso               @relation(fields: [cursoId], references: [id])
+  curso          Curso              @relation(fields: [cursoId], references: [id])
   calificaciones Calificacion[]
   alertas        AlertaAutomatica[]
 }
@@ -438,15 +438,15 @@ model Chat {
 }
 
 model Mensaje {
-  id        String    @id
-  chatId    String
-  emisorId  String
-  rolEmisor Rol
-  texto     String
-  fecha     DateTime
+  id          String    @id
+  chatId      String
+  emisorId    String
+  rolEmisor   Rol
+  texto       String
+  fecha       DateTime
   // Cuándo lo vio el otro lado (nulo = todavía no). La bandeja del instituto es compartida: lo marca cualquier cuenta
   // de administración o secretaría que lee la conversación.
-  vistoEn   DateTime?
+  vistoEn     DateTime?
   // Corregido (cuándo fue la última corrección) o eliminado: al eliminarlo el texto se borra de la base y queda el aviso.
   // Se puede corregir o eliminar hasta 15 minutos después de `fecha`.
   editadoEn   DateTime?
@@ -459,17 +459,19 @@ model Mensaje {
 
 // Ajustes globales del instituto. Hay una única fila (id fijo "instituto").
 model Configuracion {
-  id         String @id
+  id                    String    @id
   // Valor de la cuota mensual, igual para todos los cursos. Sin valor cargado
   // no se generan cuotas.
-  valorCuota Float?
+  valorCuota            Float?
   // Día del mes en que vencen las cuotas que se generen de acá en adelante (1 a 28).
-  diaVencimiento Int @default(10)
+  diaVencimiento        Int       @default(10)
   // WhatsApp: desde cuándo el sistema está conectado de verdad (null = nunca: solo se registra) y franja horaria de envío
   // (hora de Argentina, horaDesde ≤ hora < horaHasta).
   whatsappActivadoDesde DateTime?
   whatsappHoraDesde     Int       @default(9)
   whatsappHoraHasta     Int       @default(20)
+  // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo). Mientras tanto los avisos esperan en la cola.
+  whatsappSinSaldoDesde DateTime?
 }
 
 // Una sesión por inicio de sesión (por dispositivo). El token lleva su id (`sid`) y solo vale mientras la
@@ -513,6 +515,7 @@ enum TipoNotificacion {
   alumno_en_riesgo
   evaluacion_sin_notas
   evaluacion_sin_notas_profesor
+  whatsapp_sin_saldo
 }
 
 enum ClaseNotificacion {
@@ -568,48 +571,86 @@ model NotificacionDesactivada {
 // Configuración de cada regla de automatización. La regla (su nombre, su descripción y su rango) vive en el código; acá solo
 // lo que el administrador cambia: si está encendida y el número. La fila se crea la primera vez que se lee.
 model Automatizacion {
-  regla            String    @id
-  activa           Boolean   @default(true)
-  umbral           Int
-  ultimaRevisionEn DateTime?
+  regla                 String    @id
+  activa                Boolean   @default(true)
+  umbral                Int
+  ultimaRevisionEn      DateTime?
   // Aviso por WhatsApp a la familia (solo deuda e inasistencias): interruptor, mínimo de días entre avisos del mismo caso,
   // cada cuántos días recordar mientras siga la situación (null = no recordar) y cuántos recordatorios como máximo.
-  avisarPorWhatsapp     Boolean @default(false)
-  diasEntreAvisos       Int     @default(7)
+  avisarPorWhatsapp     Boolean   @default(false)
+  diasEntreAvisos       Int       @default(7)
   recordarCadaDias      Int?
-  maximoDeRecordatorios Int     @default(3)
+  maximoDeRecordatorios Int       @default(3)
 }
 
 // Buzón de salida de WhatsApp: un mensaje por alerta y número (0 = aviso inicial, 1… = recordatorios). Se crea en la misma
 // transacción que abre la alerta y un enviador aparte lo manda. `alumnoId` y `padreId` son texto sin FK: el historial
 // sobrevive a un borrado.
 model EnvioWhatsapp {
-  id               String    @id
-  alertaId         String
-  numero           Int       @default(0)
-  regla            String
-  alumnoId         String
-  padreId          String?
-  telefono         String?
-  plantilla        String
-  parametros       Json
-  estado           String
-  intentos         Int       @default(0)
-  proximoIntentoEn DateTime
-  mensajeIdMeta    String?   @unique
-  detalle          String?
-  creadoEn         DateTime  @default(now())
-  enviadoEn        DateTime?
+  id                 String    @id
+  alertaId           String
+  numero             Int       @default(0)
+  regla              String
+  alumnoId           String
+  padreId            String?
+  telefono           String?
+  plantilla          String
+  parametros         Json
+  estado             String
+  intentos           Int       @default(0)
+  proximoIntentoEn   DateTime
+  // Id del mensaje en YCloud ("registro:…" si el sistema no estaba conectado y solo se registró).
+  mensajeIdProveedor String?   @unique
+  detalle            String?
+  creadoEn           DateTime  @default(now())
+  enviadoEn          DateTime?
+  // Lo que cobró Meta por el mensaje según YCloud: definitivo recién al entregarse.
+  precio             Float?
+  moneda             String?
+  categoriaDePrecio  String?
+  // Salió en el mismo mensaje que otro envío de la misma familia (el que tiene el id de YCloud y el precio): su id.
+  agrupadoCon        String?
 
   alerta AlertaAutomatica @relation(fields: [alertaId], references: [id], onDelete: Restrict)
 
   @@unique([alertaId, numero])
   @@index([estado, proximoIntentoEn])
+  @@index([agrupadoCon])
 }
 
 // Registro permanente de alertas: una fila por episodio (abierta → resuelta). Es la fuente de verdad de qué alertas están
 // abiertas ahora y el historial del panel. Hay a lo sumo una abierta por regla, alumno y curso (índice único parcial hecho
 // a mano en la migración, que Prisma no puede expresar).
+// Bandeja de entrada del webhook de YCloud: cada evento se guarda (una sola vez, por su id) antes de responder, y se procesa
+// después. `procesadoEn` null = falta procesarlo.
+model EventoWhatsapp {
+  id          String    @id
+  tipo        String
+  cuerpo      Json
+  recibidoEn  DateTime  @default(now())
+  procesadoEn DateTime?
+  intentos    Int       @default(0)
+  error       String?
+
+  @@index([procesadoEn, recibidoEn])
+}
+
+// Mensajes que no salen del buzón de avisos: los que escriben las familias (`entrante`), los que escribe el instituto desde la
+// app del celular (`eco`) y los de texto libre que manda el sistema (`saliente`). Sirve para la ventana de 24 h y la auditoría.
+model MensajeWhatsapp {
+  id        String   @id
+  direccion String
+  // Formato de WhatsApp: solo dígitos (549…).
+  telefono  String
+  tipo      String
+  texto     String?
+  momento   DateTime
+  estado    String?
+  creadoEn  DateTime @default(now())
+
+  @@index([telefono, direccion, momento])
+}
+
 model AlertaAutomatica {
   id           String    @id
   regla        String
@@ -622,9 +663,9 @@ model AlertaAutomatica {
   resueltaEn   DateTime?
   motivoCierre String?
 
-  alumno     Alumno?     @relation(fields: [alumnoId], references: [id], onDelete: Restrict)
-  curso      Curso?      @relation(fields: [cursoId], references: [id])
-  evaluacion Evaluacion? @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
+  alumno     Alumno?         @relation(fields: [alumnoId], references: [id], onDelete: Restrict)
+  curso      Curso?          @relation(fields: [cursoId], references: [id])
+  evaluacion Evaluacion?     @relation(fields: [evaluacionId], references: [id], onDelete: Restrict)
   envios     EnvioWhatsapp[]
 
   @@index([regla, resueltaEn])

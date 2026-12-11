@@ -63,7 +63,8 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 - **IP real del cliente:** que `Sesion.ip` (o el log de Caddy) muestre la IP de afuera y no `172.x`. Los límites de login
   cuentan por IP: si todos llegaran con la IP de la red de Docker, 20 intentos fallidos en total bloquearían a todo el
   instituto. (El DNS solo tiene registro A: solo entra IPv4.)
-- **WhatsApp:** sin `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID` en `api.env` el sistema solo registra lo que enviaría.
+- **WhatsApp (YCloud, ver `docs/whatsapp-ycloud.md`):** sin `YCLOUD_API_KEY`/`YCLOUD_NUMERO_REMITENTE` en `api.env` el sistema solo
+  registra lo que enviaría. El webhook es `https://<dominio>/api/whatsapp/webhook` (Caddy ya lo pasa con el resto de `/api`).
   `WHATSAPP_ENTORNO=produccion` es lo único que manda a cualquier número: no ponerlo hasta estar listo.
 - **Primer administrador:** el servidor no crea usuarios al arrancar (ni usa `prisma/seed.ts`, que tiene cuentas de prueba
   con contraseñas conocidas). `./crear-admin.sh` pide email, nombre y contraseña por teclado (la contraseña no se muestra

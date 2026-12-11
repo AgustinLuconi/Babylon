@@ -9,7 +9,8 @@ case "$1" in
   start)
     parar
     source ~/.nvm/nvm.sh >/dev/null && nvm use >/dev/null
-    nohup node --import tsx src/server.ts > /tmp/babylon-api.log 2>&1 &
+    # Sin las credenciales reales de YCloud de server/.env (ver bateria.sh): la API de pruebas nunca se conecta.
+    YCLOUD_API_KEY= YCLOUD_NUMERO_REMITENTE= YCLOUD_WEBHOOK_SECRET= WHATSAPP_ENTORNO= WHATSAPP_SOLO_A= nohup node --import tsx src/server.ts > /tmp/babylon-api.log 2>&1 &
     echo $! > $PIDF
     for i in $(seq 1 60); do curl -s -o /dev/null localhost:4000/api/auth/yo && break; sleep 0.5; done
     ;;

@@ -5,8 +5,21 @@ export type EstadoEnvio = "pendiente" | "enviado" | "entregado" | "leido" | "fal
 export interface EstadoWhatsapp {
   modo: ModoWhatsapp;
   activadoDesde: string | null;
+  // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo).
+  sinSaldoDesde: string | null;
   horaDesde: number;
   horaHasta: number;
+  // Lo que salió este mes (mes de Argentina): mensajes (uno por familia), avisos que llevaban y lo que costaron según YCloud.
+  mes: GastoDelMes;
+}
+
+export interface GastoDelMes {
+  desde: string;
+  mensajes: number;
+  avisos: number;
+  costos: { moneda: string; total: number }[];
+  // Mensajes que salieron y todavía no tienen precio (YCloud lo informa al entregarse).
+  sinPrecio: number;
 }
 
 export interface EnvioDeWhatsapp {
@@ -23,6 +36,10 @@ export interface EnvioDeWhatsapp {
   telefonoFinal: string | null;
   // true: no salió nada de verdad (el sistema no estaba conectado y solo se registró).
   registrado: boolean;
+  // true: salió en el mismo mensaje que el aviso de un hermano (el costo está en ese).
+  agrupado: boolean;
+  precio: number | null;
+  moneda: string | null;
   creadoEn: string;
   enviadoEn: string | null;
 }
@@ -54,3 +71,8 @@ export const MODO_TEXTOS: Record<ModoWhatsapp, string> = {
   "solo-pruebas": "Conectado en modo de prueba: solo se envía a los números de la lista de pruebas.",
   conectado: "Conectado a WhatsApp: los avisos se envían a las familias.",
 };
+
+// "0,0261 USD": los precios de YCloud tienen hasta 4 decimales.
+export function formatearCosto(total: number, moneda: string): string {
+  return `${total.toLocaleString("es-AR", { maximumFractionDigits: 4 })} ${moneda}`;
+}

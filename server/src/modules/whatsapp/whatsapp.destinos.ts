@@ -7,6 +7,8 @@ export interface DestinoDeAviso {
   // Celular de la ficha tal como está guardado (+549…); null si no tiene.
   telefono: string | null;
   alumno: string;
+  // El alumno es su propio responsable (un adulto): el mensaje le habla a él ("a tu nombre", "tu cursada"), no a una familia.
+  propio: boolean;
   curso: string | null;
 }
 

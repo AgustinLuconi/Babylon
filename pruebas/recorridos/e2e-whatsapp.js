@@ -93,6 +93,14 @@ const regla = (id) => q(`select "avisarPorWhatsapp"||'|'||"diasEntreAvisos"||'|'
     ok("la lista distingue aviso de recordatorio", `${await seccion.getByText("Aviso", { exact: true }).count()} ${await seccion.getByText("Recordatorio 1").count()}`, "1 1");
     ok("muestra los estados", `${await seccion.getByText("Enviado", { exact: true }).count()} ${await seccion.getByText("Pendiente", { exact: true }).count()}`, "1 1");
     ok("nunca muestra el teléfono completo", `${(await admin.locator("body").innerText()).includes("5491155551234")} ${await seccion.getByText("1234").first().isVisible()}`, "false true");
+    // Un mensaje por familia: el aviso de un hermano que salió en el mismo mensaje, y el costo del mensaje (solo en el primero)
+    q(`insert into "AlertaAutomatica" (id, regla, "alumnoId", "cursoId", nivel, "abiertaEn") values ('${P}-alw2', 'deuda_cuotas', '${P}-hijo2', '${P}-curso', 2, now())`);
+    q(`insert into "EnvioWhatsapp" (id, "alertaId", numero, regla, "alumnoId", "padreId", telefono, plantilla, parametros, estado, "proximoIntentoEn", "creadoEn", "agrupadoCon") values ('${P}-eg', '${P}-alw2', 0, 'deuda_cuotas', '${P}-hijo2', '${P}-padre', '5491155551234', 'babylon_cuotas_vencidas', '[]', 'enviado', now() + interval '99 days', now(), '${P}-e0')`);
+    q(`update "EnvioWhatsapp" set precio = 0.0261, moneda = 'USD' where id = '${P}-e0'`);
+    await admin.reload();
+    await seccion.getByText("En el mensaje de un hermano").waitFor({ timeout: 8000 });
+    ok("el costo del mensaje y el hermano agrupado", `${await seccion.getByText("0,0261 USD").count()} ${await seccion.getByText("En el mensaje de un hermano").count()}`, "1 1");
+    ok("muestra el gasto del mes", (await admin.locator('[data-seccion="gasto-whatsapp"]').innerText()).includes("Este mes"), true);
 
     // 5. Horario
     const desde = seccion.getByLabel("Desde (hora)");
@@ -113,6 +121,10 @@ const regla = (id) => q(`select "avisarPorWhatsapp"||'|'||"diasEntreAvisos"||'|'
     ok("el cambio desde otra sesión se aplicó", r.status, 200);
     await admin.waitForFunction(() => document.querySelector('[data-seccion="envios-whatsapp"]')?.innerText.includes("Recordatorio 2"), null, { timeout: 8000 });
     ok("la lista se actualizó sola con el envío nuevo", await seccion.getByText("Recordatorio 2").count(), 1);
+    // El estado (horario y gasto del mes) se pide aparte de la lista: se espera a que llegue, no se lee a mitad de camino.
+    await admin
+      .waitForFunction(() => document.querySelector("#whatsapp-desde")?.value === "11" && document.querySelector("#whatsapp-hasta")?.value === "19", null, { timeout: 8000 })
+      .catch(() => {});
     ok("y el horario también", `${await desde.inputValue()}-${await hasta.inputValue()}`, "11-19");
 
     // 7. Secretaría no ve el panel

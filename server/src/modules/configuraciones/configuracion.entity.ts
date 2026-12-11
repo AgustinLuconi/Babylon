@@ -12,4 +12,6 @@ export interface Configuracion {
   whatsappActivadoDesde: Date | null;
   whatsappHoraDesde: number;
   whatsappHoraHasta: number;
+  // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo).
+  whatsappSinSaldoDesde: Date | null;
 }

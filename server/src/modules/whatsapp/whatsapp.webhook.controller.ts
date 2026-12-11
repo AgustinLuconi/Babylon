@@ -1,28 +1,21 @@
 import type { Request, Response } from "express";
 import type { EntornoWhatsapp } from "./whatsapp.entorno";
 import type { WhatsappService } from "./whatsapp.service";
-import { estadosDeMeta, firmaValida } from "./whatsapp.webhook";
+import { firmaValida, sobreDelEvento } from "./whatsapp.webhook";
 
-// El webhook de Meta no tiene sesión: se protege con el token de verificación (GET) y con la firma del cuerpo (POST).
+// El webhook de YCloud no tiene sesión: lo protege la firma del cuerpo (`YCloud-Signature`). Orden recomendado por YCloud:
+// verificar la firma sobre los bytes crudos, guardar el evento (una sola vez por id) y recién ahí responder 2xx; el trabajo se
+// hace después, fuera del pedido, así la respuesta sale enseguida aunque haya mucho que procesar.
 export class WhatsappWebhookController {
   constructor(
     private readonly whatsappService: WhatsappService,
-    private readonly entorno: Pick<EntornoWhatsapp, "appSecret" | "verifyToken">,
+    private readonly entorno: Pick<EntornoWhatsapp, "secretoWebhook">,
   ) {}
-
-  verificar = (req: Request, res: Response) => {
-    const { verifyToken } = this.entorno;
-    if (verifyToken && req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === verifyToken && typeof req.query["hub.challenge"] === "string") {
-      res.status(200).type("text/plain").send(req.query["hub.challenge"]);
-      return;
-    }
-    res.sendStatus(403);
-  };
 
   recibir = async (req: Request, res: Response) => {
     const crudo = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    if (!firmaValida(crudo, req.header("x-hub-signature-256"), this.entorno.appSecret)) {
-      res.sendStatus(403);
+    if (!firmaValida(crudo, req.header("ycloud-signature"), this.entorno.secretoWebhook)) {
+      res.sendStatus(401);
       return;
     }
     let cuerpo: unknown;
@@ -32,7 +25,23 @@ export class WhatsappWebhookController {
       res.sendStatus(400);
       return;
     }
-    await this.whatsappService.registrarEstadoDeMeta(estadosDeMeta(cuerpo));
-    res.sendStatus(200);
+    const sobre = sobreDelEvento(cuerpo);
+    if (!sobre) {
+      res.sendStatus(400);
+      return;
+    }
+    let resultado: "guardado" | "descartado";
+    try {
+      resultado = await this.whatsappService.recibirEvento({ ...sobre, cuerpo });
+    } catch (error) {
+      // Sin poder guardarlo, que YCloud lo vuelva a mandar.
+      console.error("[whatsapp] no se pudo guardar un evento del webhook:", error instanceof Error ? error.message : error);
+      res.sendStatus(503);
+      return;
+    }
+    // Lo que no es del instituto también responde 204 (si no, YCloud lo reintentaría), pero no se guardó nada.
+    res.sendStatus(204);
+    if (resultado === "descartado") return;
+    void this.whatsappService.procesarEventos({ soloNuevos: true }).catch((error) => console.error("[whatsapp] falló el procesamiento de eventos:", error));
   };
 }
