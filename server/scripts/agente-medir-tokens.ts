@@ -51,6 +51,38 @@ const CURSOS = [
   { id: "c2", nombre: "Teens A1", nivel: "Teens A1", aula: "Aula 4", horarios: [{ diaSemana: "lunes", horaInicio: "18:00", horaFin: "19:30" }, { diaSemana: "miercoles", horaInicio: "18:00", horaFin: "19:30" }] },
 ];
 const LECTURAS: LecturasDelAgente = {
+  ahora: () => new Date("2026-12-11T15:00:00Z"),
+  instituto: async () => ({ direccion: "Av. Siempre Viva 742", telefono: "351 555-1234", horario: "Lunes a viernes de 9 a 20", email: "info@babylon.test" }),
+  calendario: async () => ({
+    anio: 2026,
+    inicio: new Date(Date.UTC(2026, 2, 1)),
+    fin: new Date(Date.UTC(2026, 10, 30)),
+    pausas: [{ desde: new Date(Date.UTC(2026, 11, 25)), hasta: new Date(Date.UTC(2026, 11, 25)), nombre: "Navidad", tipo: "feriado" }],
+  }),
+  asistencias: async () => [
+    { fecha: new Date(Date.UTC(2026, 10, 3)), estado: "presente", justificada: false },
+    { fecha: new Date(Date.UTC(2026, 10, 5)), estado: "ausente", justificada: true, motivo: "Gripe" },
+    { fecha: new Date(Date.UTC(2026, 10, 10)), estado: "ausente", justificada: false },
+    { fecha: new Date(Date.UTC(2026, 10, 12)), estado: "tarde", justificada: false },
+  ],
+  evaluacionesPublicadas: async () => [{ nombre: "Unit 4 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 11, 15)) }],
+  notas: async () => [
+    { evaluacion: "Unit 3 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 10, 10)), nota: "8" },
+    { evaluacion: "Unit 2 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 9, 10)), nota: "7" },
+  ],
+  observaciones: async () => [{ fecha: new Date(Date.UTC(2026, 10, 9)), categoria: "felicitacion", texto: "Muy buen trabajo en clase." }],
+  cursosDelProfesor: async () => CURSOS.slice(0, 1),
+  cursosDelCicloActivo: async () => CURSOS.map((c) => ({ ...c, horarios: [] })),
+  alumnosDelCurso: async (cursoId) => ALUMNOS.filter((a) => a.cursoId === cursoId),
+  asistenciaPendiente: async () => ["Falta tomar asistencia de Kids 2 del 09/12."],
+  cobros: async () => ({
+    cuotas: [
+      { mes: 12, anio: 2026, estado: "pagada", montoFinal: 25000 },
+      { mes: 12, anio: 2026, estado: "pendiente", montoFinal: 25000 },
+      { mes: 11, anio: 2026, estado: "vencida", montoFinal: 25000 },
+    ],
+    pagos: [{ fechaPago: new Date(Date.UTC(2026, 11, 2)), monto: 25000 }],
+  }),
   alumnosDelResponsable: async (p) => ALUMNOS.filter((a) => a.padreId === p),
   alumnos: async () => ALUMNOS,
   alumno: async (id) => ALUMNOS.find((a) => a.id === id) ?? null,
@@ -91,11 +123,16 @@ class Medidor implements LlmClient {
 
 const PADRE: QuienPregunta = { canal: "web", rol: "padre", usuarioId: "u1", padreId: "p1" };
 const SECRETARIA: QuienPregunta = { canal: "web", rol: "secretario", usuarioId: "u9" };
+const PROFESOR: QuienPregunta = { canal: "web", rol: "profesor", usuarioId: "u5", profesorId: "pr1" };
 // Conversaciones típicas: cada una arranca de cero y sigue con preguntas que usan el historial.
 const CONVERSACIONES: { quien: QuienPregunta; preguntas: string[] }[] = [
   { quien: PADRE, preguntas: ["Hola", "¿Debo alguna cuota de Sofía?", "¿Y a qué hora tiene clase Mateo?", "¿En qué aula?", "¿Cuándo vence la cuota de noviembre?", "¿Qué días cursa Sofía?", "¿Cuántas cuotas tengo vencidas?", "¿Mateo tiene clase el jueves?"] },
   { quien: PADRE, preguntas: ["¿Cuánto debo en total?", "¿A qué hora sale Sofía de clase?"] },
   { quien: SECRETARIA, preguntas: ["¿Lucía Gómez debe algo?", "¿Qué días cursa?", "¿En qué aula?"] },
+  // Fase 2b: asistencia, evaluaciones, notas, observaciones, datos del instituto y calendario.
+  { quien: PADRE, preguntas: ["¿Cuántas veces faltó Sofía?", "¿Cuándo es la próxima evaluación de Mateo?", "¿Qué notas tiene Sofía?", "¿Hay alguna observación sobre Sofía?", "¿Dónde queda el instituto y a qué hora atienden?", "¿Cuándo terminan las clases?"] },
+  { quien: PROFESOR, preguntas: ["¿Qué cursos tengo?", "¿Quiénes están en Kids 2?", "¿Me falta tomar asistencia?"] },
+  { quien: SECRETARIA, preguntas: ["¿Cuánto se cobró este mes?", "¿Quiénes están en Teens A1?"] },
 ];
 
 function opcion(nombre: string): string | undefined {
@@ -122,7 +159,7 @@ function opcion(nombre: string): string | undefined {
       const repo = new RepoEnMemoria();
       let conversacionId: string | undefined;
       for (const pregunta of conv.preguntas) {
-        const propias = opcionesDeProveedor(c.proveedor);
+        const propias = opcionesDeProveedor(c.proveedor, c.model);
         const medidor = new Medidor(
           new PrivacidadLlmClient(
             new OpenAICompatibleLlmClient({ nombre: `${c.proveedor}/${c.model}`, baseURL: c.baseURL, apiKey: c.apiKey, model: c.model, timeoutMs: e.timeoutMs, ...propias, cuerpoExtra: { ...propias.cuerpoExtra, ...extra } }),

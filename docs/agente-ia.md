@@ -80,7 +80,13 @@ API, pero procesa en Singapur y no fija un plazo de retención. Recibiría lo mi
 claves cortas, montos y fechas; DNI, celulares y emails tapados por `PrivacidadLlmClient`). Sumarlo a `LLM_FALLBACK_ORDEN` es una
 decisión de privacidad de Agustín, no solo de rendimiento.
 
-**Decisión (2026-12-11):** Z.ai entra como respaldo **antes de Gemini**, sabiendo que **procesa en Singapur y no tiene un control
+> **DESCARTADO (2026-12-13).** Z.ai queda afuera de la cadena. Motivos: (1) `glm-4.5-flash` tarda 15–37 s por respuesta (promedio
+> ~20 s), por encima de los topes del agente (12 s por llamada al modelo, 25 s por pregunta), así que nunca llegaría a contestar a
+> tiempo; (2) `glm-4.7-flash` (el que figuraba gratis) devuelve 429 siempre y no aparece en `--listar`; (3) `glm-4.5-flash` está
+> anunciado para retiro; (4) procesa en Singapur sin control de retención. Se quitó `ZAI_API_KEY` de `server/.env`. El código del
+> proveedor `zai` (`PROVEEDORES_LLM`) queda por si se retoma con un modelo rápido. La decisión de abajo es historia.
+
+**Decisión (2026-12-11, reemplazada):** Z.ai entra como respaldo **antes de Gemini**, sabiendo que **procesa en Singapur y no tiene un control
 de retención como el ZDR de OpenRouter** (no hay forma de pedirle por pedido que no guarde nada). Queda pendiente de que esté
 cargada `ZAI_API_KEY`: entonces se corre `agente-probar-modelos.ts --proveedor zai --listar`, la tabla de casos y la medición de
 tokens, y recién ahí se agrega a `LLM_FALLBACK_ORDEN` (`groq,openrouter,zai,gemini`).
@@ -254,3 +260,32 @@ un monto vale si es la suma de montos devueltos por las herramientas.
 
 Cada modelo de Groq tiene su propio cupo, así que con tres eslabones de Groq la cadena suma ~15–18 preguntas por minuto antes de
 llegar a OpenRouter. Un saludo cuesta ~450; una pregunta con herramienta ~1.200–1.300; la del instituto (tres vueltas) ~1.800.
+
+## Fase 2b: más herramientas (2026-12-13)
+
+Herramientas nuevas (todas de lectura, sobre los services de la API): `info_instituto` y `calendario` (todos los roles),
+`asistencias_del_alumno`, `evaluaciones_del_alumno` (solo publicadas), y solo en la web `notas_del_alumno` (solo publicadas, sin
+notas de cierre) y `observaciones_del_alumno` (responsable); `mis_cursos`, `alumnos_del_curso` (solo web) y `asistencia_pendiente`
+(profesor); `alumnos_del_curso` (con claves) y `resumen_cobros_mes` (solo totales) para administración y secretaría. Por WhatsApp
+no viajan textos libres (observaciones, motivos de ausencia) ni nombres de alumnos de un curso.
+
+- **Datos del instituto:** `Configuracion.institutoDireccion|Telefono|Horario|Email`, editables en Configuración → "Datos del
+  instituto". Un campo vacío = "no tengo ese dato". El teléfono y el email se declaran `publicos` y la barrera de privacidad no los tapa.
+- **Cantidades ya calculadas:** las herramientas devuelven `cantidadVencidas`, `totalVencido`, `cantidadClasesPorSemana`, etc. El
+  verificador solo acepta una cantidad que sea un campo `cantidad…` (o la suma de un mismo campo entre alumnos); ya no alcanza con
+  haber usado una herramienta. "9 a 20" cuenta como horario.
+- **Piso de tokens:** 1.000 de respuesta para los `gpt-oss` de Groq (razonan antes de contestar).
+- **Z.ai:** con la clave cargada, `--listar` devuelve `glm-4.5`, `glm-4.5-air`, `glm-4.6`, `glm-4.7`, `glm-5`… (no `glm-4.7-flash`).
+  `glm-4.7-flash` responde 429 siempre; `glm-4.5-flash` acertó 8/8 pero tarda 15–37 s por caso (~1.150 tokens).
+- **Idea futura:** campo "visible para familias" que active el profesor para mostrar evaluaciones antes de publicarlas.
+
+### Tokens con 10 herramientas (Groq, 24 preguntas: padre, profesor y secretaría; 2026-12-13)
+
+| Modelo | Tokens por pregunta | La más cara | Descartadas | Herramienta exigida |
+|---|---|---|---|---|
+| `openai/gpt-oss-120b` | 1.770 | 3.342 | 1 (horario "9 a 20", ya corregido) | 3 |
+| `openai/gpt-oss-20b` | 1.879 | 5.214 | 1 (suma de cuotas de dos alumnos, ya corregido) | 4 |
+| `qwen/qwen3.8-27b` | 3.452 | 4.956 | 1 (ídem) | 15 |
+
+Un saludo cuesta ~790 (las definiciones de herramientas pesan). Con 8.000 tokens/min por modelo: ~4 preguntas por minuto
+(gpt-oss) y ~2 (qwen).

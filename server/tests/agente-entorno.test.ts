@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { leerEntornoLlm } from "../src/modules/agente/agente.entorno";
-import { elegirLlmClient, opcionesDeProveedor, MAX_TOKENS_MINIMO_OPENROUTER, POLITICA_OPENROUTER, PROVEEDORES_LLM, RELLENO_FIRMA_GEMINI } from "../src/modules/agente/agente.llm.elegir";
+import { elegirLlmClient, opcionesDeProveedor, MAX_TOKENS_MINIMO_OPENROUTER, MAX_TOKENS_MINIMO_GPT_OSS, POLITICA_OPENROUTER, PROVEEDORES_LLM, RELLENO_FIRMA_GEMINI } from "../src/modules/agente/agente.llm.elegir";
 import { PrivacidadLlmClient } from "../src/modules/agente/agente.llm.privacidad";
 import { FallbackLlmClient } from "../src/modules/agente/agente.llm.fallback";
 import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
@@ -143,6 +143,9 @@ describe("elegirLlmClient", () => {
     assert.deepEqual(opcionesDeProveedor("gemini"), { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI, sinTemperatura: true });
     assert.deepEqual(RELLENO_FIRMA_GEMINI, { google: { thought_signature: "skip_thought_signature_validator" } });
     assert.deepEqual(opcionesDeProveedor("groq"), {});
+    assert.deepEqual(opcionesDeProveedor("groq", "qwen/qwen3.8-27b"), {});
+    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-120b"), { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS });
+    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-20b"), { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS });
   });
   test("fake → el cliente falso con una respuesta fija", async () => {
     const c = elegirLlmClient({ modo: "fake" });

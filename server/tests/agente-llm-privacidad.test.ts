@@ -48,4 +48,19 @@ describe("PrivacidadLlmClient", () => {
     await c.chat([{ rol: "usuario", texto: "¿debo algo de a1?" }], []);
     assert.deepEqual(avisos, []);
   });
+
+  test("los datos públicos del instituto que la herramienta declara no se tapan; lo demás del mismo resultado sí", async () => {
+    const avisos: number[] = [];
+    const interno = new FakeLlmClient([{ texto: "ok", llamadas: [], modelo: "m", fin: "texto" }, { texto: "ok", llamadas: [], modelo: "m", fin: "texto" }]);
+    const c = new PrivacidadLlmClient(interno, (n) => avisos.push(n));
+    const contenido = '{"telefono":"351 555-1234","email":"info@babylon.test","otro":"5493584123456"}';
+    const publicos = ["351 555-1234", "info@babylon.test"];
+    await c.chat([{ rol: "herramienta", llamadaId: "1", contenido, publicos }], []);
+    assert.equal((interno.pedidos[0]!.mensajes[0] as { contenido: string }).contenido, '{"telefono":"351 555-1234","email":"info@babylon.test","otro":"[dato personal]"}');
+    assert.deepEqual(avisos, [1]);
+    // El campo `publicos` no viaja al proveedor, y sin lo declarado el teléfono del instituto sí se taparía.
+    assert.equal("publicos" in interno.pedidos[0]!.mensajes[0]!, false);
+    await c.chat([{ rol: "herramienta", llamadaId: "1", contenido: '{"telefono":"351 555-1234"}' }], []);
+    assert.equal((interno.pedidos[1]!.mensajes[0] as { contenido: string }).contenido, '{"telefono":"[dato personal]"}');
+  });
 });

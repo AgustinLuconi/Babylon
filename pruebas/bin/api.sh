@@ -10,7 +10,7 @@ case "$1" in
     parar
     source ~/.nvm/nvm.sh >/dev/null && nvm use >/dev/null
     # Sin las credenciales reales de YCloud de server/.env (ver bateria.sh): la API de pruebas nunca se conecta.
-    YCLOUD_API_KEY= YCLOUD_NUMERO_REMITENTE= YCLOUD_WEBHOOK_SECRET= WHATSAPP_ENTORNO= WHATSAPP_SOLO_A= LLM_MODE= LLM_API_KEY= LLM_FALLBACK_ORDEN= GROQ_API_KEY= GROQ_MODEL= GEMINI_API_KEY= GEMINI_MODEL= OPENROUTER_API_KEY= OPENROUTER_MODEL= nohup node --import tsx src/server.ts > /tmp/babylon-api.log 2>&1 &
+    YCLOUD_API_KEY= YCLOUD_NUMERO_REMITENTE= YCLOUD_WEBHOOK_SECRET= WHATSAPP_ENTORNO= WHATSAPP_SOLO_A= LLM_MODE= LLM_API_KEY= LLM_FALLBACK_ORDEN= GROQ_API_KEY= GROQ_MODEL= GEMINI_API_KEY= GEMINI_MODEL= OPENROUTER_API_KEY= OPENROUTER_MODEL= ZAI_API_KEY= ZAI_MODEL= nohup node --import tsx src/server.ts > /tmp/babylon-api.log 2>&1 &
     echo $! > $PIDF
     for i in $(seq 1 60); do curl -s -o /dev/null localhost:4000/api/auth/yo && break; sleep 0.5; done
     ;;

@@ -18,9 +18,11 @@ export const RELLENO_FIRMA_GEMINI = { google: { thought_signature: "skip_thought
 // Piso del tope de tokens en OpenRouter: muse-ember razona antes de responder y con 400 tokens se cortaba sin contestar
 // (2026-12-11). OpenRouter no tiene cupo por tokens (sí 50 pedidos por día), así que un piso alto no cuesta cupo.
 export const MAX_TOKENS_MINIMO_OPENROUTER = 2000;
+// Los gpt-oss razonan antes de contestar: con el tope de la pregunta (400) el razonamiento se come todo y la respuesta sale cortada.
+export const MAX_TOKENS_MINIMO_GPT_OSS = 1000;
 
 // Lo propio de cada proveedor que no cambia entre pedidos: un solo lugar para el sistema y para el script de modelos.
-export function opcionesDeProveedor(proveedor: string): {
+export function opcionesDeProveedor(proveedor: string, modelo = ""): {
   cuerpoExtra?: Record<string, unknown>;
   extraEnLlamadasAjenas?: Record<string, unknown>;
   maxTokensMinimo?: number;
@@ -29,6 +31,7 @@ export function opcionesDeProveedor(proveedor: string): {
   if (proveedor === "openrouter") return { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER };
   // Gemini 3.x: `temperature` en desuso (la API lo ignora y lo rechazará en próximas generaciones).
   if (proveedor === "gemini") return { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI, sinTemperatura: true };
+  if (/(^|\/)gpt-oss/.test(modelo)) return { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS };
   return {};
 }
 
@@ -58,7 +61,7 @@ function clienteSegun(e: EntornoLlm): LlmClient | null {
               apiKey: c.apiKey,
               model: c.model,
               timeoutMs: e.timeoutMs,
-              ...opcionesDeProveedor(c.proveedor),
+              ...opcionesDeProveedor(c.proveedor, c.model),
             }),
         ),
         { alCambiar: (proveedor, motivo) => console.warn(`[agente] ${proveedor} no disponible (${motivo}): se prueba el siguiente`) },

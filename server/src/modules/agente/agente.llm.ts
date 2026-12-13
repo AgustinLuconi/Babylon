@@ -47,7 +47,9 @@ export interface LlamadaHerramienta {
 export type MensajeLlm =
   | { rol: "sistema" | "usuario"; texto: string }
   | { rol: "asistente"; texto: string | null; llamadas?: LlamadaHerramienta[] }
-  | { rol: "herramienta"; llamadaId: string; contenido: string };
+  // `publicos`: textos que la herramienta entrega a propósito aunque parezcan datos personales (el teléfono y el email del propio
+  // instituto): la barrera de privacidad no los tapa. Nunca viajan al proveedor como un campo aparte, solo como parte del contenido.
+  | { rol: "herramienta"; llamadaId: string; contenido: string; publicos?: string[] };
 
 export interface RespuestaLlm {
   texto: string | null;

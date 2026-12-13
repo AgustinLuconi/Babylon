@@ -34,6 +34,10 @@ export function datosEnTexto(texto: string): DatoEncontrado[] {
   // "17:00", "17.30", "17 hs", "17 h".
   for (const m of t.matchAll(/\b(\d{1,2})[:.](\d{2})\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:${m[2]}` });
   for (const m of t.matchAll(/\b(\d{1,2}) ?hs?\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:00` });
+  // "de 9 a 20" (el horario de atención se carga como texto libre).
+  for (const m of t.matchAll(/\bde (\d{1,2}) a (\d{1,2})\b(?!:)/g)) {
+    datos.push({ tipo: "hora", valor: `${Number(m[1])}:00` }, { tipo: "hora", valor: `${Number(m[2])}:00` });
+  }
   // "10/11", "10/11/2026", "10 de noviembre".
   for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/g)) datos.push({ tipo: "fecha", valor: `${dosDigitos(m[1]!)}/${dosDigitos(m[2]!)}` });
   for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})\\b`, "g"))) {
@@ -54,20 +58,45 @@ export interface Verificacion {
 
 // `respaldo`: lo que devolvieron las herramientas en esta pregunta. `otros`: la pregunta y el contexto del pedido (un dato que
 // aparece ahí tampoco es inventado, pero no se suma con nada).
-// `usoHerramientas`: si hubo al menos una herramienta con resultado ok. Las cantidades se pueden contar a partir de los datos
-// ("dos cuotas vencidas" sale de una lista), así que alcanza con que haya habido una herramienta. Un monto vale si aparece tal
-// cual o si es la suma de varios montos de las herramientas ("en total debés $50.000" con dos cuotas de $25.000); el resto
-// tiene que aparecer tal cual.
-export function verificarRespuesta(respuesta: string, respaldo: string[], usoHerramientas: boolean, otros: string[] = []): Verificacion {
+// Un monto vale si aparece tal cual o si es la suma de varios montos de las herramientas ("en total debés $50.000" con dos
+// cuotas de $25.000). Una cantidad vale si una herramienta la devolvió ya calculada (`cantidadVencidas`, `cantidadDeClases`…);
+// el modelo no cuenta por su cuenta (ni el largo de una lista; sí la suma de un mismo conteo de varios alumnos). El resto tiene que aparecer tal cual.
+export function verificarRespuesta(respuesta: string, respaldo: string[], otros: string[] = []): Verificacion {
   const deHerramientas = respaldo.flatMap(datosEnTexto);
   const conocidos = new Set([...deHerramientas, ...otros.flatMap(datosEnTexto)].map((d) => `${d.tipo}:${d.valor}`));
   const sumas = sumasPosibles(deHerramientas.filter((d) => d.tipo === "monto").map((d) => Number(d.valor)));
+  const cantidades = cantidadesDeHerramientas(respaldo);
   const sinRespaldo = datosEnTexto(respuesta).filter((d) => {
-    if (d.tipo === "cantidad") return !usoHerramientas && !conocidos.has(`cantidad:${d.valor}`);
+    if (d.tipo === "cantidad") return !cantidades.has(Number(d.valor)) && !conocidos.has(`cantidad:${d.valor}`);
     if (d.tipo === "monto" && sumas.has(Number(d.valor))) return false;
     return !conocidos.has(`${d.tipo}:${d.valor}`);
   });
   return { ok: sinRespaldo.length === 0, sinRespaldo };
+}
+
+// Las cantidades que las herramientas entregan ya calculadas: los números de campos `cantidad…`. Los de un mismo campo se pueden
+// sumar entre sí ("4 cuotas vencidas" con dos alumnos que tienen 2 cada uno); los de campos distintos, no.
+export function cantidadesDeHerramientas(respaldo: string[]): Set<number> {
+  const porCampo = new Map<string, number[]>();
+  const recorrer = (v: unknown, clave = ""): void => {
+    if (Array.isArray(v)) {
+      for (const x of v) recorrer(x);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) recorrer(x, k);
+    } else if (typeof v === "number" && /^cantidad/i.test(clave)) {
+      porCampo.set(clave, [...(porCampo.get(clave) ?? []), v]);
+    }
+  };
+  for (const r of respaldo) {
+    try {
+      recorrer(JSON.parse(r));
+    } catch {
+      // No es JSON (el contexto o la pregunta): no aporta cantidades.
+    }
+  }
+  const validas = new Set<number>();
+  for (const valores of porCampo.values()) for (const n of sumasPosibles(valores)) validas.add(n);
+  return validas;
 }
 
 // ¿La pregunta parece ser sobre un alumno? (para obligar al modelo a usar una herramienta si contestó sin ninguna).

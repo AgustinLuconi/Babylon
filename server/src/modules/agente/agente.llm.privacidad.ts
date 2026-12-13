@@ -20,9 +20,16 @@ export function taparDatosPersonales(texto: string): string {
   return PATRONES.reduce((t, p) => t.replace(p, TAPADO), texto);
 }
 
-function tapar<T extends string | null>(t: T, contar: () => void): T {
+// Tapa el texto salvo los fragmentos que la herramienta declaró públicos: se reemplazan por marcas, se tapa y se vuelven a poner.
+function taparSalvo(texto: string, publicos: string[]): string {
+  const marcas = publicos.filter((p) => p !== "").map((p, i) => ({ p, marca: `\u0000PUBLICO${i}\u0000` }));
+  const protegido = marcas.reduce((t, m) => t.split(m.p).join(m.marca), texto);
+  return marcas.reduce((t, m) => t.split(m.marca).join(m.p), taparDatosPersonales(protegido));
+}
+
+function tapar<T extends string | null>(t: T, contar: () => void, publicos: string[] = []): T {
   if (t === null) return t;
-  const r = taparDatosPersonales(t);
+  const r = publicos.length > 0 ? taparSalvo(t, publicos) : taparDatosPersonales(t);
   if (r !== t) contar();
   return r as T;
 }
@@ -43,7 +50,7 @@ export class PrivacidadLlmClient implements LlmClient {
     let tapados = 0;
     const contar = () => tapados++;
     const limpios = mensajes.map((m): MensajeLlm => {
-      if (m.rol === "herramienta") return { ...m, contenido: tapar(m.contenido, contar) };
+      if (m.rol === "herramienta") return { rol: m.rol, llamadaId: m.llamadaId, contenido: tapar(m.contenido, contar, m.publicos) };
       if (m.rol === "asistente") return { ...m, texto: tapar(m.texto, contar) };
       // El prompt del sistema lo escribimos nosotros: no lleva datos personales y no se toca.
       if (m.rol === "sistema") return m;

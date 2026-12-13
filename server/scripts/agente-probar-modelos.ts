@@ -32,7 +32,7 @@ function crearCliente(proveedor: string, modelo: string, timeoutMs: number): Llm
   const apiKey = process.env[variable]?.trim();
   if (!apiKey) throw new Error(`Falta ${variable} en el entorno (server/.env).`);
   // Igual que en producción: OpenRouter solo a endpoints sin retención ni recolección de datos; Gemini con sus firmas.
-  return new OpenAICompatibleLlmClient({ nombre: `${proveedor}/${modelo}`, baseURL: PROVEEDORES_LLM[proveedor as keyof typeof PROVEEDORES_LLM], apiKey, model: modelo, timeoutMs, ...opcionesDeProveedor(proveedor) });
+  return new OpenAICompatibleLlmClient({ nombre: `${proveedor}/${modelo}`, baseURL: PROVEEDORES_LLM[proveedor as keyof typeof PROVEEDORES_LLM], apiKey, model: modelo, timeoutMs, ...opcionesDeProveedor(proveedor, modelo) });
 }
 
 // El mismo recorrido que hará el agente, en chico: hasta 3 vueltas ejecutando las herramientas falsas.

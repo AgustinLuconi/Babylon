@@ -17,6 +17,53 @@ function lecturas(extra: Partial<LecturasDelAgente> = {}): LecturasDelAgente & {
   const pedidosDeCuotas: unknown[] = [];
   return {
     pedidosDeCuotas,
+    ahora: () => new Date("2026-12-11T15:00:00Z"),
+    instituto: async () => ({ direccion: "Calle 123", telefono: "351 555-1234", email: "info@babylon.test" }),
+    calendario: async () => ({
+      anio: 2026,
+      inicio: new Date(Date.UTC(2026, 2, 1)),
+      fin: new Date(Date.UTC(2026, 10, 30)),
+      pausas: [
+        { desde: new Date(Date.UTC(2026, 6, 20)), hasta: new Date(Date.UTC(2026, 6, 31)), nombre: "Receso de invierno", tipo: "receso" },
+        { desde: new Date(Date.UTC(2026, 11, 25)), hasta: new Date(Date.UTC(2026, 11, 25)), nombre: "Navidad", tipo: "feriado" },
+      ],
+    }),
+    asistencias: async () => [
+      { fecha: new Date(Date.UTC(2026, 10, 3)), estado: "presente", justificada: false },
+      { fecha: new Date(Date.UTC(2026, 10, 5)), estado: "ausente", justificada: true, motivo: "Gripe de Sofía" },
+      { fecha: new Date(Date.UTC(2026, 10, 10)), estado: "ausente", justificada: false },
+      { fecha: new Date(Date.UTC(2026, 10, 12)), estado: "tarde", justificada: false },
+    ],
+    evaluacionesPublicadas: async () => [
+      { nombre: "Unit 4 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 11, 15)) },
+      { nombre: "Oral de noviembre", tipo: "oral", fecha: new Date(Date.UTC(2026, 10, 20)) },
+    ],
+    notas: async () => [
+      { evaluacion: "Unit 3 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 10, 10)), nota: "8" },
+      { evaluacion: "Unit 2 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 9, 10)), nota: "7" },
+    ],
+    observaciones: async () => [{ fecha: new Date(Date.UTC(2026, 10, 9)), categoria: "felicitacion", texto: "Muy buen trabajo en clase." }],
+    cursosDelProfesor: async (profesorId) => (profesorId === "pr-1" ? [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [{ diaSemana: "miercoles", horaInicio: "17:00", horaFin: "18:30" }] }] : []),
+    cursosDelCicloActivo: async () => [
+      { id: "cu-kids", nombre: "Kids 2", nivel: "Kids", horarios: [] },
+      { id: "cu-teens", nombre: "Teens A1", nivel: "Teens", horarios: [] },
+    ],
+    alumnosDelCurso: async (cursoId) => ALUMNOS.filter((a) => a.cursoId === cursoId),
+    asistenciaPendiente: async () => ["Falta tomar asistencia de Kids 2 del 09/12."],
+    cobros: async () => ({
+      cuotas: [
+        { mes: 12, anio: 2026, estado: "pagada", montoFinal: 25000 },
+        { mes: 12, anio: 2026, estado: "pagada", montoFinal: 22500 },
+        { mes: 12, anio: 2026, estado: "pendiente", montoFinal: 25000 },
+        { mes: 11, anio: 2026, estado: "vencida", montoFinal: 25000 },
+        { mes: 10, anio: 2026, estado: "vencida", montoFinal: 25000 },
+      ],
+      pagos: [
+        { fechaPago: new Date(Date.UTC(2026, 11, 2)), monto: 25000 },
+        { fechaPago: new Date(Date.UTC(2026, 11, 5)), monto: 22500 },
+        { fechaPago: new Date(Date.UTC(2026, 10, 28)), monto: 25000 },
+      ],
+    }),
     alumnosDelResponsable: async (padreId) => ALUMNOS.filter((a) => a.padreId === padreId),
     alumnos: async () => ALUMNOS,
     alumno: async (id) => ALUMNOS.find((a) => a.id === id) ?? null,
@@ -45,6 +92,7 @@ const PADRE: ContextoDelAgente = {
   alumnos: asignarClaves([], [ALUMNOS[0]!, ALUMNOS[1]!]),
 };
 const SECRETARIA: ContextoDelAgente = { canal: "web", rol: "secretario", usuarioId: "us-9", alumnos: [] };
+const PROFESOR: ContextoDelAgente = { canal: "web", rol: "profesor", usuarioId: "us-5", profesorId: "pr-1", alumnos: [] };
 const nombres = (ctx: ContextoDelAgente) => herramientasDisponibles(HERRAMIENTAS, ctx).map((h) => h.nombre);
 
 describe("claves cortas", () => {
@@ -59,16 +107,41 @@ describe("claves cortas", () => {
 });
 
 describe("qué herramientas se ofrecen", () => {
-  test("responsable: las suyas; instituto sin alumnos encontrados: solo buscar; profesor: ninguna todavía", () => {
-    assert.deepEqual(nombres(PADRE), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno"]);
-    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno"]);
-    assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno"]);
-    assert.deepEqual(nombres({ canal: "web", rol: "profesor", usuarioId: "u", alumnos: [] }), []);
+  test("cada rol ve solo las suyas; el instituto necesita un alumno encontrado para las de un alumno", () => {
+    assert.deepEqual(nombres(PADRE), [
+      "mis_alumnos",
+      "cuotas_del_alumno",
+      "horario_del_alumno",
+      "asistencias_del_alumno",
+      "evaluaciones_del_alumno",
+      "notas_del_alumno",
+      "observaciones_del_alumno",
+      "info_instituto",
+      "calendario",
+    ]);
+    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
+    assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), [
+      "buscar_alumno",
+      "cuotas_del_alumno",
+      "horario_del_alumno",
+      "info_instituto",
+      "calendario",
+      "alumnos_del_curso",
+      "resumen_cobros_mes",
+    ]);
+    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente"]);
+  });
+
+  test("por WhatsApp: sin nombres de alumnos de otros ni textos libres (observaciones y notas son solo de la web)", () => {
+    const wsPadre = nombres({ ...PADRE, canal: "whatsapp" });
+    assert.deepEqual(wsPadre, ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "info_instituto", "calendario"]);
+    assert.deepEqual(nombres({ ...SECRETARIA, canal: "whatsapp" }), ["info_instituto", "calendario", "resumen_cobros_mes"]);
+    assert.deepEqual(nombres({ ...PROFESOR, canal: "whatsapp" }), ["info_instituto", "calendario", "mis_cursos", "asistencia_pendiente"]);
   });
 
   test("buscar_alumno es solo de la web: por WhatsApp no se ofrece y, si el modelo la pide igual, se deniega", async () => {
     const porWhatsapp: ContextoDelAgente = { ...SECRETARIA, canal: "whatsapp" };
-    assert.deepEqual(nombres(porWhatsapp), []);
+    assert.ok(!nombres(porWhatsapp).includes("buscar_alumno"));
     assert.ok(!nombres({ ...PADRE, canal: "whatsapp" }).includes("buscar_alumno"));
     const r = await ejecutarHerramienta(HERRAMIENTAS, porWhatsapp, "buscar_alumno", '{"texto":"Pérez"}', lecturas());
     assert.equal(r.resultado, "denegado");
@@ -103,7 +176,7 @@ describe("ejecutarHerramienta", () => {
 
   test("horario: días con tilde, horas y aula; nada de ids", async () => {
     const r = await ejecutarHerramienta(HERRAMIENTAS, PADRE, "horario_del_alumno", '{"alumno":"a2"}', lecturas());
-    assert.deepEqual(JSON.parse(r.contenido), { alumno: "a2", curso: "Kids 2", nivel: "Kids", aula: "Aula 2", clases: ["miércoles 17:00 a 18:30"] });
+    assert.deepEqual(JSON.parse(r.contenido), { alumno: "a2", curso: "Kids 2", nivel: "Kids", aula: "Aula 2", cantidadClasesPorSemana: 1, clases: ["miércoles 17:00 a 18:30"] });
   });
 
   test("mis_alumnos: clave, nombre de pila y curso", async () => {
@@ -163,6 +236,115 @@ describe("ejecutarHerramienta", () => {
   test("la auditoría guarda solo los argumentos conocidos", async () => {
     const r = await ejecutarHerramienta(HERRAMIENTAS, PADRE, "cuotas_del_alumno", '{"alumno":"a1","padreId":"pa-2"}', lecturas());
     assert.deepEqual(r.argumentos, { alumno: "a1" });
+  });
+});
+
+describe("herramientas de la Fase 2b", () => {
+  const dato = async (ctx: ContextoDelAgente, nombre: string, args = "{}", extra: Partial<LecturasDelAgente> = {}) => {
+    const r = await ejecutarHerramienta(HERRAMIENTAS, ctx, nombre, args, lecturas(extra));
+    assert.equal(r.resultado, "ok", r.contenido);
+    return { datos: JSON.parse(r.contenido), r };
+  };
+
+  test("cuotas: cantidades y total ya calculados sobre todas las cuotas", async () => {
+    const { datos } = await dato(PADRE, "cuotas_del_alumno", '{"alumno":"a1"}');
+    assert.equal(datos.cantidadVencidas, 1);
+    assert.equal(datos.cantidadPagadas, 7);
+    assert.equal(datos.cantidadPendientes, 0);
+    assert.equal(datos.totalVencido, "$22.500");
+  });
+
+  test("info_instituto: lo cargado, lo que falta, y el teléfono y el email como datos públicos", async () => {
+    const { datos, r } = await dato(PADRE, "info_instituto");
+    assert.deepEqual(datos, { direccion: "Calle 123", telefono: "351 555-1234", email: "info@babylon.test", sinDato: ["horarioDeAtencion"] });
+    assert.ok(r.resultado === "ok");
+    assert.deepEqual(r.resultado === "ok" && r.publicos, ["351 555-1234", "info@babylon.test"]);
+    const vacio = await dato(PADRE, "info_instituto", "{}", { instituto: async () => ({}) });
+    assert.deepEqual(vacio.datos, { sinDato: ["direccion", "telefono", "horarioDeAtencion", "email"] });
+    assert.deepEqual(vacio.r.resultado === "ok" && vacio.r.publicos, []);
+  });
+
+  test("calendario: primer y último día y solo las pausas que faltan", async () => {
+    const { datos } = await dato(PADRE, "calendario");
+    assert.equal(datos.primerDiaDeClases, "01/03");
+    assert.equal(datos.ultimoDiaDeClases, "30/11");
+    // Hoy es 11/12: el receso de julio ya pasó, queda Navidad.
+    assert.equal(datos.cantidadPausasPorVenir, 1);
+    assert.deepEqual(datos.pausasPorVenir, [{ nombre: "Navidad", tipo: "feriado", desde: "25/12" }]);
+    assert.deepEqual((await dato(PADRE, "calendario", "{}", { calendario: async () => null })).datos, { calendario: null });
+  });
+
+  test("asistencias: cantidades, y el motivo de una ausencia solo por la web", async () => {
+    const web = (await dato(PADRE, "asistencias_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.equal(web.cantidadClasesRegistradas, 4);
+    assert.equal(web.cantidadPresentes, 1);
+    assert.equal(web.cantidadTardes, 1);
+    assert.equal(web.cantidadAusentes, 2);
+    assert.equal(web.cantidadAusentesJustificadas, 1);
+    assert.equal(web.porcentajeDeAsistencia, "50%");
+    assert.deepEqual(web.ultimasAusencias, [{ fecha: "10/11", justificada: false }, { fecha: "05/11", justificada: true, motivo: "Gripe de Sofía" }]);
+    const ws = (await dato({ ...PADRE, canal: "whatsapp" }, "asistencias_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.doesNotMatch(JSON.stringify(ws), /Gripe|motivo/);
+  });
+
+  test("evaluaciones: solo las que faltan, de la más cercana; pide solo las publicadas", async () => {
+    const { datos } = await dato(PADRE, "evaluaciones_del_alumno", '{"alumno":"a1"}');
+    assert.equal(datos.cantidadProximas, 1);
+    assert.deepEqual(datos.proximas, [{ nombre: "Unit 4 test", tipo: "examen", fecha: "15/12" }]);
+  });
+
+  test("notas: últimas con promedio calculado; observaciones con su tipo", async () => {
+    const notas = (await dato(PADRE, "notas_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.equal(notas.cantidadNotas, 2);
+    assert.equal(notas.promedio, "7,5");
+    assert.deepEqual(notas.ultimasNotas[0], { evaluacion: "Unit 3 test", fecha: "10/11", nota: "8" });
+    const obs = (await dato(PADRE, "observaciones_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.deepEqual(obs.ultimas, [{ fecha: "09/11", tipo: "felicitación", texto: "Muy buen trabajo en clase." }]);
+  });
+
+  test("los datos de un alumno ajeno se niegan aunque la herramienta sea nueva", async () => {
+    const roto: ContextoDelAgente = { ...PADRE, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] };
+    for (const h of ["asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno"]) {
+      assert.equal((await ejecutarHerramienta(HERRAMIENTAS, roto, h, '{"alumno":"a1"}', lecturas())).resultado, "denegado", h);
+    }
+  });
+
+  test("profesor: sus cursos y los alumnos de uno de ellos, sin claves; un curso ajeno no existe para él", async () => {
+    const cursos = (await dato(PROFESOR, "mis_cursos")).datos;
+    assert.equal(cursos.cantidadCursos, 1);
+    assert.deepEqual(cursos.cursos, [{ curso: "Kids 2", nivel: "Kids", aula: "Aula 2", clases: ["miércoles 17:00 a 18:30"] }]);
+    const alumnos = await dato(PROFESOR, "alumnos_del_curso", '{"curso":"kids 2"}');
+    assert.equal(alumnos.datos.cantidadAlumnos, 3);
+    assert.deepEqual(alumnos.datos.alumnos[0], { nombre: "Lucía G." });
+    assert.ok(alumnos.r.resultado === "ok" && !alumnos.r.alumnos, "el profesor no recibe claves");
+    const ajeno = (await dato(PROFESOR, "alumnos_del_curso", '{"curso":"Teens A1"}')).datos;
+    assert.equal(ajeno.error, "No encontré ese curso.");
+    assert.deepEqual(ajeno.cursosDisponibles, ["Kids 2"]);
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, { ...PROFESOR, profesorId: undefined }, "mis_cursos", "{}", lecturas())).resultado, "denegado");
+  });
+
+  test("alumnos_del_curso para la secretaría: claves nuevas para seguir con cuotas y horario", async () => {
+    const { datos, r } = await dato(SECRETARIA, "alumnos_del_curso", '{"curso":"Kids 2"}');
+    assert.equal(datos.cantidadAlumnos, 3);
+    assert.deepEqual(datos.alumnos.map((a: { alumno: string }) => a.alumno), ["a1", "a2", "a3"]);
+    assert.ok(r.resultado === "ok" && r.alumnos?.length === 3);
+    const sinCurso = (await dato(SECRETARIA, "alumnos_del_curso", '{"curso":"Inexistente"}')).datos;
+    assert.deepEqual(sinCurso.cursosDisponibles, ["Kids 2", "Teens A1"]);
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "alumnos_del_curso", '{"curso":"x"}', lecturas())).resultado, "error");
+  });
+
+  test("asistencia pendiente del profesor, y resumen de cobros solo con totales", async () => {
+    assert.deepEqual((await dato(PROFESOR, "asistencia_pendiente")).datos, { cantidadAvisos: 1, avisos: ["Falta tomar asistencia de Kids 2 del 09/12."] });
+    const { datos } = await dato(SECRETARIA, "resumen_cobros_mes");
+    assert.equal(datos.mes, "diciembre 2026");
+    assert.equal(datos.cantidadCuotasDelMes, 3);
+    assert.equal(datos.cantidadPagadasDelMes, 2);
+    assert.equal(datos.cantidadPendientesDelMes, 1);
+    assert.equal(datos.cantidadPagosDelMes, 2);
+    assert.equal(datos.totalCobradoEnElMes, "$47.500");
+    assert.equal(datos.cantidadCuotasVencidasEnTotal, 2);
+    assert.equal(datos.totalVencidoEnTotal, "$50.000");
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, PADRE, "resumen_cobros_mes", "{}", lecturas())).resultado, "denegado");
   });
 });
 

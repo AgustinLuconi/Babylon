@@ -99,7 +99,7 @@ export class AgenteService {
         if (r.texto === null) return { texto: TEXTO_NO_PUDE, modelo };
         // Lo que no salió de una herramienta en esta pregunta, ni de la pregunta, ni del contexto del pedido, es inventado.
         // El historial no cuenta: un dato de una respuesta anterior pudo haber cambiado (y pudo haber sido inventado).
-        const v = verificarRespuesta(r.texto, r.respaldo, r.usoOk, [pregunta, contexto]);
+        const v = verificarRespuesta(r.texto, r.respaldo, [pregunta, contexto]);
         if (v.ok) return { texto: r.texto, modelo };
         const eslabon = r.eslabon ?? this.llm!.nombre;
         await this.auditar(ctx, conversacion, {
@@ -130,7 +130,6 @@ export class AgenteService {
   // llegó a uno) y lo que devolvieron las herramientas, para el verificador.
   private async intentar(ctx: ContextoDelAgente, conversacion: ConversacionAgente, mensajes: MensajeLlm[], pregunta: string, saltear: ReadonlySet<string>, signal: AbortSignal) {
     const respaldo: string[] = [];
-    let usoOk = false;
     let obligoHerramienta = false;
     let modelo: string | null = null;
     let eslabon: string | undefined;
@@ -146,7 +145,7 @@ export class AgenteService {
           obligoHerramienta = true;
           continue;
         }
-        return { texto: r.texto?.trim() || null, modelo, eslabon, respaldo, usoOk };
+        return { texto: r.texto?.trim() || null, modelo, eslabon, respaldo };
       }
       obligoHerramienta = false;
 
@@ -163,7 +162,6 @@ export class AgenteService {
           duracionMs: Date.now() - inicio,
         });
         if (res.resultado === "ok") {
-          usoOk = true;
           if (res.alumnos) {
             ctx.alumnos = res.alumnos;
             // Solo el instituto guarda claves en la conversación (las de un responsable salen de sus alumnos).
@@ -171,10 +169,10 @@ export class AgenteService {
           }
         }
         respaldo.push(res.contenido);
-        mensajes.push({ rol: "herramienta", llamadaId: l.id, contenido: res.contenido });
+        mensajes.push({ rol: "herramienta", llamadaId: l.id, contenido: res.contenido, ...(res.resultado === "ok" && res.publicos ? { publicos: res.publicos } : {}) });
       }
     }
-    return { texto: null, modelo, eslabon, respaldo, usoOk };
+    return { texto: null, modelo, eslabon, respaldo };
   }
 
   private auditar(ctx: ContextoDelAgente, conversacion: ConversacionAgente, u: Pick<UsoHerramientaAgente, "herramienta" | "argumentos" | "resultado" | "detalle" | "duracionMs">) {

@@ -1,20 +1,18 @@
 import { AuthorizationError } from "../../core/errors";
+import { inicioDeHoyUtc } from "../../core/fechas";
 import { asignarClaves, type AlumnoConClave, type ContextoDelAgente } from "./agente.contexto";
+import { DIAS, MESES, formatearFecha, formatearMonto, normalizar } from "./agente.formato";
+import { HERRAMIENTAS_DEL_EQUIPO } from "./agente.herramientas.equipo";
 import type { AlumnoParaAgente, Herramienta, LecturasDelAgente } from "./agente.herramientas";
 
 // Las herramientas de la Fase 2. Todas de lectura y todas devuelven lo mínimo: nunca DNI, teléfono, email, dirección,
 // observaciones médicas ni datos de otras familias. Montos y fechas ya formateados, así el modelo no hace cuentas.
 
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const DIAS: Record<string, string> = { lunes: "lunes", martes: "martes", miercoles: "miércoles", jueves: "jueves", viernes: "viernes", sabado: "sábado" };
-
-export const formatearMonto = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
-// Las fechas de calendario se guardan a medianoche UTC: se leen en UTC para no correrse un día.
-export const formatearFecha = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+export { formatearFecha, formatearMonto };
 
 // Un responsable solo llega a sus alumnos por las claves del contexto; igual se comprueba contra la ficha (defensa en
 // profundidad: si un día el contexto se armara mal, la herramienta no devuelve datos ajenos).
-async function alumnoPermitido(ctx: ContextoDelAgente, clave: AlumnoConClave, lecturas: LecturasDelAgente): Promise<AlumnoParaAgente> {
+export async function alumnoPermitido(ctx: ContextoDelAgente, clave: AlumnoConClave, lecturas: LecturasDelAgente): Promise<AlumnoParaAgente> {
   const alumno = await lecturas.alumno(clave.id);
   if (!alumno) throw new Error("alumno inexistente");
   if (ctx.rol === "padre" && alumno.padreId !== ctx.padreId) throw new AuthorizationError("Un padre solo puede ver los datos de sus propios hijos");
@@ -42,7 +40,7 @@ const misAlumnos: Herramienta = {
 
 const cuotasDelAlumno: Herramienta = {
   nombre: "cuotas_del_alumno",
-  descripcion: "Últimas 6 cuotas de un alumno: mes, estado, monto, vencimiento y fecha de pago.",
+  descripcion: "Cuotas de un alumno: cantidades por estado, total vencido y las últimas 6 (mes, estado, monto, vencimiento, pago).",
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp"],
   conAlumno: true,
@@ -51,9 +49,15 @@ const cuotasDelAlumno: Herramienta = {
     await alumnoPermitido(ctx, clave, lecturas);
     const cuotas = await lecturas.cuotas(clave.id, { rol: ctx.rol, padreId: ctx.padreId });
     const ultimas = [...cuotas].sort((a, b) => b.anio - a.anio || b.mes - a.mes).slice(0, 6);
+    // Los conteos y el total los calcula el sistema sobre todas las cuotas (no solo las 6 que se muestran): el modelo no cuenta.
+    const adeudadas = cuotas.filter((c) => c.estado === "vencida");
     return {
       datos: {
         alumno: clave.clave,
+        cantidadVencidas: adeudadas.length,
+        cantidadPendientes: cuotas.filter((c) => c.estado === "pendiente").length,
+        cantidadPagadas: cuotas.filter((c) => c.estado === "pagada").length,
+        totalVencido: formatearMonto(adeudadas.reduce((t, c) => t + c.montoFinal, 0)),
         cuotas: ultimas.map((c) => ({
           mes: `${MESES[c.mes - 1]} ${c.anio}`,
           estado: c.estado,
@@ -83,13 +87,12 @@ const horarioDelAlumno: Herramienta = {
         curso: curso.nombre,
         nivel: curso.nivel,
         aula: curso.aula ?? null,
+        cantidadClasesPorSemana: curso.horarios.length,
         clases: curso.horarios.map((h) => `${DIAS[h.diaSemana] ?? h.diaSemana} ${h.horaInicio} a ${h.horaFin}`),
       },
     };
   },
 };
-
-const normalizar = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 const buscarAlumno: Herramienta = {
   nombre: "buscar_alumno",
@@ -129,4 +132,172 @@ const buscarAlumno: Herramienta = {
   },
 };
 
-export const HERRAMIENTAS: Herramienta[] = [misAlumnos, buscarAlumno, cuotasDelAlumno, horarioDelAlumno];
+const TODOS: Herramienta["roles"] = ["padre", "profesor", "admin", "secretario"];
+
+const infoInstituto: Herramienta = {
+  nombre: "info_instituto",
+  descripcion: "Dirección, teléfono, horario de atención y email del instituto.",
+  roles: TODOS,
+  canales: ["web", "whatsapp"],
+  conAlumno: false,
+  async ejecutar(_ctx, _args, lecturas) {
+    const d = await lecturas.instituto();
+    const campos = [
+      ["direccion", d.direccion],
+      ["telefono", d.telefono],
+      ["horarioDeAtencion", d.horario],
+      ["email", d.email],
+    ] as const;
+    const sinDato = campos.filter(([, v]) => !v).map(([k]) => k);
+    return {
+      datos: { ...Object.fromEntries(campos.filter(([, v]) => v)), ...(sinDato.length > 0 ? { sinDato } : {}) },
+      // El teléfono y el email son del propio instituto y se entregan a propósito: la barrera de privacidad no los tapa.
+      publicos: [d.telefono, d.email].filter((x): x is string => !!x),
+    };
+  },
+};
+
+const calendario: Herramienta = {
+  nombre: "calendario",
+  descripcion: "Calendario del ciclo lectivo: primer y último día de clases, recesos y feriados que faltan.",
+  roles: TODOS,
+  canales: ["web", "whatsapp"],
+  conAlumno: false,
+  async ejecutar(_ctx, _args, lecturas) {
+    const c = await lecturas.calendario();
+    if (!c) return { datos: { calendario: null } };
+    const hoy = inicioDeHoyUtc(lecturas.ahora());
+    const pausas = c.pausas.filter((p) => p.hasta >= hoy).sort((a, b) => a.desde.getTime() - b.desde.getTime());
+    return {
+      datos: {
+        anio: c.anio,
+        primerDiaDeClases: formatearFecha(c.inicio),
+        ultimoDiaDeClases: formatearFecha(c.fin),
+        cantidadPausasPorVenir: pausas.length,
+        pausasPorVenir: pausas.map((p) => ({
+          nombre: p.nombre,
+          tipo: p.tipo,
+          desde: formatearFecha(p.desde),
+          ...(p.hasta.getTime() !== p.desde.getTime() ? { hasta: formatearFecha(p.hasta) } : {}),
+        })),
+      },
+    };
+  },
+};
+
+const asistenciasDelAlumno: Herramienta = {
+  nombre: "asistencias_del_alumno",
+  descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias.",
+  roles: ["padre"],
+  canales: ["web", "whatsapp"],
+  conAlumno: true,
+  async ejecutar(ctx, args, lecturas) {
+    const clave = args.alumno!;
+    const alumno = await alumnoPermitido(ctx, clave, lecturas);
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    const filas = await lecturas.asistencias(clave.id, alumno.cursoId, { rol: ctx.rol, padreId: ctx.padreId });
+    const ausentes = filas.filter((f) => f.estado === "ausente");
+    const presentes = filas.filter((f) => f.estado === "presente").length;
+    const tardes = filas.filter((f) => f.estado === "tarde").length;
+    const ultimas = [...ausentes].sort((a, b) => b.fecha.getTime() - a.fecha.getTime()).slice(0, 5);
+    return {
+      datos: {
+        alumno: clave.clave,
+        cantidadClasesRegistradas: filas.length,
+        cantidadPresentes: presentes,
+        cantidadTardes: tardes,
+        cantidadAusentes: ausentes.length,
+        cantidadAusentesJustificadas: ausentes.filter((f) => f.justificada).length,
+        ...(filas.length > 0 ? { porcentajeDeAsistencia: `${Math.round(((presentes + tardes) / filas.length) * 100)}%` } : {}),
+        ultimasAusencias: ultimas.map((f) => ({
+          fecha: formatearFecha(f.fecha),
+          justificada: f.justificada,
+          // El motivo (texto libre del profesor) solo en la web: por WhatsApp no se manda.
+          ...(ctx.canal === "web" && f.motivo ? { motivo: f.motivo.slice(0, 120) } : {}),
+        })),
+      },
+    };
+  },
+};
+
+const evaluacionesDelAlumno: Herramienta = {
+  nombre: "evaluaciones_del_alumno",
+  descripcion: "Próximas evaluaciones publicadas del curso de un alumno.",
+  roles: ["padre"],
+  canales: ["web", "whatsapp"],
+  conAlumno: true,
+  async ejecutar(ctx, args, lecturas) {
+    const clave = args.alumno!;
+    const alumno = await alumnoPermitido(ctx, clave, lecturas);
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    const hoy = inicioDeHoyUtc(lecturas.ahora());
+    const proximas = (await lecturas.evaluacionesPublicadas(alumno.cursoId)).filter((e) => e.fecha >= hoy).sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
+    return {
+      datos: {
+        alumno: clave.clave,
+        cantidadProximas: proximas.length,
+        proximas: proximas.slice(0, 5).map((e) => ({ nombre: e.nombre, tipo: e.tipo, fecha: formatearFecha(e.fecha) })),
+      },
+    };
+  },
+};
+
+const notasDelAlumno: Herramienta = {
+  nombre: "notas_del_alumno",
+  descripcion: "Notas publicadas de un alumno en su curso actual, con el promedio.",
+  roles: ["padre"],
+  canales: ["web"],
+  conAlumno: true,
+  async ejecutar(ctx, args, lecturas) {
+    const clave = args.alumno!;
+    const alumno = await alumnoPermitido(ctx, clave, lecturas);
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    const notas = (await lecturas.notas(clave.id, alumno.cursoId, { rol: ctx.rol, padreId: ctx.padreId })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+    const numericas = notas.map((n) => Number(n.nota)).filter((n) => Number.isFinite(n));
+    const promedio = numericas.length > 0 ? (numericas.reduce((t, n) => t + n, 0) / numericas.length).toFixed(1).replace(".", ",") : null;
+    return {
+      datos: {
+        alumno: clave.clave,
+        cantidadNotas: notas.length,
+        ...(promedio ? { promedio } : {}),
+        ultimasNotas: notas.slice(0, 8).map((n) => ({ evaluacion: n.evaluacion, fecha: formatearFecha(n.fecha), nota: n.nota })),
+      },
+    };
+  },
+};
+
+const CATEGORIAS: Record<string, string> = { academico: "académica", comportamiento: "de comportamiento", felicitacion: "felicitación", administrativo: "administrativa" };
+
+const observacionesDelAlumno: Herramienta = {
+  nombre: "observaciones_del_alumno",
+  descripcion: "Últimas observaciones que el instituto escribió sobre un alumno.",
+  roles: ["padre"],
+  canales: ["web"],
+  conAlumno: true,
+  async ejecutar(ctx, args, lecturas) {
+    const clave = args.alumno!;
+    await alumnoPermitido(ctx, clave, lecturas);
+    const todas = (await lecturas.observaciones(clave.id, { rol: ctx.rol, padreId: ctx.padreId })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+    return {
+      datos: {
+        alumno: clave.clave,
+        cantidadObservaciones: todas.length,
+        ultimas: todas.slice(0, 5).map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", texto: o.texto.slice(0, 300) })),
+      },
+    };
+  },
+};
+
+export const HERRAMIENTAS: Herramienta[] = [
+  misAlumnos,
+  buscarAlumno,
+  cuotasDelAlumno,
+  horarioDelAlumno,
+  asistenciasDelAlumno,
+  evaluacionesDelAlumno,
+  notasDelAlumno,
+  observacionesDelAlumno,
+  infoInstituto,
+  calendario,
+  ...HERRAMIENTAS_DEL_EQUIPO,
+];

@@ -183,7 +183,18 @@ suscribirWhatsapp(tablero, whatsappService);
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
 const llm = elegirLlmClient(leerEntornoLlm());
 const agenteRepository = new PrismaAgenteRepository(prisma);
-const agenteService = new AgenteService(llm, agenteRepository, new LecturasConServices(alumnoService, cursoService, cuotaService));
+const agenteService = new AgenteService(llm, agenteRepository, new LecturasConServices({
+    alumnoService,
+    cursoService,
+    cuotaService,
+    asistenciaService,
+    calificacionService,
+    observacionService,
+    cicloService,
+    configuracionService,
+    notificacionService,
+  }),
+);
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -193,6 +204,7 @@ suscribirDifusionDeCambios(tablero, canalEnVivo, new PrismaDestinatariosDeCambio
 export const container = {
   // Expuesto para la tarea periódica de cuotas (ver server.ts).
   cuotaService,
+  configuracionService,
   // Expuesto para la revisión diaria de las automatizaciones y para verificar sus reglas.
   automatizacionService,
   // Expuesto para las tareas periódicas de avisos y para verificar con fechas fijas.
@@ -243,6 +255,6 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
-  agenteController: new AgenteController(agenteService, padreService),
+  agenteController: new AgenteController(agenteService, padreService, profesorService),
   whatsappWebhookController: new WhatsappWebhookController(whatsappService, entornoWhatsapp),
 };

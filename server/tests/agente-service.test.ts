@@ -59,6 +59,18 @@ const ALUMNOS: AlumnoParaAgente[] = [
   { id: "al-ajeno", nombre: "Lucía", apellido: "Gómez", estado: "activo", padreId: "pa-2", cursoId: "cu-kids" },
 ];
 const LECTURAS: LecturasDelAgente = {
+  ahora: () => new Date("2026-12-11T15:00:00Z"),
+  instituto: async () => ({}),
+  calendario: async () => null,
+  asistencias: async () => [],
+  evaluacionesPublicadas: async () => [],
+  notas: async () => [],
+  observaciones: async () => [],
+  cursosDelProfesor: async () => [],
+  cursosDelCicloActivo: async () => [],
+  alumnosDelCurso: async () => [],
+  asistenciaPendiente: async () => [],
+  cobros: async () => ({ cuotas: [], pagos: [] }),
   alumnosDelResponsable: async (p) => ALUMNOS.filter((a) => a.padreId === p),
   alumnos: async () => ALUMNOS,
   alumno: async (id) => ALUMNOS.find((a) => a.id === id) ?? null,
@@ -100,11 +112,11 @@ describe("AgenteService.conversar", () => {
     // Prompt, contexto del día con sus alumnos (solo los propios), pregunta.
     assert.match((primero.mensajes[1] as { texto: string }).texto, /^Hoy es viernes 11\/12\/2026\. Alumnos a cargo: a1 Sofía\.$/);
     assert.doesNotMatch(JSON.stringify(primero.mensajes), /Lucía|al-sofia|pa-1/);
-    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno"]);
+    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario"]);
     assert.equal(primero.opciones?.maxTokens, 400);
 
     const segundo = llm.pedidos[1]!.mensajes;
-    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
+    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
 
     assert.equal(repo.usos.length, 1);
     assert.deepEqual({ ...repo.usos[0], duracionMs: 0 }, {
@@ -180,8 +192,8 @@ describe("AgenteService.conversar", () => {
     const { repo, servicio } = armar(llm);
     const { conversacionId } = await servicio.conversar(SECRETARIA, { mensaje: "¿Lucía Gómez debe algo?" });
     // Primera vuelta: solo buscar; después de encontrarla, también las que llevan alumno.
-    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno"]);
-    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno"]);
+    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
+    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
     assert.deepEqual(repo.conversaciones.get(conversacionId)!.claves, [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }]);
 
     const r = await servicio.conversar(SECRETARIA, { conversacionId, mensaje: "¿Y qué días cursa?" });

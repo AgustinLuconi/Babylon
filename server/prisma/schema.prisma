@@ -472,6 +472,11 @@ model Configuracion {
   whatsappHoraHasta     Int       @default(20)
   // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo). Mientras tanto los avisos esperan en la cola.
   whatsappSinSaldoDesde DateTime?
+  // Datos públicos del instituto que el asistente de IA contesta ("¿dónde queda?", "¿a qué hora atienden?"). null = sin cargar.
+  institutoDireccion    String?
+  institutoTelefono     String?
+  institutoHorario      String?
+  institutoEmail        String?
 }
 
 // Una sesión por inicio de sesión (por dispositivo). El token lleva su id (`sid`) y solo vale mientras la
