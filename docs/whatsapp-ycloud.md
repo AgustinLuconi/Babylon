@@ -111,3 +111,9 @@ seguidas YCloud lo pausa (`pending`): conviene mirar su estado en el panel despu
 - La lista "Envíos de WhatsApp" con el estado de cada mensaje (nunca muestra el teléfono completo) y el cartel "sin saldo".
 - Sin casilla de consentimiento (decisión del instituto): si una familia pide no recibir más avisos, se la bloquea desde la app del
   celular del instituto o ella bloquea el número en WhatsApp.
+
+## Webhook: pendiente para el VPS (2026-12-14)
+
+Durante las pruebas el webhook de YCloud apuntaba a un túnel de cloudflared (`trycloudflare.com`, URL efímera). **El túnel está cerrado y el endpoint está desactivado en la consola de YCloud**: hoy el sistema no recibe estados de entrega, mensajes de las familias ni avisos de Meta sobre la cuenta (`reviewed`, restricciones).
+
+Queda pendiente dejarlo fijo al desplegar en el VPS: un dominio con HTTPS (Caddy, el contenedor `web`), exponiendo hacia afuera solo `POST /api/whatsapp/webhook` (la firma `YCloud-Signature` es la autenticación), `TRUST_PROXY=1`, y recién entonces volver a activar el endpoint en YCloud con la dirección definitiva y el secreto en `YCLOUD_WEBHOOK_SECRET`.
