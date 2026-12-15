@@ -10,7 +10,7 @@ export const RUTAS_PERMITIDAS: Record<Rol, string[]> = {
   secretario: DEL_INSTITUTO,
   admin: [...DEL_INSTITUTO, "/usuarios", "/profesores", "/niveles", "/cursos-todos", "/reportes", "/configuracion", "/ciclos/pasar-de-anio"],
   profesor: ["/cursos", "/asistencia", "/calificaciones", "/observaciones", ...COMUNES],
-  padre: ["/mis-hijos", "/mis-hijos/calificaciones", "/mis-hijos/asistencia", "/mis-hijos/cuotas", "/mis-hijos/documentacion", "/chat", ...COMUNES],
+  padre: ["/mis-hijos", "/mis-hijos/calificaciones", "/mis-hijos/asistencia", "/mis-hijos/cuotas", "/mis-hijos/documentacion", "/mis-hijos/datos", "/chat", ...COMUNES],
 };
 
 // El legajo de un alumno: solo administración y secretaría, con un solo tramo después de /alumnos/.

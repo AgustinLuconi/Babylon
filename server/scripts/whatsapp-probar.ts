@@ -3,6 +3,9 @@
 //
 //   pnpm exec tsx scripts/whatsapp-probar.ts saldo
 //       Consulta el saldo de YCloud: confirma que la clave funciona. No manda nada.
+//   pnpm exec tsx scripts/whatsapp-probar.ts cuenta
+//       Estado de la cuenta de WhatsApp Business del número del instituto (revisión de Meta, verificación del negocio, método de
+//       pago, límite de mensajes, restricciones). Solo lee; no muestra nombres, números ni ids. No manda nada.
 //   pnpm exec tsx scripts/whatsapp-probar.ts plantillas
 //       Estado en YCloud de las 4 plantillas del sistema (no creada, PENDING, APPROVED, REJECTED y por qué). No manda nada.
 //   pnpm exec tsx scripts/whatsapp-probar.ts plantillas-crear [--confirmo]
@@ -24,7 +27,7 @@ import { MensajeroYCloud } from "../src/modules/whatsapp/whatsapp.mensajero.yclo
 import { CATEGORIA_DE_PLANTILLAS, IDIOMA_DE_PLANTILLAS, PLANTILLAS, textoDelMensaje } from "../src/modules/whatsapp/whatsapp.plantillas";
 import { PrismaEnvioWhatsappRepository } from "../src/modules/whatsapp/whatsapp.repository.prisma";
 
-const USO = "Uso: saldo | plantillas | plantillas-crear [--confirmo] | plantilla <549…> <nombre> [idioma] [parámetros…] | ventana <549…> | texto <549…> \"<texto>\"";
+const USO = "Uso: saldo | cuenta | plantillas | plantillas-crear [--confirmo] | plantilla <549…> <nombre> [idioma] [parámetros…] | ventana <549…> | texto <549…> \"<texto>\"";
 
 function salir(mensaje: string, codigo = 1): never {
   console.log(mensaje);
@@ -41,6 +44,30 @@ async function main(): Promise<void> {
   if (comando === "saldo") {
     const r = await ycloud.consultarSaldo();
     salir(r.ok ? `Clave correcta. Saldo: ${r.monto} ${r.moneda}` : `No se pudo consultar el saldo: ${r.motivo}`, r.ok ? 0 : 1);
+  }
+
+  if (comando === "cuenta") {
+    const remitente = await ycloud.cuentaDelRemitente();
+    if (!remitente.ok) salir(`No se pudo leer la cuenta de WhatsApp: ${remitente.motivo}`);
+    const r = await ycloud.consultarCuenta(remitente.wabaId);
+    if (!r.ok) salir(`No se pudo leer el estado de la cuenta: ${r.motivo}`);
+    const c = r.cuenta;
+    const v = (x: string | null) => x ?? "(sin dato)";
+    const filas: [string, string][] = [
+      ["Revisión de Meta (accountReviewStatus)", v(c.accountReviewStatus)],
+      ["Verificación del negocio (businessVerificationStatus)", v(c.businessVerificationStatus)],
+      ["Método de pago cargado (paymentMethodAttached)", c.paymentMethodAttached === null ? "(sin dato)" : c.paymentMethodAttached ? "sí" : "no"],
+      ["Id de facturación (primaryFundingId)", c.primaryFundingIdCargado ? "con valor" : "sin valor"],
+      ["Moneda (currency)", v(c.currency)],
+      ["Límite de mensajes (whatsappBusinessManagerMessagingLimit)", v(c.whatsappBusinessManagerMessagingLimit)],
+      ["Tipo de propiedad (ownershipType)", v(c.ownershipType)],
+      ["Portfolio del negocio (businessId)", c.businessIdCargado ? "con valor" : "sin valor"],
+      ["Decisión (decision)", v(c.decision)],
+      ["Baneo (banState / banDate)", `${v(c.banState)} / ${v(c.banDate)}`],
+      ["Violación (violationType)", v(c.violationType)],
+      ["Restricciones", c.restricciones.length === 0 ? "ninguna" : c.restricciones.map((x) => `${v(x.tipo)} hasta ${v(x.vence)}`).join("; ")],
+    ];
+    salir(filas.map(([k, x]) => `${k}: ${x}`).join("\n"), 0);
   }
 
   if (comando === "plantillas" || comando === "plantillas-crear") {

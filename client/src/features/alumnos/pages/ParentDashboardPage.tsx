@@ -15,6 +15,7 @@ import { useCalificacionesDeAlumno } from "@/features/calificaciones/hooks/useCa
 import { useNotasCierreDeAlumno } from "@/features/calificaciones/hooks/useNotasCierreDeAlumno";
 import { TIPO_EVALUACION_LABELS } from "@/features/calificaciones/types";
 import { AttendanceCalendar } from "@/features/asistencia/components/AttendanceCalendar";
+import { DatosPersonales } from "../components/DatosPersonales";
 import { HistorialDeCursos } from "../components/HistorialDeCursos";
 import { SelectorDeAnio } from "../components/SelectorDeAnio";
 import { useVistaDeCurso } from "../hooks/useVistaDeCurso";
@@ -40,6 +41,7 @@ const TABS = [
   { id: "attendance", label: "Asistencia", ruta: "/mis-hijos/asistencia" },
   { id: "fees", label: "Cuotas", ruta: "/mis-hijos/cuotas" },
   { id: "docs", label: "Docs", ruta: "/mis-hijos/documentacion" },
+  { id: "datos", label: "Datos", ruta: "/mis-hijos/datos" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -634,6 +636,8 @@ export default function ParentDashboardPage() {
           )}
         </div>
       )}
+
+      {tab === "datos" && kid && <DatosPersonales alumno={kid} propio={kid.vinculoResponsable === "propio"} />}
 
       {tab === "docs" && (
         <div className="space-y-4">

@@ -15,17 +15,17 @@ export function modoDelPanel(cursadas: { vinculoResponsable?: VinculoPadre }[]):
 const ETIQUETAS: Record<ModoDelPanel, EtiquetasDelPanel> = {
   hijos: {
     grupo: "Mi familia",
-    menu: { resumen: "Resumen", notas: "Calificaciones", asistencia: "Asistencia", cuotas: "Cuotas", documentacion: "Documentación", chat: "Mensajes" },
+    menu: { resumen: "Resumen", notas: "Calificaciones", asistencia: "Asistencia", cuotas: "Cuotas", documentacion: "Documentación", datos: "Datos personales", chat: "Mensajes" },
     subtituloDocumentacion: "Legajo digital de tu hijo/a",
   },
   propio: {
     grupo: "Mi cursada",
-    menu: { resumen: "Mi cursada", notas: "Mis notas", asistencia: "Mi asistencia", cuotas: "Mis cuotas", documentacion: "Mi documentación", chat: "Chat con el instituto" },
+    menu: { resumen: "Mi cursada", notas: "Mis notas", asistencia: "Mi asistencia", cuotas: "Mis cuotas", documentacion: "Mi documentación", datos: "Mis datos", chat: "Chat con el instituto" },
     subtituloDocumentacion: "Tu legajo digital",
   },
   mixto: {
     grupo: "Mi familia",
-    menu: { resumen: "Cursadas", notas: "Calificaciones", asistencia: "Asistencia", cuotas: "Cuotas", documentacion: "Documentación", chat: "Mensajes" },
+    menu: { resumen: "Cursadas", notas: "Calificaciones", asistencia: "Asistencia", cuotas: "Cuotas", documentacion: "Documentación", datos: "Datos personales", chat: "Mensajes" },
     subtituloDocumentacion: "Legajo digital de la cursada elegida",
   },
 };

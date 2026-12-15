@@ -47,6 +47,7 @@ const DESTINOS: Record<Rol, Record<string, Destino>> = {
     asistencia: d("/mis-hijos/asistencia", "asistencia de tus hijos"),
     cuotas: d("/mis-hijos/cuotas", "cuotas y pagos de tus hijos"),
     documentacion: d("/mis-hijos/documentacion", "autorización de imagen y documentos de tus hijos"),
+    datos: d("/mis-hijos/datos", "datos personales de tus hijos: DNI, domicilio, teléfono, email, observaciones médicas"),
     chat: d("/chat", "mensajes con el instituto"),
     ...COMUNES,
   },

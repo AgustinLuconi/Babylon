@@ -151,6 +151,33 @@ describe("MensajeroYCloud", () => {
     assert.equal(r.ok, false);
   });
 
+  test("consultarCuenta devuelve el estado sin nombres, números ni ids", async () => {
+    responder(200, {
+      id: "waba-1",
+      name: "Nombre del negocio",
+      businessName: "Razón social",
+      businessId: "1234567890",
+      primaryFundingId: "999888777",
+      accountReviewStatus: "PENDING",
+      businessVerificationStatus: "pending",
+      paymentMethodAttached: false,
+      currency: "USD",
+      whatsappBusinessManagerMessagingLimit: "TIER_250",
+      ownershipType: "CLIENT_OWNED",
+      restrictions: [{ restrictionType: "RESTRICTED_ADD_PHONE_NUMBER_ACTION", expiration: "2027-01-01T00:00:00Z" }],
+    });
+    const r = await ycloud().consultarCuenta("waba-1");
+    assert.equal(`${recibidos[0].metodo} ${recibidos[0].url}`, "GET /whatsapp/businessAccounts/waba-1");
+    assert.ok(r.ok);
+    assert.equal(r.cuenta.accountReviewStatus, "PENDING");
+    assert.equal(r.cuenta.paymentMethodAttached, false);
+    assert.equal(r.cuenta.primaryFundingIdCargado, true);
+    assert.equal(r.cuenta.whatsappBusinessManagerMessagingLimit, "TIER_250");
+    assert.deepEqual(r.cuenta.restricciones, [{ tipo: "RESTRICTED_ADD_PHONE_NUMBER_ACTION", vence: "2027-01-01T00:00:00Z" }]);
+    const texto = JSON.stringify(r.cuenta);
+    for (const sensible of ["Nombre del negocio", "Razón social", "1234567890", "999888777", "waba-1"]) assert.equal(texto.includes(sensible), false, sensible);
+  });
+
   test("cuentaDelRemitente encuentra la cuenta (WABA) del número del instituto", async () => {
     responder(200, { items: [{ phoneNumber: "+5491100000000", wabaId: "otra" }, { phoneNumber: REMITENTE, wabaId: "waba-1" }] });
     assert.deepEqual(await ycloud().cuentaDelRemitente(), { ok: true, wabaId: "waba-1" });

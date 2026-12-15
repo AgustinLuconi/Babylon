@@ -37,7 +37,8 @@ cd server && pnpm exec tsx scripts/_chat-editar.ts | python3 ../pruebas/bin/cheq
 
 # Un recorrido de navegador (levantar antes la API y Vite)
 bash pruebas/bin/api.sh start; bash pruebas/bin/client.sh start
-cd server && pnpm exec tsx scripts/_mundo-avisos.ts borrar && pnpm exec tsx scripts/_mundo-avisos.ts crear
+# (`crear` suma 2 cuotas vencidas de Tomasav y una pendiente de Lunaav para probar a mano; los recorridos usan `crear --sin-cuotas`)
+cd server && pnpm exec tsx scripts/_mundo-avisos.ts borrar && pnpm exec tsx scripts/_mundo-avisos.ts crear --sin-cuotas
 bash ../pruebas/bin/e2e.sh ../pruebas/recorridos/e2e-chat-editar.js | python3 ../pruebas/bin/chequear.py
 
 # Todos los recorridos de navegador (~10 minutos)

@@ -39,6 +39,23 @@ interface ErrorDeYCloud {
   error?: { status?: number; code?: string; message?: string; requestId?: string };
 }
 
+// Lo que el script muestra de la cuenta de WhatsApp Business (nombres de campo de la doc de YCloud; los ids, solo si están).
+export interface ResumenDeCuentaYCloud {
+  accountReviewStatus: string | null;
+  businessVerificationStatus: string | null;
+  paymentMethodAttached: boolean | null;
+  primaryFundingIdCargado: boolean;
+  currency: string | null;
+  whatsappBusinessManagerMessagingLimit: string | null;
+  ownershipType: string | null;
+  businessIdCargado: boolean;
+  decision: string | null;
+  banState: string | null;
+  banDate: string | null;
+  violationType: string | null;
+  restricciones: { tipo: string | null; vence: string | null }[];
+}
+
 // Adaptador de la API de YCloud (proveedor oficial de Meta; el número está en coexistencia con la app WhatsApp Business).
 // Usa el envío encolado (`POST /whatsapp/messages`): la respuesta solo dice que YCloud lo aceptó, lo demás llega por el webhook.
 // Solo `fetch`, sin dependencias. Nunca se guarda ni se loguea la clave ni la respuesta completa.
@@ -89,6 +106,36 @@ export class MensajeroYCloud implements Mensajero {
     const items = (r.cuerpo as { items?: { phoneNumber?: string; wabaId?: string }[] }).items ?? [];
     const propio = items.find((n) => n.phoneNumber === this.config.remitente);
     return propio?.wabaId ? { ok: true, wabaId: propio.wabaId } : { ok: false, motivo: `La cuenta de YCloud no tiene el número ${this.config.remitente} (YCLOUD_NUMERO_REMITENTE)` };
+  }
+
+  // Estado de la cuenta de WhatsApp Business (`GET /whatsapp/businessAccounts/{id}`), solo para revisarlo a mano desde el script.
+  // Devuelve únicamente campos que no son datos sensibles: ni nombres, ni números, ni el id de facturación (solo si tiene valor).
+  async consultarCuenta(wabaId: string): Promise<{ ok: true; cuenta: ResumenDeCuentaYCloud } | { ok: false; motivo: string }> {
+    const r = await this.leer(`/whatsapp/businessAccounts/${encodeURIComponent(wabaId)}`);
+    if (!r.ok) return r;
+    const c = r.cuerpo as Record<string, unknown>;
+    const texto = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+    const restricciones = Array.isArray(c.restrictions)
+      ? (c.restrictions as { restrictionType?: unknown; expiration?: unknown }[]).map((x) => ({ tipo: texto(x.restrictionType), vence: texto(x.expiration) }))
+      : [];
+    return {
+      ok: true,
+      cuenta: {
+        accountReviewStatus: texto(c.accountReviewStatus),
+        businessVerificationStatus: texto(c.businessVerificationStatus),
+        paymentMethodAttached: typeof c.paymentMethodAttached === "boolean" ? c.paymentMethodAttached : null,
+        primaryFundingIdCargado: texto(c.primaryFundingId) !== null,
+        currency: texto(c.currency),
+        whatsappBusinessManagerMessagingLimit: texto(c.whatsappBusinessManagerMessagingLimit),
+        ownershipType: texto(c.ownershipType),
+        businessIdCargado: texto(c.businessId) !== null,
+        decision: texto(c.decision),
+        banState: texto(c.banState),
+        banDate: texto(c.banDate),
+        violationType: texto(c.violationType),
+        restricciones,
+      },
+    };
   }
 
   // Estado de una plantilla (`GET /whatsapp/templates/{wabaId}/{name}/{language}`): PENDING, APPROVED, REJECTED… y, si Meta la

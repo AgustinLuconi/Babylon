@@ -21,7 +21,7 @@ describe("etiquetasDelPanel", () => {
   });
   test("adulto solo: en primera persona", () => {
     const e = etiquetasDelPanel("propio");
-    assert.deepEqual(e.menu, { resumen: "Mi cursada", notas: "Mis notas", asistencia: "Mi asistencia", cuotas: "Mis cuotas", documentacion: "Mi documentación", chat: "Chat con el instituto" });
+    assert.deepEqual(e.menu, { resumen: "Mi cursada", notas: "Mis notas", asistencia: "Mi asistencia", cuotas: "Mis cuotas", documentacion: "Mi documentación", datos: "Mis datos", chat: "Chat con el instituto" });
     assert.equal(e.grupo, "Mi cursada");
   });
   test("adulto con hijos: cursadas", () => {

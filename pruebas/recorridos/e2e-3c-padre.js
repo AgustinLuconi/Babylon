@@ -3,6 +3,7 @@
 // Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
+const { diasDeClases } = require("./_dias-de-clases");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = "http://localhost:5173";
 const API = "http://localhost:4000";
@@ -35,7 +36,7 @@ const pedir = (metodo, ruta, token, cuerpo) => fetch(`${API}${ruta}`, { method: 
   await ajeno.goto(`${BASE}/mis-hijos`);
   await asistencia.waitForTimeout(2000);
 
-  await pedir("POST", "/api/asistencia/masiva", await loginApi("profe"), { cursoId: "prueba-tmp-av-curso", fecha: new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10), registros: [{ alumnoId: "prueba-tmp-av-hijo1", estado: "presente" }, { alumnoId: "prueba-tmp-av-hijo2", estado: "presente" }] });
+  await pedir("POST", "/api/asistencia/masiva", await loginApi("profe"), { cursoId: "prueba-tmp-av-curso", fecha: diasDeClases(1)[0], registros: [{ alumnoId: "prueba-tmp-av-hijo1", estado: "presente" }, { alumnoId: "prueba-tmp-av-hijo2", estado: "presente" }] });
   await asistencia.waitForTimeout(1500);
   ok("asistencia: el registro nuevo entra resaltado", await asistencia.locator(".fila-entrando").count(), 1);
   ok("asistencia: mensaje con quién", await asistencia.locator("[data-mensaje-cambio]:has-text('Pruebaav tomó asistencia')").count(), 1);

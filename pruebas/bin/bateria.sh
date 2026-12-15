@@ -48,7 +48,7 @@ esac
 quiero() { [ "$SEL_MODO" = todo ] || { [ "$SEL_MODO" = seleccion ] && grep -qx -- "$1" <<<"$SELECCION"; }; }
 hay_recorridos() { [ "$SEL_MODO" = todo ] || { [ "$SEL_MODO" = seleccion ] && grep -q '^e2e-' <<<"$SELECCION"; }; }
 
-crear() { pnpm exec tsx scripts/_mundo-avisos.ts crear >/dev/null; }
+crear() { pnpm exec tsx scripts/_mundo-avisos.ts crear --sin-cuotas >/dev/null; }
 # Corre una prueba y resume su resultado en una línea. Si la prueba se cae (código de salida distinto de 0) lo dice como ERROR:
 # `chequear.py` solo cuenta las comprobaciones que llegaron a imprimirse y mostraría "0 mal" aunque la prueba no haya terminado.
 correr() {

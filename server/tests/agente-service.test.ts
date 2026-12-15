@@ -8,6 +8,7 @@ import { LlmNoDisponibleError, type HerramientaLlm, type LlmClient, type Mensaje
 import { FallbackLlmClient } from "../src/modules/agente/agente.llm.fallback";
 import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
 import type { AgenteRepository } from "../src/modules/agente/agente.repository";
+import { promptDelSistema } from "../src/modules/agente/agente.prompt";
 import { PresupuestoDeTokens } from "../src/modules/agente/agente.presupuesto";
 import { AgenteService, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
 
@@ -294,7 +295,7 @@ describe("navegación (Fase 3)", () => {
     const llm = new FakeLlmClient([texto("Hola.")]);
     await armar(llm).servicio.conversar(PADRE, { mensaje: "Hola" });
     const enumDelPadre = ((llm.pedidos[0]!.herramientas.find((h) => h.nombre === "navegar_a")!.parametros as { properties: { destino: { enum: string[] } } }).properties.destino.enum);
-    assert.deepEqual(enumDelPadre, ["inicio", "notas", "asistencia", "cuotas", "documentacion", "chat", "notificaciones", "mi_cuenta"]);
+    assert.deepEqual(enumDelPadre, ["inicio", "notas", "asistencia", "cuotas", "documentacion", "datos", "chat", "notificaciones", "mi_cuenta"]);
     const llm2 = new FakeLlmClient([texto("Hola.")]);
     await armar(llm2).servicio.conversar(SECRETARIA, { mensaje: "Hola" });
     const enumDeSecretaria = ((llm2.pedidos[0]!.herramientas.find((h) => h.nombre === "navegar_a")!.parametros as { properties: { destino: { enum: string[] } } }).properties.destino.enum);
@@ -574,5 +575,22 @@ describe("AgenteService: gasto de tokens y datos personales", () => {
     const r = await servicio.conversar(PADRE_DOS, { mensaje: "¿Cuál es el DNI de Tomasav?" });
     assert.match(r.respuesta, /no doy datos personales/);
     assert.equal(llm.pedidos.length, 1);
+  });
+});
+
+describe("AgenteService: datos personales en la web", () => {
+  test("el padre pide el DNI de un hijo: no llega al modelo, lo lleva a Datos personales", async () => {
+    const llm = new FakeLlmClient([pide("navegar_a", '{"destino":"datos"}'), texto("No doy datos personales por acá, pero podés verlos en Datos personales: te llevo.")]);
+    const { servicio } = armar(llm);
+    const r = await servicio.conversar(PADRE, { mensaje: "¿Cuál es el DNI de Sofía?" });
+    assert.deepEqual(r.acciones, [{ type: "navigate", path: "/mis-hijos/datos" }]);
+    assert.match(r.respuesta, /Datos personales/);
+  });
+
+  test("el prompt dice dónde verlos según el rol y el canal", () => {
+    assert.match(promptDelSistema("padre", "web"), /navegar_a con destino datos/);
+    assert.match(promptDelSistema("padre", "whatsapp"), /en la web del instituto, en Datos personales/);
+    assert.match(promptDelSistema("secretario", "web"), /abrir_legajo/);
+    assert.match(promptDelSistema("profesor", "web"), /No puedo darte esa información/);
   });
 });

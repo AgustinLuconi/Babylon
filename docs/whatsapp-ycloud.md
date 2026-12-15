@@ -22,7 +22,7 @@ Sin credenciales el sistema funciona igual y **solo registra** lo que enviaría 
 2. Cargarla en `server/.env` (o `deploy/api.env` en el servidor) como `YCLOUD_API_KEY`, junto con el número del instituto en
    formato E.164 en `YCLOUD_NUMERO_REMITENTE` (por ejemplo `+5493584123456`). Van **las dos o ninguna**: con una sola, la API no
    arranca. **La clave nunca se sube al repositorio ni se pega en un chat.**
-3. Probar la clave sin mandar nada: `cd server && pnpm exec tsx scripts/whatsapp-probar.ts saldo`.
+3. Probar la clave sin mandar nada: `cd server && pnpm exec tsx scripts/whatsapp-probar.ts saldo`. El estado de la cuenta ante Meta (revisión, método de pago, límite de mensajes, restricciones; sin nombres, números ni ids) se ve con `… whatsapp-probar.ts cuenta` (`GET /whatsapp/businessAccounts/{wabaId}`). En la doc de YCloud no existen los campos `messagingLimit` ni `isOnBizApp`: el límite es `whatsappBusinessManagerMessagingLimit` (por portfolio del negocio).
 
 ## 3. Saldo
 Los mensajes que inicia el sistema (plantillas) se cobran por mensaje entregado, del saldo de YCloud. **Sin saldo no sale nada**:

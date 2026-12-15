@@ -66,6 +66,7 @@ export const rutas = (
             <Route path="/mis-hijos/asistencia" element={<ParentDashboardPage />} />
             <Route path="/mis-hijos/cuotas" element={<ParentDashboardPage />} />
             <Route path="/mis-hijos/documentacion" element={<ParentDashboardPage />} />
+            <Route path="/mis-hijos/datos" element={<ParentDashboardPage />} />
             <Route path="/chat" element={<ChatPage />} />
           </Route>
         </Route>

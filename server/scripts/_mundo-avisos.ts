@@ -122,6 +122,9 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   await alumno(`${P}-hijo1`, "Tomasav", "99400011", `${P}-padre`, `${P}-curso`);
   await alumno(`${P}-hijo2`, "Lunaav", "99400012", `${P}-padre`, `${P}-curso`);
   await alumno(`${P}-alumno-ajeno`, "Ajenoav", "99400013", `${P}-ajeno`, `${P}-curso-multi`);
+  // Datos personales inventados para la pantalla "Datos personales" (Lunaav queda sin ellos: "Sin cargar"). No cuentan para
+  // "datos incompletos" (ese criterio no mira el domicilio ni las observaciones médicas).
+  await prisma.alumno.update({ where: { id: `${P}-hijo1` }, data: { direccion: "Calle de Prueba 123", observacionesMedicas: "Alergia al polen (dato de prueba)" } });
   return {
     cicloId: ciclo.id,
     admin: `${P}-admin`,
@@ -142,13 +145,28 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   };
 }
 
+// Cuotas para probar a mano (desde la consola, no en las baterías: varias cuentan cuotas y alertas del mundo): Tomasav con
+// las 2 últimas cuotas del ciclo vencidas y Lunaav con una pendiente de diciembre. El padre no tiene celular: una alerta de
+// deuda nunca sale por WhatsApp. Se borran con el mundo (limpiarMundo borra las cuotas de sus alumnos).
+export async function cargarCuotasDeDemostracion(prisma: PrismaClient, cicloId: string): Promise<void> {
+  const { anio } = await prisma.ciclo.findUniqueOrThrow({ where: { id: cicloId } });
+  const cuota = (alumno: string, mes: number, vencimiento: Date, estado: "vencida" | "pendiente") =>
+    prisma.cuota.create({
+      data: { id: `${alumno}-cuota-${mes}`, alumnoId: alumno, mes, anio, montoBase: 35_000, descuento: 0, montoFinal: 35_000, vencimiento, estado },
+    });
+  await cuota(`${P}-hijo1`, 10, new Date(Date.UTC(anio, 9, 10)), "vencida");
+  await cuota(`${P}-hijo1`, 11, new Date(Date.UTC(anio, 10, 10)), "vencida");
+  await cuota(`${P}-hijo2`, 12, new Date(Date.UTC(anio, 11, 31)), "pendiente");
+}
+
 // Desde la consola: tsx scripts/_mundo-avisos.ts crear|borrar|sincronizar (para las pruebas de la API y del navegador).
+// `crear` suma las cuotas de demostración; la batería usa `crear --sin-cuotas` (sus recorridos cuentan cuotas y alertas).
 if (require.main === module) {
   const prisma = new PrismaClient();
   const accion = process.argv[2];
   const tarea =
     accion === "crear"
-      ? crearMundo(prisma)
+      ? crearMundo(prisma).then((m) => (process.argv.includes("--sin-cuotas") ? undefined : cargarCuotasDeDemostracion(prisma, m.cicloId)))
       : accion === "sincronizar"
         ? import("../src/container").then(({ container }) => container.notificacionService.sincronizarTodo())
         : limpiarMundo(prisma);
