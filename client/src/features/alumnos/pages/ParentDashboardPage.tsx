@@ -379,7 +379,7 @@ export default function ParentDashboardPage() {
               </div>
             )}
 
-            <Panel title="Últimas calificaciones">
+            <Panel title="Últimas calificaciones" className={observaciones && observaciones.length > 0 ? "" : "lg:col-span-2"}>
               {(!calificaciones || calificaciones.length === 0) && (
                 <p className="px-5 py-6 text-center text-sm text-muted-foreground">Todavía no hay notas publicadas.</p>
               )}

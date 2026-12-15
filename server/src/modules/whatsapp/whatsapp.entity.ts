@@ -67,3 +67,27 @@ export interface FranjaHoraria {
   horaDesde: number;
   horaHasta: number;
 }
+
+// Un aviso de YCloud sobre el estado de la cuenta de WhatsApp (los eventos `whatsapp.business_account.updated` y `.reviewed`). Solo
+// guarda lo que describe la cuenta: nunca teléfonos, nombres ni el id de la cuenta.
+export interface RestriccionDeCuenta {
+  tipo: string;
+  // Cuándo termina; null si Meta no lo informó.
+  vence: Date | null;
+}
+export interface EventoDeCuentaWhatsapp {
+  // El id del evento de YCloud: uno repetido (YCloud reintenta) no se guarda dos veces.
+  id: string;
+  tipo: "whatsapp.business_account.updated" | "whatsapp.business_account.reviewed";
+  // `updateEvent` (ACCOUNT_RESTRICTION, ACCOUNT_VIOLATION, DISABLED_UPDATE); null en un `reviewed`.
+  evento: string | null;
+  accountReviewStatus: string | null;
+  // APPROVED o REJECTED (solo en `reviewed`).
+  decision: string | null;
+  restricciones: RestriccionDeCuenta[];
+  violationType: string | null;
+  banState: string | null;
+  // Meta la manda como texto legible en inglés ("September 19, 2024"), no como fecha: se guarda tal cual.
+  banDate: string | null;
+  momento: Date;
+}

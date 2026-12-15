@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { LogOut, Menu, Moon, Sparkles, Sun, X } from "lucide-react";
 import { Avatar } from "@/core/components/ui/avatar";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ROL_LABELS } from "@/features/auth/types";
@@ -8,6 +8,7 @@ import { useThemeStore } from "@/core/store/themeStore";
 import { AREA_POR_ROL, navPorRol } from "./nav";
 import { obtenerTituloPagina } from "./pageTitles";
 import { useEtiquetasDelPanel } from "@/features/alumnos/hooks/useModoDelPanel";
+import { AsistentePanel } from "@/features/agente/components/AsistentePanel";
 import { GlobalSearch } from "./GlobalSearch";
 import { MenuDeUsuario } from "./MenuDeUsuario";
 import { NotificationBell } from "./NotificationBell";
@@ -125,6 +126,7 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
 
 export function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [asistenteAbierto, setAsistenteAbierto] = useState(false);
   const { usuario } = useAuth();
   const { pathname } = useLocation();
   const etiquetasDelPanel = useEtiquetasDelPanel();
@@ -158,6 +160,7 @@ export function AppLayout() {
       <ProteccionSinGuardar />
       <CambiosEnVivo />
       <MensajesDeCambios />
+      <AsistentePanel abierto={asistenteAbierto} onCerrar={() => setAsistenteAbierto(false)} />
       <aside className="fixed left-0 top-0 z-30 hidden h-screen w-[244px] shrink-0 md:flex">
         <SidebarContent />
       </aside>
@@ -200,6 +203,17 @@ export function AppLayout() {
           {puedeBuscar && <GlobalSearch />}
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAsistenteAbierto((abierto) => !abierto)}
+              aria-label="Asistente"
+              aria-expanded={asistenteAbierto}
+              data-asistente="abrir"
+              className="flex items-center gap-1.5 rounded px-2 py-1.5 text-[12.5px] text-muted-foreground hover:bg-muted"
+            >
+              <Sparkles size={16} />
+              <span className="hidden sm:inline">Asistente</span>
+            </button>
             <NotificationBell />
             <MenuDeUsuario />
           </div>

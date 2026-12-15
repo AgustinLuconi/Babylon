@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { traducirErrorDeEscritura } from "../../core/adapters/prismaErrores";
 import type { Cambios } from "../../core/ports";
-import type { DireccionMensaje, EnvioWhatsapp, EstadoEnvio, MensajeWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
+import type { DireccionMensaje, EnvioWhatsapp, EstadoEnvio, EventoDeCuentaWhatsapp, MensajeWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
 import type { CandidatoARecordar, EnvioConNombres, EnvioWhatsappRepository, EventoPendiente, GastoDeWhatsapp } from "./whatsapp.repository";
 
 type Fila = Awaited<ReturnType<PrismaClient["envioWhatsapp"]["findUniqueOrThrow"]>>;
@@ -273,6 +273,34 @@ export class PrismaEnvioWhatsappRepository implements EnvioWhatsappRepository {
   async borrarEventosProcesadosAntesDe(limite: Date, tx?: unknown): Promise<number> {
     const { count } = await this.client(tx).eventoWhatsapp.deleteMany({ where: { procesadoEn: { lt: limite } } });
     return count;
+  }
+
+  async registrarEventoDeCuenta(e: EventoDeCuentaWhatsapp, tx?: unknown): Promise<boolean> {
+    const restricciones = e.restricciones.map((r) => ({ tipo: r.tipo, vence: r.vence ? r.vence.toISOString() : null }));
+    const { count } = await this.client(tx).eventoDeCuentaWhatsapp.createMany({
+      data: [{ id: e.id, tipo: e.tipo, evento: e.evento, accountReviewStatus: e.accountReviewStatus, decision: e.decision, restricciones, violationType: e.violationType, banState: e.banState, banDate: e.banDate, momento: e.momento }],
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
+  async ultimosEventosDeCuenta(limite: number, tx?: unknown): Promise<EventoDeCuentaWhatsapp[]> {
+    const filas = await this.client(tx).eventoDeCuentaWhatsapp.findMany({ orderBy: [{ momento: "desc" }, { creadoEn: "desc" }], take: limite });
+    return filas.map((f) => ({
+      id: f.id,
+      tipo: f.tipo as EventoDeCuentaWhatsapp["tipo"],
+      evento: f.evento,
+      accountReviewStatus: f.accountReviewStatus,
+      decision: f.decision,
+      restricciones: (Array.isArray(f.restricciones) ? f.restricciones : []).flatMap((r) => {
+        const o = r as { tipo?: unknown; vence?: unknown };
+        return typeof o.tipo === "string" ? [{ tipo: o.tipo, vence: typeof o.vence === "string" ? new Date(o.vence) : null }] : [];
+      }),
+      violationType: f.violationType,
+      banState: f.banState,
+      banDate: f.banDate,
+      momento: f.momento,
+    }));
   }
 
   async registrarMensaje(m: MensajeWhatsapp, tx?: unknown): Promise<boolean> {

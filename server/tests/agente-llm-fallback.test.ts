@@ -30,14 +30,25 @@ describe("FallbackLlmClient", () => {
     });
   }
 
-  for (const motivo of ["pedido", "credenciales"] as const) {
-    test(`"${motivo}" no pasa al siguiente: se propaga`, async () => {
-      const b = new FakeLlmClient([ok("b")], "b");
-      const c = new FallbackLlmClient([new FakeLlmClient([err(motivo)], "a"), b]);
-      await assert.rejects(pedir(c), (e: unknown) => e instanceof LlmNoDisponibleError && e.motivo === motivo);
-      assert.equal(b.pedidos.length, 0);
-    });
-  }
+  test("credenciales rotas no pasan al siguiente: se propagan", async () => {
+    const b = new FakeLlmClient([ok("b")], "b");
+    const c = new FallbackLlmClient([new FakeLlmClient([err("credenciales")], "a"), b]);
+    await assert.rejects(pedir(c), (e: unknown) => e instanceof LlmNoDisponibleError && e.motivo === "credenciales");
+    assert.equal(b.pedidos.length, 0);
+  });
+
+  test("un pedido rechazado (400) prueba con el siguiente sin enfriar al que lo rechazó", async () => {
+    const a = new FakeLlmClient([err("pedido"), ok("a2")], "a");
+    const b = new FakeLlmClient([ok("b")], "b");
+    const c = new FallbackLlmClient([a, b]);
+    assert.equal((await pedir(c)).texto, "b");
+    assert.equal((await pedir(c)).texto, "a2"); // no quedó enfriado
+  });
+
+  test("si todos rechazan el pedido, se informa como pedido (no como caída)", async () => {
+    const c = new FallbackLlmClient([new FakeLlmClient([err("pedido")], "a"), new FakeLlmClient([err("pedido")], "b")]);
+    await assert.rejects(pedir(c), (e: unknown) => e instanceof LlmNoDisponibleError && e.motivo === "pedido");
+  });
 
   test("la cancelación del que llama no pasa al siguiente ni enfría", async () => {
     const cancelacion = Object.assign(new Error("aborted"), { name: "AbortError" });

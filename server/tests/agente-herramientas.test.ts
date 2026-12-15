@@ -52,11 +52,11 @@ function lecturas(extra: Partial<LecturasDelAgente> = {}): LecturasDelAgente & {
     asistenciaPendiente: async () => ["Falta tomar asistencia de Kids 2 del 09/12."],
     cobros: async () => ({
       cuotas: [
-        { mes: 12, anio: 2026, estado: "pagada", montoFinal: 25000 },
-        { mes: 12, anio: 2026, estado: "pagada", montoFinal: 22500 },
-        { mes: 12, anio: 2026, estado: "pendiente", montoFinal: 25000 },
-        { mes: 11, anio: 2026, estado: "vencida", montoFinal: 25000 },
-        { mes: 10, anio: 2026, estado: "vencida", montoFinal: 25000 },
+        { alumnoId: "al-sofia", mes: 12, anio: 2026, estado: "pagada", montoFinal: 25000 },
+        { alumnoId: "al-mateo", mes: 12, anio: 2026, estado: "pagada", montoFinal: 22500 },
+        { alumnoId: "al-otro", mes: 12, anio: 2026, estado: "pendiente", montoFinal: 25000 },
+        { alumnoId: "al-sofia", mes: 11, anio: 2026, estado: "vencida", montoFinal: 25000 },
+        { alumnoId: "al-sofia", mes: 10, anio: 2026, estado: "vencida", montoFinal: 25000 },
       ],
       pagos: [
         { fechaPago: new Date(Date.UTC(2026, 11, 2)), monto: 25000 },
@@ -95,6 +95,7 @@ const SECRETARIA: ContextoDelAgente = { canal: "web", rol: "secretario", usuario
 const PROFESOR: ContextoDelAgente = { canal: "web", rol: "profesor", usuarioId: "us-5", profesorId: "pr-1", alumnos: [] };
 const nombres = (ctx: ContextoDelAgente) => herramientasDisponibles(HERRAMIENTAS, ctx).map((h) => h.nombre);
 
+const NOTA_SIN_DATO = "Los datos en sinDato todavía no están cargados: decilo así, no es un dato que se niegue.";
 describe("claves cortas", () => {
   test("numeración seguida, nombre de pila y sin repetir un alumno ya conocido", () => {
     const a = asignarClaves([], [{ id: "x", nombre: "Sofía Belén" }, { id: "y", nombre: "Mateo" }]);
@@ -118,8 +119,9 @@ describe("qué herramientas se ofrecen", () => {
       "observaciones_del_alumno",
       "info_instituto",
       "calendario",
+      "navegar_a",
     ]);
-    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
+    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a"]);
     assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), [
       "buscar_alumno",
       "cuotas_del_alumno",
@@ -128,8 +130,10 @@ describe("qué herramientas se ofrecen", () => {
       "calendario",
       "alumnos_del_curso",
       "resumen_cobros_mes",
+      "navegar_a",
+      "abrir_legajo",
     ]);
-    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente"]);
+    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente", "navegar_a"]);
   });
 
   test("por WhatsApp: sin nombres de alumnos de otros ni textos libres (observaciones y notas son solo de la web)", () => {
@@ -153,7 +157,7 @@ describe("qué herramientas se ofrecen", () => {
     const d = definicionParaElModelo(h, PADRE);
     assert.deepEqual(d.parametros, {
       type: "object",
-      properties: { alumno: { type: "string", enum: ["a1", "a2"] } },
+      properties: { alumno: { type: "string", enum: ["a1", "a2", "todos"] } },
       required: ["alumno"],
       additionalProperties: false,
     });
@@ -176,7 +180,7 @@ describe("ejecutarHerramienta", () => {
 
   test("horario: días con tilde, horas y aula; nada de ids", async () => {
     const r = await ejecutarHerramienta(HERRAMIENTAS, PADRE, "horario_del_alumno", '{"alumno":"a2"}', lecturas());
-    assert.deepEqual(JSON.parse(r.contenido), { alumno: "a2", curso: "Kids 2", nivel: "Kids", aula: "Aula 2", cantidadClasesPorSemana: 1, clases: ["miércoles 17:00 a 18:30"] });
+    assert.deepEqual(JSON.parse(r.contenido), { alumno: "a2", nombre: "Mateo", curso: "Kids 2", nivel: "Kids", aula: "Aula 2", cantidadClasesPorSemana: 1, clases: ["miércoles 17:00 a 18:30"] });
   });
 
   test("mis_alumnos: clave, nombre de pila y curso", async () => {
@@ -256,11 +260,11 @@ describe("herramientas de la Fase 2b", () => {
 
   test("info_instituto: lo cargado, lo que falta, y el teléfono y el email como datos públicos", async () => {
     const { datos, r } = await dato(PADRE, "info_instituto");
-    assert.deepEqual(datos, { direccion: "Calle 123", telefono: "351 555-1234", email: "info@babylon.test", sinDato: ["horarioDeAtencion"] });
+    assert.deepEqual(datos, { direccion: "Calle 123", telefono: "351 555-1234", email: "info@babylon.test", sinDato: ["horarioDeAtencion"], nota: NOTA_SIN_DATO });
     assert.ok(r.resultado === "ok");
     assert.deepEqual(r.resultado === "ok" && r.publicos, ["351 555-1234", "info@babylon.test"]);
     const vacio = await dato(PADRE, "info_instituto", "{}", { instituto: async () => ({}) });
-    assert.deepEqual(vacio.datos, { sinDato: ["direccion", "telefono", "horarioDeAtencion", "email"] });
+    assert.deepEqual(vacio.datos, { sinDato: ["direccion", "telefono", "horarioDeAtencion", "email"], nota: NOTA_SIN_DATO });
     assert.deepEqual(vacio.r.resultado === "ok" && vacio.r.publicos, []);
   });
 
@@ -344,6 +348,8 @@ describe("herramientas de la Fase 2b", () => {
     assert.equal(datos.totalCobradoEnElMes, "$47.500");
     assert.equal(datos.cantidadCuotasVencidasEnTotal, 2);
     assert.equal(datos.totalVencidoEnTotal, "$50.000");
+    // Las dos vencidas son del mismo alumno: debe una sola persona.
+    assert.equal(datos.cantidadAlumnosConDeuda, 1);
     assert.equal((await ejecutarHerramienta(HERRAMIENTAS, PADRE, "resumen_cobros_mes", "{}", lecturas())).resultado, "denegado");
   });
 });
@@ -351,4 +357,35 @@ describe("herramientas de la Fase 2b", () => {
 test("formatos", () => {
   assert.equal(formatearMonto(125000), "$125.000");
   assert.equal(formatearFecha(new Date(Date.UTC(2026, 0, 5))), "05/01");
+});
+
+describe("navegar_a: solo pantallas del rol, cada una con lo que contiene", () => {
+  const def = (ctx: typeof SECRETARIA) => {
+    const h = herramientasDisponibles(HERRAMIENTAS, ctx).find((x) => x.nombre === "navegar_a")!;
+    return definicionParaElModelo(h, ctx).parametros as { properties: { destino: { enum: string[]; description: string } } };
+  };
+
+  test("secretaría no ve configuración ni reportes, y cada pantalla trae su descripción", () => {
+    const { enum: claves, description } = def(SECRETARIA).properties.destino;
+    assert.ok(!claves.includes("configuracion") && !claves.includes("reportes"));
+    assert.match(description, /cuotas: cuotas de todos los alumnos y cobros/);
+    assert.match(description, /mi_cuenta: datos de tu cuenta y sesiones abiertas/);
+    for (const c of claves) assert.match(description, new RegExp(`${c}: \\S`), c);
+  });
+
+  test("pedir configuración como secretaría se deniega (no hay otra pantalla parecida a la que llevarla)", async () => {
+    const r = await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "navegar_a", '{"destino":"configuracion"}', lecturas());
+    assert.equal(r.resultado, "error");
+  });
+
+  test("el administrador sí tiene configuración y reportes; el profesor no tiene cuotas", () => {
+    const admin = def({ ...SECRETARIA, rol: "admin" }).properties.destino;
+    assert.ok(admin.enum.includes("configuracion") && admin.enum.includes("reportes"));
+    assert.match(admin.description, /reportes: reportes académicos y financieros/);
+    assert.ok(!def(PROFESOR).properties.destino.enum.includes("cuotas"));
+  });
+
+  test("la documentación del padre aclara que es de autorizaciones y documentos (no de datos del instituto)", () => {
+    assert.match(def(PADRE as never).properties.destino.description, /documentacion: autorización de imagen y documentos de tus hijos/);
+  });
 });

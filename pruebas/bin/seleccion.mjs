@@ -24,7 +24,7 @@ export const AREAS_DE_MODULO = {
 
 // Carpeta de feature del client → áreas que activa.
 export const AREAS_DE_FEATURE = {
-  alumnos: ["alumnos"], asistencia: ["asistencia"], auth: ["usuarios", "sesiones"], automatizaciones: ["automatizaciones"],
+  agente: ["agente"], alumnos: ["alumnos"], asistencia: ["asistencia"], auth: ["usuarios", "sesiones"], automatizaciones: ["automatizaciones"],
   calificaciones: ["calificaciones"], cambios: ["cambios-en-vivo"], chats: ["chats"], ciclos: ["ciclos"],
   configuracion: ["configuracion"], cuenta: ["sesiones", "notificaciones"], cuotas: ["cuotas"], cursos: ["cursos"],
   dashboard: ["reportes"], documentos: ["documentos"], niveles: ["niveles"], notificaciones: ["notificaciones"],

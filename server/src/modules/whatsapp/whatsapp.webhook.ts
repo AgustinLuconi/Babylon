@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { MensajeWhatsapp } from "./whatsapp.entity";
+import type { EventoDeCuentaWhatsapp, MensajeWhatsapp, RestriccionDeCuenta } from "./whatsapp.entity";
 
 const LARGO_MAXIMO_DEL_MOTIVO = 200;
 const LARGO_MAXIMO_DEL_TEXTO = 4096;
@@ -58,6 +58,45 @@ function textoDelMensaje(m: Record<string, unknown>): string | null {
   return cuerpo ? cuerpo.slice(0, LARGO_MAXIMO_DEL_TEXTO) : null;
 }
 
+// `updateEvent` que cuentan algo del estado de la cuenta; el resto (precios internacionales, capacidades…) no interesa.
+const EVENTOS_DE_CUENTA = ["ACCOUNT_RESTRICTION", "ACCOUNT_VIOLATION", "DISABLED_UPDATE"];
+const corto = (x: unknown, max: number): string | null => {
+  const t = texto(x);
+  return t ? t.replace(/\s+/g, " ").slice(0, max) : null;
+};
+
+// Los avisos de la cuenta (formato de la documentación de YCloud): los datos van dentro de `whatsappBusinessAccount`. Se toma solo
+// lo que describe el estado; el id de la cuenta y el nombre del negocio no se guardan.
+function interpretarEventoDeCuenta(tipo: EventoDeCuentaWhatsapp["tipo"], cuerpo: Record<string, unknown>): EventoInterpretado {
+  const id = texto(cuerpo.id);
+  const cuenta = cuerpo.whatsappBusinessAccount;
+  if (!id || id.length > 128 || !esObjeto(cuenta)) return { tipo: "ignorar" };
+  const evento = tipo === "whatsapp.business_account.updated" ? corto(cuenta.updateEvent, 60) : null;
+  if (tipo === "whatsapp.business_account.updated" && (!evento || !EVENTOS_DE_CUENTA.includes(evento))) return { tipo: "ignorar" };
+  const restricciones: RestriccionDeCuenta[] = Array.isArray(cuenta.restrictions)
+    ? cuenta.restrictions.filter(esObjeto).flatMap((r) => {
+        const t = corto(r.restrictionType, 80);
+        return t ? [{ tipo: t, vence: fecha(r.expiration) }] : [];
+      })
+    : [];
+  const decision = texto(cuenta.decision);
+  return {
+    tipo: "cuenta",
+    evento: {
+      id,
+      tipo,
+      evento,
+      accountReviewStatus: corto(cuenta.accountReviewStatus, 30),
+      decision: decision === "APPROVED" || decision === "REJECTED" ? decision : null,
+      restricciones,
+      violationType: corto(cuenta.violationType, 80),
+      banState: corto(cuenta.banState, 30),
+      banDate: corto(cuenta.banDate, 40),
+      momento: fecha(cuerpo.createTime) ?? new Date(),
+    },
+  };
+}
+
 export type EstadoInformado = "entregado" | "leido" | "fallido";
 
 export type EventoInterpretado =
@@ -75,6 +114,7 @@ export type EventoInterpretado =
       categoriaDePrecio: string | null;
     }
   | { tipo: "mensaje"; mensaje: MensajeWhatsapp }
+  | { tipo: "cuenta"; evento: EventoDeCuentaWhatsapp }
   | { tipo: "ignorar" };
 
 // Qué significa un evento para el sistema. Cualquier cosa que no tenga el formato esperado se ignora (no es un error: YCloud
@@ -82,10 +122,14 @@ export type EventoInterpretado =
 //  - `whatsapp.message.updated`: estado de un mensaje nuestro. `accepted` y `sent` no cambian nada (el envío ya figura como
 //    enviado); el precio se toma solo cuando es definitivo (entregado o leído).
 //  - `whatsapp.inbound_message.received`: una familia escribió (abre la ventana de 24 h). Se guarda; nunca se responde solo.
+//  - `whatsapp.business_account.updated` / `.reviewed`: avisos de Meta sobre la cuenta (revisión, restricciones, baneo). Se guardan
+//    para que el administrador vea el último estado conocido; no disparan nada.
 //  - `whatsapp.smb.message.echoes`: lo que el instituto escribió a mano desde la app del celular. Se guarda como eco y no
 //    dispara nada: el sistema nunca le contesta a un eco.
 export function interpretarEvento(tipo: string, cuerpo: unknown): EventoInterpretado {
   if (!esObjeto(cuerpo)) return { tipo: "ignorar" };
+
+  if (tipo === "whatsapp.business_account.updated" || tipo === "whatsapp.business_account.reviewed") return interpretarEventoDeCuenta(tipo, cuerpo);
 
   if (tipo === "whatsapp.message.updated" && esObjeto(cuerpo.whatsappMessage)) {
     const m = cuerpo.whatsappMessage;

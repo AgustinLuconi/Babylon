@@ -81,6 +81,8 @@ import { AgenteController } from "./modules/agente/agente.controller";
 import { LecturasConServices } from "./modules/agente/agente.lecturas";
 import { PrismaAgenteRepository } from "./modules/agente/agente.repository.prisma";
 import { AgenteService } from "./modules/agente/agente.service";
+import { PresupuestoDeTokens } from "./modules/agente/agente.presupuesto";
+import { enteroDeEntorno } from "./core/middlewares/limitesDePedidos";
 
 import { PrismaObservacionRepository } from "./modules/observaciones/observacion.repository.prisma";
 import { ObservacionService } from "./modules/observaciones/observacion.service";
@@ -194,6 +196,8 @@ const agenteService = new AgenteService(llm, agenteRepository, new LecturasConSe
     configuracionService,
     notificacionService,
   }),
+  undefined,
+  { presupuesto: new PresupuestoDeTokens(enteroDeEntorno("AGENTE_TOKENS_POR_MINUTO", 16_000, 1_000, 1_000_000)) },
 );
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));

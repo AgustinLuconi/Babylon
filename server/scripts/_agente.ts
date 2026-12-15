@@ -67,7 +67,7 @@ async function borrarLoDelAgente() {
     const devuelto = llm2.pedidos.flatMap((p) => p.mensajes.filter((x) => x.rol === "herramienta"));
     ok("el modelo no recibió nada del alumno ajeno", si(/Ajenoav|Kids|curso/.test(JSON.stringify(devuelto))), "no");
 
-    const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: USUARIO_PADRE }, orderBy: { creadoEn: "asc" } });
+    const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: USUARIO_PADRE, herramienta: { not: "uso_de_tokens" } }, orderBy: { creadoEn: "asc" } });
     ok("auditoría del responsable", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(", "), "cuotas_del_alumno:ok, horario_del_alumno:ok, cuotas_del_alumno:denegado, buscar_alumno:denegado");
     ok("la auditoría guarda claves, no ids ni DNI", si(/prueba-tmp-av|9940001/.test(JSON.stringify(usos.map((u) => u.argumentos)))), "no");
 

@@ -12,7 +12,8 @@ export interface OpcionesFallback {
 
 // Prueba los clientes en orden. Ante un error transitorio (límite, error del servidor, tiempo agotado, red) enfría ese cliente
 // y sigue con el próximo; un error del pedido o de credenciales se propaga (en otro proveedor fallaría igual o escondería una
-// configuración rota), y una cancelación del que llama también.
+// configuración rota), salvo un pedido rechazado (400), que se prueba con el siguiente sin enfriar; y una cancelación del que llama
+// también se propaga.
 export class FallbackLlmClient implements LlmClient {
   readonly nombre: string;
   private readonly enfriadoHasta = new Map<LlmClient, number>();
@@ -42,6 +43,13 @@ export class FallbackLlmClient implements LlmClient {
         this.enfriadoHasta.delete(cliente);
         return { ...respuesta, eslabon: respuesta.eslabon ?? cliente.nombre };
       } catch (error) {
+        // Un pedido que un proveedor rechaza (400: p. ej. el modelo pidió una herramienta que no existe) puede salir bien con otro
+        // modelo: se prueba el siguiente sin enfriar a este (la próxima pregunta es otra). Las credenciales rotas sí se propagan.
+        if (error instanceof LlmNoDisponibleError && error.motivo === "pedido") {
+          this.opciones.alCambiar?.(cliente.nombre, error.motivo);
+          ultimo = error;
+          continue;
+        }
         if (!esTransitorio(error)) throw error;
         const espera = Math.min(error.esperarMs ?? this.enfriamientoMs, this.maxEnfriamientoMs);
         this.enfriadoHasta.set(cliente, this.ahora() + espera);

@@ -512,6 +512,7 @@ enum TipoNotificacion {
   mensajes_instituto
   datos_incompletos
   descuento_hermanos_instituto
+  whatsapp_cuenta
   descuento_hermanos
   ciclo_por_cerrar
   alumno_con_deuda
@@ -638,6 +639,23 @@ model EventoWhatsapp {
   error       String?
 
   @@index([procesadoEn, recibidoEn])
+}
+
+// Avisos de YCloud sobre la cuenta de WhatsApp (revisión de Meta, restricciones, baneo). Sin datos personales ni el id de la cuenta.
+model EventoDeCuentaWhatsapp {
+  id                  String   @id
+  tipo                String
+  evento              String?
+  accountReviewStatus String?
+  decision            String?
+  restricciones       Json     @default("[]")
+  violationType       String?
+  banState            String?
+  banDate             String?
+  momento             DateTime
+  creadoEn            DateTime @default(now())
+
+  @@index([momento])
 }
 
 // Mensajes que no salen del buzón de avisos: los que escriben las familias (`entrante`), los que escribe el instituto desde la

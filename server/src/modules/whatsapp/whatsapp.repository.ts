@@ -1,5 +1,5 @@
 import type { Cambios, Repository } from "../../core/ports";
-import type { EnvioWhatsapp, EstadoEnvio, MensajeWhatsapp, ReglaDeFamilia } from "./whatsapp.entity";
+import type { EnvioWhatsapp, EstadoEnvio, EventoDeCuentaWhatsapp, MensajeWhatsapp, ReglaDeFamilia } from "./whatsapp.entity";
 
 export type EnvioConNombres = EnvioWhatsapp & { alumnoNombre: string | null; responsableNombre: string | null };
 
@@ -72,6 +72,12 @@ export interface EnvioWhatsappRepository extends Repository<EnvioWhatsapp> {
   // Suma un intento y guarda el error; con `abandonar` queda como procesado (no se vuelve a intentar) pero conserva el error.
   marcarEventoConError(id: string, error: string, abandonar: boolean, ahora: Date, tx?: unknown): Promise<void>;
   borrarEventosProcesadosAntesDe(limite: Date, tx?: unknown): Promise<number>;
+
+  // ── Estado de la cuenta (entidad secundaria `EventoDeCuentaWhatsapp`) ──
+  // Guarda el aviso si no estaba (por su id). true si es nuevo.
+  registrarEventoDeCuenta(evento: EventoDeCuentaWhatsapp, tx?: unknown): Promise<boolean>;
+  // Los más nuevos primero.
+  ultimosEventosDeCuenta(limite: number, tx?: unknown): Promise<EventoDeCuentaWhatsapp[]>;
 
   // ── Mensajes fuera del buzón (entidad secundaria `MensajeWhatsapp`) ──
   // Guarda el mensaje si no estaba (por su id). true si es nuevo.

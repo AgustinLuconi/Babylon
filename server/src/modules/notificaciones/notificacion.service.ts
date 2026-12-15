@@ -3,7 +3,7 @@ import { alConfirmar } from "../../core/alConfirmar";
 import { EntityNotFoundError, ValidationError } from "../../core/errors";
 import type { CanalEnVivo, Rol, UnitOfWork } from "../../core/ports";
 import type { CambioDeDescuento } from "../alumnos/alumno.eventos";
-import type { CriteriosDeAvisos } from "./notificacion.criterios";
+import type { AvisoDeCuentaDeWhatsapp, CriteriosDeAvisos } from "./notificacion.criterios";
 import type {
   AvisoEsperado,
   Destinatario,
@@ -104,6 +104,10 @@ export class NotificacionService {
 
   async descuentoCambiado(cambios: CambioDeDescuento[], tx: unknown, ahora: Date = new Date()): Promise<void> {
     await this.registrarEventos(await this.criterios.descuentoCambiado(cambios, ahora, tx), tx, ahora);
+  }
+
+  async cuentaDeWhatsappAvisada(aviso: AvisoDeCuentaDeWhatsapp, tx: unknown): Promise<void> {
+    await this.registrarEventos(await this.criterios.cuentaDeWhatsappAvisada(aviso, tx), tx);
   }
 
   async observacionNueva(observacionId: string, tx: unknown): Promise<void> {

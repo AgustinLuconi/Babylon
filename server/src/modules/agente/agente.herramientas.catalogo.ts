@@ -2,6 +2,7 @@ import { AuthorizationError } from "../../core/errors";
 import { inicioDeHoyUtc } from "../../core/fechas";
 import { asignarClaves, type AlumnoConClave, type ContextoDelAgente } from "./agente.contexto";
 import { DIAS, MESES, formatearFecha, formatearMonto, normalizar } from "./agente.formato";
+import { HERRAMIENTAS_DE_NAVEGACION } from "./agente.herramientas.navegacion";
 import { HERRAMIENTAS_DEL_EQUIPO } from "./agente.herramientas.equipo";
 import type { AlumnoParaAgente, Herramienta, LecturasDelAgente } from "./agente.herramientas";
 
@@ -44,6 +45,7 @@ const cuotasDelAlumno: Herramienta = {
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp"],
   conAlumno: true,
+  admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     await alumnoPermitido(ctx, clave, lecturas);
@@ -54,6 +56,7 @@ const cuotasDelAlumno: Herramienta = {
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         cantidadVencidas: adeudadas.length,
         cantidadPendientes: cuotas.filter((c) => c.estado === "pendiente").length,
         cantidadPagadas: cuotas.filter((c) => c.estado === "pagada").length,
@@ -76,14 +79,17 @@ const horarioDelAlumno: Herramienta = {
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp"],
   conAlumno: true,
+  admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     const alumno = await alumnoPermitido(ctx, clave, lecturas);
     const curso = alumno.cursoId ? await lecturas.curso(alumno.cursoId) : null;
-    if (!curso) return { datos: { alumno: clave.clave, curso: null } };
+    if (!curso) return { datos: { alumno: clave.clave,
+        nombre: clave.nombreDePila, curso: null } };
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         curso: curso.nombre,
         nivel: curso.nivel,
         aula: curso.aula ?? null,
@@ -150,7 +156,10 @@ const infoInstituto: Herramienta = {
     ] as const;
     const sinDato = campos.filter(([, v]) => !v).map(([k]) => k);
     return {
-      datos: { ...Object.fromEntries(campos.filter(([, v]) => v)), ...(sinDato.length > 0 ? { sinDato } : {}) },
+      datos: {
+        ...Object.fromEntries(campos.filter(([, v]) => v)),
+        ...(sinDato.length > 0 ? { sinDato, nota: "Los datos en sinDato todavía no están cargados: decilo así, no es un dato que se niegue." } : {}),
+      },
       // El teléfono y el email son del propio instituto y se entregan a propósito: la barrera de privacidad no los tapa.
       publicos: [d.telefono, d.email].filter((x): x is string => !!x),
     };
@@ -191,10 +200,12 @@ const asistenciasDelAlumno: Herramienta = {
   roles: ["padre"],
   canales: ["web", "whatsapp"],
   conAlumno: true,
+  admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     const alumno = await alumnoPermitido(ctx, clave, lecturas);
-    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave,
+        nombre: clave.nombreDePila, curso: null } };
     const filas = await lecturas.asistencias(clave.id, alumno.cursoId, { rol: ctx.rol, padreId: ctx.padreId });
     const ausentes = filas.filter((f) => f.estado === "ausente");
     const presentes = filas.filter((f) => f.estado === "presente").length;
@@ -203,6 +214,7 @@ const asistenciasDelAlumno: Herramienta = {
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         cantidadClasesRegistradas: filas.length,
         cantidadPresentes: presentes,
         cantidadTardes: tardes,
@@ -226,15 +238,18 @@ const evaluacionesDelAlumno: Herramienta = {
   roles: ["padre"],
   canales: ["web", "whatsapp"],
   conAlumno: true,
+  admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     const alumno = await alumnoPermitido(ctx, clave, lecturas);
-    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave,
+        nombre: clave.nombreDePila, curso: null } };
     const hoy = inicioDeHoyUtc(lecturas.ahora());
     const proximas = (await lecturas.evaluacionesPublicadas(alumno.cursoId)).filter((e) => e.fecha >= hoy).sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         cantidadProximas: proximas.length,
         proximas: proximas.slice(0, 5).map((e) => ({ nombre: e.nombre, tipo: e.tipo, fecha: formatearFecha(e.fecha) })),
       },
@@ -248,16 +263,19 @@ const notasDelAlumno: Herramienta = {
   roles: ["padre"],
   canales: ["web"],
   conAlumno: true,
+  admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     const alumno = await alumnoPermitido(ctx, clave, lecturas);
-    if (!alumno.cursoId) return { datos: { alumno: clave.clave, curso: null } };
+    if (!alumno.cursoId) return { datos: { alumno: clave.clave,
+        nombre: clave.nombreDePila, curso: null } };
     const notas = (await lecturas.notas(clave.id, alumno.cursoId, { rol: ctx.rol, padreId: ctx.padreId })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
     const numericas = notas.map((n) => Number(n.nota)).filter((n) => Number.isFinite(n));
     const promedio = numericas.length > 0 ? (numericas.reduce((t, n) => t + n, 0) / numericas.length).toFixed(1).replace(".", ",") : null;
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         cantidadNotas: notas.length,
         ...(promedio ? { promedio } : {}),
         ultimasNotas: notas.slice(0, 8).map((n) => ({ evaluacion: n.evaluacion, fecha: formatearFecha(n.fecha), nota: n.nota })),
@@ -281,6 +299,7 @@ const observacionesDelAlumno: Herramienta = {
     return {
       datos: {
         alumno: clave.clave,
+        nombre: clave.nombreDePila,
         cantidadObservaciones: todas.length,
         ultimas: todas.slice(0, 5).map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", texto: o.texto.slice(0, 300) })),
       },
@@ -300,4 +319,5 @@ export const HERRAMIENTAS: Herramienta[] = [
   infoInstituto,
   calendario,
   ...HERRAMIENTAS_DEL_EQUIPO,
+  ...HERRAMIENTAS_DE_NAVEGACION,
 ];

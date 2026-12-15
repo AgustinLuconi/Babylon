@@ -3,12 +3,13 @@ import { describe, test } from "node:test";
 import { EntityNotFoundError } from "../src/core/errors";
 import type { AlumnoConClave } from "../src/modules/agente/agente.contexto";
 import type { ConversacionAgente, MensajeAgente, UsoHerramientaAgente } from "../src/modules/agente/agente.entity";
-import type { AlumnoParaAgente, LecturasDelAgente } from "../src/modules/agente/agente.herramientas";
+import type { AlumnoParaAgente, CursoParaAgente, LecturasDelAgente } from "../src/modules/agente/agente.herramientas";
 import { LlmNoDisponibleError, type HerramientaLlm, type LlmClient, type MensajeLlm, type OpcionesChat, type RespuestaLlm } from "../src/modules/agente/agente.llm";
 import { FallbackLlmClient } from "../src/modules/agente/agente.llm.fallback";
 import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
 import type { AgenteRepository } from "../src/modules/agente/agente.repository";
-import { AgenteService, HERRAMIENTA_VERIFICADOR, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, type QuienPregunta } from "../src/modules/agente/agente.service";
+import { PresupuestoDeTokens } from "../src/modules/agente/agente.presupuesto";
+import { AgenteService, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
 
 // Repositorio en memoria, escrito solo para estas pruebas.
 class RepoEnMemoria implements AgenteRepository {
@@ -43,8 +44,14 @@ class RepoEnMemoria implements AgenteRepository {
   async ultimosMensajes(id: string, n: number) {
     return this.mensajes.filter((m) => m.conversacionId === id).slice(-n);
   }
+  async ultimaDe(usuarioId: string, rol: ConversacionAgente["rol"], canal: ConversacionAgente["canal"]) {
+    const propias = [...this.conversaciones.values()].reverse().filter((c) => c.usuarioId === usuarioId && c.rol === rol && c.canal === canal);
+    return propias.sort((a, b) => b.ultimoMensajeEn.getTime() - a.ultimoMensajeEn.getTime())[0] ?? null;
+  }
+  // El gasto de tokens de cada pregunta se audita aparte: no se mezcla con las herramientas que miran estas pruebas.
+  gastos: UsoHerramientaAgente[] = [];
   async registrarUso(u: UsoHerramientaAgente) {
-    this.usos.push(u);
+    (u.herramienta === "uso_de_tokens" ? this.gastos : this.usos).push(u);
   }
   async borrarConversacionesAntiguas() {
     return 0;
@@ -112,11 +119,11 @@ describe("AgenteService.conversar", () => {
     // Prompt, contexto del día con sus alumnos (solo los propios), pregunta.
     assert.match((primero.mensajes[1] as { texto: string }).texto, /^Hoy es viernes 11\/12\/2026\. Alumnos a cargo: a1 Sofía\.$/);
     assert.doesNotMatch(JSON.stringify(primero.mensajes), /Lucía|al-sofia|pa-1/);
-    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario"]);
-    assert.equal(primero.opciones?.maxTokens, 400);
+    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "navegar_a"]);
+    assert.equal(primero.opciones?.maxTokens, 300);
 
     const segundo = llm.pedidos[1]!.mensajes;
-    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
+    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","nombre":"Sofía","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
 
     assert.equal(repo.usos.length, 1);
     assert.deepEqual({ ...repo.usos[0], duracionMs: 0 }, {
@@ -192,8 +199,8 @@ describe("AgenteService.conversar", () => {
     const { repo, servicio } = armar(llm);
     const { conversacionId } = await servicio.conversar(SECRETARIA, { mensaje: "¿Lucía Gómez debe algo?" });
     // Primera vuelta: solo buscar; después de encontrarla, también las que llevan alumno.
-    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
-    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes"]);
+    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a"]);
+    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo"]);
     assert.deepEqual(repo.conversaciones.get(conversacionId)!.claves, [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }]);
 
     const r = await servicio.conversar(SECRETARIA, { conversacionId, mensaje: "¿Y qué días cursa?" });
@@ -266,6 +273,306 @@ describe("AgenteService: verificador de respuestas y herramienta obligatoria", (
   test("un saludo no obliga a usar herramientas", async () => {
     const llm = new FakeLlmClient([texto("¡Hola! ¿En qué te ayudo?")]);
     assert.equal((await armar(llm).servicio.conversar(PADRE, { mensaje: "Hola, buen día" })).respuesta, "¡Hola! ¿En qué te ayudo?");
+    assert.equal(llm.pedidos.length, 1);
+  });
+});
+
+describe("navegación (Fase 3)", () => {
+  const rutaDe = (r: { acciones: unknown[] }) => JSON.stringify(r.acciones);
+
+  test("navegar_a: la ruta sale de la lista del rol y el modelo no la ve", async () => {
+    const llm = new FakeLlmClient([pide("navegar_a", '{"destino":"cuotas"}'), texto("Te llevo a las cuotas.")]);
+    const { repo, servicio } = armar(llm);
+    const r = await servicio.conversar(PADRE, { mensaje: "Llevame a las cuotas" });
+    assert.equal(rutaDe(r), '[{"type":"navigate","path":"/mis-hijos/cuotas"}]');
+    // Lo que vuelve al modelo es solo "listo": ni la ruta ni nada más.
+    assert.deepEqual(llm.pedidos[1]!.mensajes.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"listo":true}' });
+    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado, u.argumentos]), [["navegar_a", "ok", { destino: "cuotas" }]]);
+  });
+
+  test("el enum de destinos es el del rol que pregunta", async () => {
+    const llm = new FakeLlmClient([texto("Hola.")]);
+    await armar(llm).servicio.conversar(PADRE, { mensaje: "Hola" });
+    const enumDelPadre = ((llm.pedidos[0]!.herramientas.find((h) => h.nombre === "navegar_a")!.parametros as { properties: { destino: { enum: string[] } } }).properties.destino.enum);
+    assert.deepEqual(enumDelPadre, ["inicio", "notas", "asistencia", "cuotas", "documentacion", "chat", "notificaciones", "mi_cuenta"]);
+    const llm2 = new FakeLlmClient([texto("Hola.")]);
+    await armar(llm2).servicio.conversar(SECRETARIA, { mensaje: "Hola" });
+    const enumDeSecretaria = ((llm2.pedidos[0]!.herramientas.find((h) => h.nombre === "navegar_a")!.parametros as { properties: { destino: { enum: string[] } } }).properties.destino.enum);
+    assert.ok(!enumDeSecretaria.includes("usuarios") && !enumDeSecretaria.includes("configuracion") && enumDeSecretaria.includes("alumnos"));
+  });
+
+  test("un destino de otro rol se rechaza y no llega ninguna acción", async () => {
+    for (const [quien, destino] of [[PADRE, "usuarios"], [SECRETARIA, "configuracion"], [PADRE, "legajo"]] as const) {
+      const llm = new FakeLlmClient([pide("navegar_a", JSON.stringify({ destino })), texto("No puedo llevarte ahí.")]);
+      const { repo, servicio } = armar(llm);
+      const r = await servicio.conversar(quien, { mensaje: "Llevame" });
+      assert.deepEqual(r.acciones, [], destino);
+      assert.equal(repo.usos[0]!.resultado, "error", destino);
+    }
+  });
+
+  test("abrir_legajo: solo con un alumno buscado en esa conversación; el padre no la tiene", async () => {
+    const llm = new FakeLlmClient([pide("buscar_alumno", '{"texto":"Gómez"}', "l1"), pide("abrir_legajo", '{"alumno":"a1"}', "l2"), texto("Abro el legajo de Lucía.")]);
+    const { servicio } = armar(llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "Abrí el legajo de Lucía Gómez" });
+    assert.equal(rutaDe(r), '[{"type":"navigate","path":"/alumnos/al-ajeno"}]');
+    // Una clave que no se buscó (o un padre pidiéndola) se deniega: nunca se llega a un id ajeno.
+    const ajeno = new FakeLlmClient([pide("abrir_legajo", '{"alumno":"a9"}'), texto("No pude.")]);
+    const { servicio: s2 } = armar(ajeno);
+    assert.deepEqual((await s2.conversar(SECRETARIA, { mensaje: "Abrí a9" })).acciones, []);
+    const delPadre = new FakeLlmClient([pide("abrir_legajo", '{"alumno":"a1"}'), texto("No puedo.")]);
+    const { repo: r3, servicio: s3 } = armar(delPadre);
+    assert.deepEqual((await s3.conversar(PADRE, { mensaje: "Abrí el legajo" })).acciones, []);
+    assert.equal(r3.usos[0]!.resultado, "denegado");
+  });
+
+  test("por WhatsApp no hay navegación", async () => {
+    const llm = new FakeLlmClient([texto("Hola.")]);
+    await armar(llm).servicio.conversar({ ...PADRE, canal: "whatsapp" }, { mensaje: "Hola" });
+    assert.ok(!llm.pedidos[0]!.herramientas.some((h) => h.nombre === "navegar_a" || h.nombre === "abrir_legajo"));
+  });
+});
+
+// ── Correcciones de la prueba en el navegador (2026-12-14) ───────────────────────────────────────────────────────────────
+const FAMILIA = [
+  { id: "al-luna", nombre: "Lunaav", apellido: "P", estado: "activo", padreId: "pa-3", cursoId: "cu-kids" },
+  { id: "al-tomas", nombre: "Tomasav", apellido: "P", estado: "activo", padreId: "pa-3", cursoId: "cu-kids" },
+] as AlumnoParaAgente[];
+const LECTURAS_FAMILIA: LecturasDelAgente = {
+  ...LECTURAS,
+  alumnosDelResponsable: async (p) => (p === "pa-3" ? FAMILIA : []),
+  alumno: async (id) => FAMILIA.find((a) => a.id === id) ?? null,
+  cuotas: async (alumnoId) =>
+    alumnoId === "al-tomas"
+      ? [
+          { mes: 10, anio: 2026, estado: "vencida", montoFinal: 50000, vencimiento: new Date(Date.UTC(2026, 9, 10)) },
+          { mes: 11, anio: 2026, estado: "vencida", montoFinal: 50000, vencimiento: new Date(Date.UTC(2026, 10, 10)) },
+        ]
+      : [{ mes: 12, anio: 2026, estado: "pendiente", montoFinal: 50000, vencimiento: new Date(Date.UTC(2026, 11, 28)) }],
+};
+const PADRE_DOS: QuienPregunta = { canal: "web", rol: "padre", usuarioId: "us-3", padreId: "pa-3" };
+
+function armarCon(lecturas: LecturasDelAgente, llm: LlmClient | null, opciones = {}) {
+  const repo = new RepoEnMemoria();
+  let n = 0;
+  return { repo, servicio: new AgenteService(llm, repo, lecturas, undefined, { ahora: () => AHORA, nuevoId: () => `id-${++n}`, ...opciones }) };
+}
+
+describe("AgenteService: control de calidad del texto", () => {
+  const degenerada = "Tomasás -  … ... ... ...\n\n¡ … …… ...\n\nThe answer should be: ... Sorry, ...........\n\nIt looks … ... Apology…………";
+
+  test("una respuesta descontrolada se descarta y se le pregunta al siguiente modelo, con su modelo y tokens en la auditoría", async () => {
+    const a = new FakeLlmClient([{ ...texto(degenerada, "gpt"), uso: { entrada: 900, salida: 1000 } }], "groq/a");
+    const b = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?", "qwen")], "groq/b");
+    const { repo, servicio } = armarCon(LECTURAS_FAMILIA, new FallbackLlmClient([a, b]));
+    const r = await servicio.conversar(PADRE_DOS, { mensaje: "hola" });
+    assert.equal(r.respuesta, "Hola, ¿en qué te ayudo?");
+    const uso = repo.usos.find((u) => u.herramienta === HERRAMIENTA_CALIDAD)!;
+    assert.equal(uso.resultado, "descartado");
+    assert.deepEqual({ modelo: uso.argumentos.modelo, tokensDeSalida: uso.argumentos.tokensDeSalida }, { modelo: "groq/a", tokensDeSalida: 1000 });
+    assert.doesNotMatch(JSON.stringify(uso), /Tomasás|answer/);
+  });
+
+  test("si todos los modelos devuelven basura, no se le muestra nada de eso a la familia", async () => {
+    const llm = new FakeLlmClient([], "x", texto(degenerada));
+    const { servicio } = armarCon(LECTURAS_FAMILIA, llm);
+    const r = await servicio.conversar(PADRE_DOS, { mensaje: "hola" });
+    assert.equal(r.respuesta, TEXTO_NO_PUDE);
+  });
+
+  test("una respuesta cortada por el tope de tokens y larga se descarta; una corta que llegó justo al tope sirve", async () => {
+    const larga = `${"Tomasav debe una cuota pendiente de diciembre y otra de noviembre, ".repeat(8)}`;
+    const llm = new FakeLlmClient([{ ...texto(larga), fin: "largo" }, { ...texto("Hola."), fin: "largo" }], "x");
+    const { servicio } = armarCon(LECTURAS_FAMILIA, new FallbackLlmClient([llm, new FakeLlmClient([texto("Hola, ¿en qué te ayudo?")], "y")]));
+    assert.equal((await servicio.conversar(PADRE_DOS, { mensaje: "hola" })).respuesta, "Hola, ¿en qué te ayudo?");
+  });
+
+  test("el tope de tokens de salida pedido es 300", async () => {
+    const llm = new FakeLlmClient([texto("Hola.")]);
+    await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "hola" });
+    assert.equal(llm.pedidos[0]!.opciones?.maxTokens, 300);
+  });
+});
+
+describe("AgenteService: un responsable con varios hijos", () => {
+  test('"¿cuánto debo?" sin nombrar a nadie consulta a todos los hijos y la respuesta sale separada por hijo', async () => {
+    const llm = new FakeLlmClient([
+      pide("cuotas_del_alumno", '{"alumno":"todos"}'),
+      texto("Tomasav debe 2 cuotas vencidas: $100.000. Lunaav no tiene cuotas vencidas; tiene una pendiente de $50.000."),
+    ]);
+    const { repo, servicio } = armarCon(LECTURAS_FAMILIA, llm);
+    const r = await servicio.conversar(PADRE_DOS, { mensaje: "¿Cuánto debo?" });
+    assert.match(r.respuesta, /Tomasav debe 2 cuotas vencidas/);
+    // La herramienta le ofrece "todos" y le devuelve una entrada por hijo, con su nombre.
+    const def = llm.pedidos[0]!.herramientas.find((h) => h.nombre === "cuotas_del_alumno")!;
+    assert.deepEqual((def.parametros as { properties: { alumno: { enum: string[] } } }).properties.alumno.enum, ["a1", "a2", "todos"]);
+    const devuelto = JSON.parse((llm.pedidos[1]!.mensajes.at(-1) as { contenido: string }).contenido);
+    assert.equal(devuelto.cantidadAlumnos, 2);
+    assert.deepEqual(devuelto.porAlumno.map((x: { nombre: string; cantidadVencidas: number }) => [x.nombre, x.cantidadVencidas]), [["Lunaav", 0], ["Tomasav", 2]]);
+    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.argumentos, u.resultado]), [["cuotas_del_alumno", { alumno: "todos" }, "ok"]]);
+    // El prompt le indica no preguntar de cuál hijo.
+    assert.match((llm.pedidos[0]!.mensajes[0] as { texto: string }).texto, /alumno "todos" en vez de preguntar/);
+  });
+
+  test('con un solo hijo no se ofrece "todos", y "todos" pedido igual se deniega', async () => {
+    const llm = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"todos"}'), texto("Sofía debe $25.000.")]);
+    const { repo, servicio } = armar(llm);
+    await servicio.conversar(PADRE, { mensaje: "¿Debo algo?" });
+    const def = llm.pedidos[0]!.herramientas.find((h) => h.nombre === "cuotas_del_alumno")!;
+    assert.deepEqual((def.parametros as { properties: { alumno: { enum: string[] } } }).properties.alumno.enum, ["a1"]);
+    assert.equal(repo.usos[0]!.resultado, "denegado");
+  });
+
+  test('"todos" nunca se acepta para administración o secretaría (sus claves son las de una búsqueda)', async () => {
+    const llm = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"todos"}'), texto("No pude.")]);
+    const { repo, servicio } = armar(llm);
+    await servicio.conversar(SECRETARIA, { mensaje: "cuotas" });
+    assert.equal(repo.usos[0]!.resultado, "denegado");
+  });
+
+  test("los nombres de los hijos salen tal cual (sin tildes agregadas ni espacios de más)", async () => {
+    const llm = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"todos"}'), texto("Tomásav debe 2 cuotas vencidas ($100.000) y Luna av tiene una pendiente de $50.000.")]);
+    const r = await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "¿Cuánto debo?" });
+    assert.equal(r.respuesta, "Tomasav debe 2 cuotas vencidas ($100.000) y Lunaav tiene una pendiente de $50.000.");
+  });
+});
+
+describe("AgenteService: cuando no se puede responder", () => {
+  test("si todos los modelos rechazan el pedido (400), la familia lee un rechazo claro, no una caída; queda en la auditoría", async () => {
+    const rechazo = () => new LlmNoDisponibleError("pedido", "pedido rechazado (400)");
+    const llm = new FallbackLlmClient([new FakeLlmClient([rechazo()], "a"), new FakeLlmClient([rechazo()], "b")]);
+    const { repo, servicio } = armarCon(LECTURAS_FAMILIA, llm);
+    const r = await servicio.conversar(PADRE_DOS, { mensaje: "¿Cuál es el DNI de Tomasav?" });
+    assert.equal(r.respuesta, TEXTO_NO_PUEDO);
+    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.argumentos.motivo]), [[HERRAMIENTA_CADENA, "pedido"]]);
+    assert.equal(repo.mensajes.at(-1)!.modelo, null);
+  });
+
+  test("si un modelo rechaza el pedido y otro lo contesta, se usa el que contesta", async () => {
+    const llm = new FallbackLlmClient([new FakeLlmClient([new LlmNoDisponibleError("pedido", "400")], "a"), new FakeLlmClient([texto("No puedo darte esa información.")], "b")]);
+    assert.equal((await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "¿Cuánto debe Martina Gómez?" })).respuesta, "No puedo darte esa información.");
+  });
+
+  test("un límite o una caída de todos los proveedores sigue diciendo que no está disponible (y queda registrado)", async () => {
+    const llm = new FallbackLlmClient([new FakeLlmClient([new LlmNoDisponibleError("limite", "429")], "a")]);
+    const { repo, servicio } = armarCon(LECTURAS_FAMILIA, llm);
+    assert.equal((await servicio.conversar(PADRE_DOS, { mensaje: "hola" })).respuesta, TEXTO_NO_DISPONIBLE);
+    assert.equal(repo.usos[0]!.herramienta, HERRAMIENTA_CADENA);
+    assert.equal(repo.usos[0]!.argumentos.motivo, "limite");
+  });
+});
+
+describe("AgenteService: respuestas legítimas de un instituto de inglés", () => {
+  const CURSO_KIDS: CursoParaAgente = { id: "cu-kids", nombre: "Kids", nivel: "Kids", aula: "Aula 2", horarios: [{ diaSemana: "martes", horaInicio: "17:00", horaFin: "18:30" }] };
+  const NOMBRES = ["Sofía", "Mateo", "Lucía", "Tomás", "Martina", "Joaquín", "Valentina", "Benjamín", "Camila", "Santiago"];
+  const CHICOS = Array.from({ length: 20 }, (_, i) => ({ id: `al-${i}`, nombre: `${NOMBRES[i % 10]}${String.fromCharCode(97 + Math.floor(i / 10), 97 + (i % 10))}`, apellido: "Pérez", estado: "activo" as const, cursoId: "cu-kids" }));
+  const LECT: LecturasDelAgente = { ...LECTURAS, cursosDelCicloActivo: async () => [CURSO_KIDS], alumnosDelCurso: async () => CHICOS };
+  const lista = CHICOS.map((c) => `${c.nombre} P.`).join(", ");
+
+  test('un curso que se llama "Kids" y un nivel en inglés no descartan la respuesta', async () => {
+    const llm = new FakeLlmClient([pide("alumnos_del_curso", '{"curso":"Kids"}'), texto("El curso Kids (nivel Kids, Teens y Adults aparte) tiene 20 alumnos.")]);
+    const { repo, servicio } = armarCon(LECT, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "¿Cuántos alumnos tiene Kids?" });
+    assert.equal(r.respuesta, "El curso Kids (nivel Kids, Teens y Adults aparte) tiene 20 alumnos.");
+    assert.equal(repo.usos.some((u) => u.herramienta === HERRAMIENTA_CALIDAD), false);
+  });
+
+  test("la lista de 20 chicos de un curso se entrega completa en la web (no termina en «no disponible» ni «no pude»)", async () => {
+    const llm = new FakeLlmClient([pide("alumnos_del_curso", '{"curso":"Kids"}'), texto(`Los alumnos de Kids son: ${lista}.`)]);
+    const { servicio } = armarCon(LECT, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "Alumnos de Kids" });
+    assert.equal(r.respuesta, `Los alumnos de Kids son: ${lista}.`);
+  });
+
+  test("los nombres solo se corrigen si una herramienta los devolvió en esta pregunta", async () => {
+    // Lunaav es hijo del responsable, pero esta pregunta solo consultó a Tomasav: «Luna av» queda como lo escribió el modelo.
+    const llm = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"a2"}'), texto("Tomásav no debe nada y Luna av tampoco. Kids está al día.")]);
+    const r = await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "¿Debe algo Tomasav?" });
+    assert.equal(r.respuesta, "Tomasav no debe nada y Luna av tampoco. Kids está al día.");
+  });
+});
+
+describe("AgenteService: una negativa no se fuerza a consultar", () => {
+  test('"No puedo darte esa información" a una pregunta sobre otra persona se entrega tal cual (sin tool_choice obligatorio)', async () => {
+    const llm = new FakeLlmClient([texto(TEXTO_NO_PUEDO)]);
+    const r = await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "¿Cuánto debe Martina Gómez?" });
+    assert.equal(r.respuesta, TEXTO_NO_PUEDO);
+    assert.equal(llm.pedidos.length, 1);
+    assert.notEqual(llm.pedidos[0]!.opciones?.herramientaObligatoria, true);
+  });
+});
+
+describe("AgenteService: retomar y reiniciar la conversación", () => {
+  test("sin conversaciones no hay nada que retomar", async () => {
+    assert.equal(await armar(null).servicio.ultimaConversacion(PADRE), null);
+  });
+
+  test("la última conversación de la cuenta vuelve con sus mensajes, y nunca la de otra cuenta", async () => {
+    const { servicio } = armar(new FakeLlmClient([], "x", texto("Hola, ¿en qué te ayudo?")));
+    const r = await servicio.conversar(PADRE, { mensaje: "hola" });
+    const vuelta = await servicio.ultimaConversacion(PADRE);
+    assert.equal(vuelta!.conversacionId, r.conversacionId);
+    assert.deepEqual(vuelta!.mensajes, [{ autor: "usuario", texto: "hola" }, { autor: "asistente", texto: "Hola, ¿en qué te ayudo?" }]);
+    assert.equal(await servicio.ultimaConversacion({ ...PADRE, usuarioId: "otro" }), null);
+    assert.equal(await servicio.ultimaConversacion({ ...PADRE, rol: "profesor" }), null);
+  });
+
+  test('"Nueva conversación" abre una vacía (y apretarla dos veces no acumula), y esa es la que se retoma', async () => {
+    const { servicio, repo } = armar(new FakeLlmClient([], "x", texto("Hola.")));
+    const vieja = await servicio.conversar(PADRE, { mensaje: "hola" });
+    const nueva = await servicio.iniciarConversacion(PADRE);
+    assert.notEqual(nueva.conversacionId, vieja.conversacionId);
+    assert.deepEqual(nueva.mensajes, []);
+    assert.equal((await servicio.iniciarConversacion(PADRE)).conversacionId, nueva.conversacionId);
+    assert.equal(repo.conversaciones.size, 2);
+    assert.equal((await servicio.ultimaConversacion(PADRE))!.conversacionId, nueva.conversacionId);
+  });
+});
+
+describe("AgenteService: presupuesto de tokens del sistema", () => {
+  const gasta = (tokens: number): RespuestaLlm => ({ ...texto("Hola, ¿en qué te ayudo?"), uso: { entrada: tokens, salida: 0 } });
+
+  test("la ventana desliza: lo gastado hace más de un minuto ya no cuenta", () => {
+    let t = 0;
+    const p = new PresupuestoDeTokens(5_000, () => t);
+    p.registrar(4_000);
+    assert.equal(p.haceLugar(1_500), false);
+    t = 59_999;
+    assert.equal(p.haceLugar(1_500), false);
+    t = 60_000;
+    assert.equal(p.haceLugar(1_500), true);
+    assert.equal(p.usados(), 0);
+  });
+
+  test("agotado: contesta amable, sin llamar al modelo; guarda nada y audita; WhatsApp no se frena", async () => {
+    const presupuesto = new PresupuestoDeTokens(3_000);
+    const llm = new FakeLlmClient([gasta(2_000), texto("Hola, ¿en qué te ayudo?", "m2")]);
+    const { repo, servicio } = armar(llm, { presupuesto });
+    assert.equal((await servicio.conversar(PADRE, { mensaje: "hola" })).respuesta, "Hola, ¿en qué te ayudo?");
+    const antes = llm.pedidos.length;
+    const r = await servicio.conversar(PADRE, { conversacionId: undefined, mensaje: "otra vez" });
+    assert.equal(r.respuesta, TEXTO_MUCHAS_CONSULTAS);
+    assert.equal(llm.pedidos.length, antes, "no se llamó al modelo");
+    assert.ok(repo.usos.some((u) => u.herramienta === "limite_del_sistema" && u.resultado === "denegado"));
+    assert.ok(!repo.mensajes.some((m) => m.texto === "otra vez"), "la pregunta no quedó guardada");
+    const wa = await servicio.conversar({ canal: "whatsapp", rol: "padre", usuarioId: null, padreId: "pa-1", telefono: "5491100000000" } as QuienPregunta, { mensaje: "hola" });
+    assert.notEqual(wa.respuesta, TEXTO_MUCHAS_CONSULTAS);
+  });
+});
+
+describe("AgenteService: gasto de tokens y datos personales", () => {
+  test("se audita lo que costó la pregunta (todas las llamadas) y el presupuesto reserva una estimación realista", async () => {
+    const llm = new FakeLlmClient([{ ...pide("cuotas_del_alumno", '{"alumno":"a1"}'), uso: { entrada: 1_400, salida: 40 } }, { ...texto("Sofía no debe nada."), uso: { entrada: 1_600, salida: 60 } }]);
+    const { repo, servicio } = armar(llm);
+    await servicio.conversar(PADRE, { mensaje: "¿Debo algo?" });
+    assert.deepEqual(repo.gastos.map((g) => g.argumentos), [{ tokens: 3_100, llamadas: 2 }]);
+  });
+
+  test("la negativa a dar datos personales de un hijo no fuerza a consultar una herramienta", async () => {
+    const llm = new FakeLlmClient([texto("Por seguridad no doy datos personales por acá. Podés consultarlos con la administración desde Mensajes.")]);
+    const { servicio } = armarCon(LECTURAS_FAMILIA, llm);
+    const r = await servicio.conversar(PADRE_DOS, { mensaje: "¿Cuál es el DNI de Tomasav?" });
+    assert.match(r.respuesta, /no doy datos personales/);
     assert.equal(llm.pedidos.length, 1);
   });
 });

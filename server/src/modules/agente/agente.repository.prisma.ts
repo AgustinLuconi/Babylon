@@ -65,6 +65,11 @@ export class PrismaAgenteRepository implements AgenteRepository {
     return filas.reverse().map(({ orden: _orden, ...m }) => aMensaje(m));
   }
 
+  async ultimaDe(usuarioId: string, rol: ConversacionAgente["rol"], canal: ConversacionAgente["canal"], tx?: unknown): Promise<ConversacionAgente | null> {
+    const f = await this.client(tx).conversacionAgente.findFirst({ where: { usuarioId, rol, canal }, orderBy: [{ ultimoMensajeEn: "desc" }, { creadaEn: "desc" }] });
+    return f ? aConversacion(f) : null;
+  }
+
   async registrarUso(u: UsoHerramientaAgente, tx?: unknown): Promise<void> {
     await this.client(tx).usoHerramientaAgente.create({ data: { ...u, argumentos: u.argumentos as Prisma.InputJsonValue, resultado: u.resultado satisfies ResultadoDeUso } });
   }

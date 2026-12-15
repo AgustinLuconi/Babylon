@@ -60,7 +60,7 @@ export default function ChatsAdminPage() {
   };
 
   return (
-    <div className="card-hl flex overflow-hidden" style={{ height: "calc(100vh - 168px)", minHeight: 460 }}>
+    <div className="card-hl flex overflow-hidden" style={{ height: "calc(100dvh - 116px)", minHeight: 460 }}>
       <div
         className={`${seleccionada ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col md:w-[290px]`}
         style={{ borderRight: "1px solid var(--border-hex)" }}

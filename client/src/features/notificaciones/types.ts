@@ -22,7 +22,8 @@ export type TipoNotificacion =
   | "alumno_en_riesgo"
   | "evaluacion_sin_notas"
   | "evaluacion_sin_notas_profesor"
-  | "whatsapp_sin_saldo";
+  | "whatsapp_sin_saldo"
+  | "whatsapp_cuenta";
 
 export type TonoNotificacion = "danger" | "warning" | "info";
 

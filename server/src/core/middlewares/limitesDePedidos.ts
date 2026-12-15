@@ -39,11 +39,20 @@ export const limiteTiempoReal = rateLimit({
   keyGenerator: (req) => req.auth?.sesionId ?? ipKeyGenerator(req.ip ?? ""),
 });
 
-// Asistente de IA: 20 mensajes cada 10 minutos por cuenta (va después de authMiddleware). Cuida el cupo gratuito de los
-// modelos, compartido por todo el instituto.
+// Un entero de una variable de entorno: vacío = el valor por defecto; fuera de rango = error que nombra la variable.
+export function enteroDeEntorno(nombre: string, porDefecto: number, minimo: number, maximo: number, env: NodeJS.ProcessEnv = process.env): number {
+  const crudo = env[nombre]?.trim();
+  if (!crudo) return porDefecto;
+  const n = Number(crudo);
+  if (!Number.isInteger(n) || n < minimo || n > maximo) throw new Error(`${nombre} tiene que ser un número entero entre ${minimo} y ${maximo}`);
+  return n;
+}
+
+// Asistente de IA: 40 mensajes cada 10 minutos por cuenta (AGENTE_LIMITE_POR_CUENTA y AGENTE_VENTANA_MINUTOS; va después de
+// authMiddleware). Aparte, el servicio tiene un presupuesto de tokens por minuto de todo el sistema.
 export const limiteAsistente = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  limit: 20,
+  windowMs: enteroDeEntorno("AGENTE_VENTANA_MINUTOS", 10, 1, 60) * 60 * 1000,
+  limit: enteroDeEntorno("AGENTE_LIMITE_POR_CUENTA", 40, 1, 1000),
   standardHeaders: "draft-8",
   legacyHeaders: false,
   handler: (_req: Request, res: Response) => {

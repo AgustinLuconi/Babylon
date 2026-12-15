@@ -2,9 +2,10 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { fechaHoraEnArgentina, hoyISOEnArgentina, inicioDeHoyUtc } from "../../core/fechas";
 import { calendarioDelCiclo, motivoSinClases } from "../ciclos/ciclo.calendario";
 import type { CambioDeDescuento } from "../alumnos/alumno.eventos";
+import { textoDeAvisoDeCuenta } from "./notificacion.cuenta";
 import type { AlumnoRepository } from "../alumnos/alumno.repository";
 import type { DocumentoRepository } from "../documentos/documento.repository";
-import type { CriteriosDeAvisos } from "./notificacion.criterios";
+import type { AvisoDeCuentaDeWhatsapp, CriteriosDeAvisos } from "./notificacion.criterios";
 import { textoDeAlertaDeDeuda, textoDeAlertaDeFaltas, textoDeAlertaDeRiesgo, textoDeEvaluacionSinNotas } from "./notificacion.alertas";
 import { textoDeAvisoDeDescuento } from "./notificacion.descuento";
 import type { AvisoEsperado, Destinatario, TipoEstado } from "./notificacion.entity";
@@ -616,6 +617,17 @@ export class PrismaCriteriosDeAvisos implements CriteriosDeAvisos {
         nivel: 0,
       }),
     ];
+  }
+
+  // Meta informó algo de la cuenta de WhatsApp (por YCloud): solo lo ve el administrador. Una revisión aprobada o un baneo levantado
+  // es una buena noticia (info); una restricción, una revisión rechazada, una infracción o un baneo, no (danger). Una revisión que
+  // solo cambió de estado (por ejemplo, sigue pendiente) no avisa. La clave lleva el id del aviso: cada uno avisa una sola vez.
+  async cuentaDeWhatsappAvisada(a: AvisoDeCuentaDeWhatsapp, tx?: unknown): Promise<AvisoEsperado[]> {
+    const mensaje = textoDeAvisoDeCuenta(a);
+    if (!mensaje) return [];
+    return (await this.staff(tx))
+      .filter((d) => d.rol === "admin")
+      .map((d) => aviso({ ...d, tipo: "whatsapp_cuenta", clave: `cuenta-whatsapp:${a.avisoId}`, tono: mensaje.tono, texto: mensaje.texto, recurso: { tipo: "whatsapp" }, nivel: 0 }));
   }
 
   // Un aviso por alumno cuyo descuento cambió: a administración y secretaría, y al responsable si tiene cuenta activa.

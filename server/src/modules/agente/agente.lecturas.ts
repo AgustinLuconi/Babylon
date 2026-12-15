@@ -135,7 +135,7 @@ export class LecturasConServices implements LecturasDelAgente {
   async cobros() {
     const [cuotas, pagos] = await Promise.all([this.s.cuotaService.listarTodas(), this.s.cuotaService.listarPagos()]);
     return {
-      cuotas: cuotas.map((c) => ({ mes: c.mes, anio: c.anio, estado: c.estado, montoFinal: c.montoFinal })),
+      cuotas: cuotas.map((c) => ({ alumnoId: c.alumnoId, mes: c.mes, anio: c.anio, estado: c.estado, montoFinal: c.montoFinal })),
       pagos: pagos.map((p) => ({ fechaPago: p.fechaPago, monto: p.monto })),
     };
   }

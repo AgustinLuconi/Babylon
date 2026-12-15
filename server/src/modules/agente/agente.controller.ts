@@ -23,4 +23,13 @@ export class AgenteController {
     const entrada = mensajeAlAsistenteSchema.parse(req.body);
     res.status(200).json(await this.agenteService.conversar(await this.quien(req), entrada));
   };
+
+  // Al abrir el panel: la última conversación de la cuenta (o null).
+  ultima = async (req: Request, res: Response) => {
+    res.status(200).json(await this.agenteService.ultimaConversacion(await this.quien(req)));
+  };
+
+  nueva = async (req: Request, res: Response) => {
+    res.status(200).json(await this.agenteService.iniciarConversacion(await this.quien(req)));
+  };
 }

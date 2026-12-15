@@ -102,6 +102,42 @@ const estado = (mensajeId: string, status: string, extra: Record<string, unknown
     const login = await fetch(`${API}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email("admin"), password: CLAVE }) });
     const token = ((await login.json()) as { token: string }).token;
     ok("una sesión de administrador no reemplaza a la firma", (await post(cuerpoG, { Authorization: `Bearer ${token}` })).status, 401);
+    // Avisos de Meta sobre la cuenta (formato de la doc de YCloud): se guardan recortados, sin pasar por la bandeja, y el administrador
+    // los ve en el estado; con firma inválida no se guarda nada
+    const cuenta = (id: string, cuentaCampos: Record<string, unknown>, tipo = "whatsapp.business_account.updated") =>
+      JSON.stringify({ id: `${P}-${id}`, type: tipo, apiVersion: "v2", createTime: new Date().toISOString(), whatsappBusinessAccount: { id: "106681000000000", name: "Negocio de prueba", ...cuentaCampos } });
+    const restriccion = cuenta("cta-restr", { updateEvent: "ACCOUNT_RESTRICTION", violationType: "SCAM", restrictions: [{ restrictionType: "RESTRICTED_BIZ_INITIATED_MESSAGING", expiration: "2099-01-01T00:00:00.000Z" }] });
+    const revisada = cuenta("cta-rev", { decision: "APPROVED", accountReviewStatus: "APPROVED" }, "whatsapp.business_account.reviewed");
+    ok("restricción y revisión de la cuenta: 204", `${(await enviar(restriccion)).status} ${(await enviar(revisada)).status}`, "204 204");
+    ok("un evento de cuenta repetido: 204 y una sola fila", `${(await enviar(restriccion)).status} ${await prisma.eventoDeCuentaWhatsapp.count({ where: { id: `${P}-cta-restr` } })}`, "204 1");
+    const filaRestr = await prisma.eventoDeCuentaWhatsapp.findUniqueOrThrow({ where: { id: `${P}-cta-restr` } });
+    ok("guarda el tipo, la infracción y el vencimiento", `${filaRestr.evento} ${filaRestr.violationType} ${JSON.stringify(filaRestr.restricciones)}`, `ACCOUNT_RESTRICTION SCAM ${JSON.stringify([{ tipo: "RESTRICTED_BIZ_INITIATED_MESSAGING", vence: "2099-01-01T00:00:00.000Z" }])}`);
+    const filaRev = await prisma.eventoDeCuentaWhatsapp.findUniqueOrThrow({ where: { id: `${P}-cta-rev` } });
+    ok("guarda la decisión de la revisión", `${filaRev.tipo} ${filaRev.decision} ${filaRev.accountReviewStatus}`, "whatsapp.business_account.reviewed APPROVED APPROVED");
+    ok("no queda ni el id de la cuenta ni el nombre del negocio, ni en la tabla ni en la bandeja", `${JSON.stringify([filaRestr, filaRev]).includes("106681000000000") || JSON.stringify([filaRestr, filaRev]).includes("Negocio de prueba")} ${await prisma.eventoWhatsapp.count({ where: { id: { in: [`${P}-cta-restr`, `${P}-cta-rev`] } } })}`, "false 0");
+    const capacidad = cuenta("cta-cap", { updateEvent: "BUSINESS_CAPABILITY_UPDATE", maxPhoneNumbersPerWaba: 25 });
+    ok("otro updateEvent (capacidades) responde 204 y no se guarda", `${(await enviar(capacidad)).status} ${await prisma.eventoDeCuentaWhatsapp.count({ where: { id: `${P}-cta-cap` } })}`, "204 0");
+    const sinFirmar = cuenta("cta-sin-firma", { updateEvent: "ACCOUNT_VIOLATION", violationType: "SCAM" });
+    ok("un aviso de cuenta sin firma: 401 y no se guarda", `${(await post(sinFirmar)).status} ${await prisma.eventoDeCuentaWhatsapp.count({ where: { id: `${P}-cta-sin-firma` } })}`, "401 0");
+    const estadoAdmin = await fetch(`${API}/api/whatsapp/estado`, { headers: { Authorization: `Bearer ${token}` } });
+    const cuentaVista = ((await estadoAdmin.json()) as { cuenta: { revision: { estado: string | null; decision: string | null }; restricciones: { tipo: string; vigente: boolean }[]; avisos: { id: string }[] } }).cuenta;
+    ok("el administrador ve la revisión y la restricción vigente en el estado", `${cuentaVista.revision.estado} ${cuentaVista.revision.decision} ${cuentaVista.restricciones.some((r) => r.tipo === "RESTRICTED_BIZ_INITIATED_MESSAGING" && r.vigente)}`, "APPROVED APPROVED true");
+    // El administrador recibe un aviso en la campana (solo por aprobada/rechazada, restricción, infracción o baneo); la secretaría no
+    const pendiente = cuenta("cta-pend", { accountReviewStatus: "PENDING", updateEvent: "DISABLED_UPDATE", banState: "REINSTATE" }, "whatsapp.business_account.updated");
+    await enviar(pendiente);
+    const campanaAdmin = (await (await fetch(`${API}/api/notificaciones`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { avisos: { texto: string }[] };
+    ok("el administrador recibe el aviso de la revisión aprobada", campanaAdmin.avisos.some((a) => a.texto.includes("Meta aprobó la cuenta de WhatsApp")), true);
+    ok("y el de la restricción", campanaAdmin.avisos.some((a) => a.texto.includes("Meta restringió la cuenta de WhatsApp (una restricción)")), true);
+    const tokenSecre = ((await (await fetch(`${API}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email("secre"), password: CLAVE }) })).json()) as { token: string }).token;
+    const campanaSecre = (await (await fetch(`${API}/api/notificaciones`, { headers: { Authorization: `Bearer ${tokenSecre}` } })).json()) as { avisos: { texto: string }[] };
+    ok("la secretaría no recibe avisos sobre la cuenta de WhatsApp", campanaSecre.avisos.some((a) => a.texto.includes("Meta ")), false);
+    const antes = await prisma.notificacion.count({ where: { clave: `cuenta-whatsapp:${P}-cta-rev` } });
+    await enviar(revisada);
+    await espera(300);
+    ok("un evento repetido no duplica el aviso", `${(await prisma.notificacion.count({ where: { clave: `cuenta-whatsapp:${P}-cta-rev` } })) === antes} ${antes > 0}`, "true true");
+    ok("una revisión que solo restablece sin decisión de Meta se avisa como buena noticia y una pendiente sin evento no avisa", `${await prisma.notificacion.count({ where: { clave: `cuenta-whatsapp:${P}-cta-pend`, texto: { contains: "restableció" } } }) > 0}`, "true");
+    ok("y los avisos listados no llevan datos de la cuenta", JSON.stringify(cuentaVista.avisos).includes("106681000000000"), false);
+
     // Firma válida pero cuerpo que no es JSON o sin el sobre de un evento
     const basura = "esto no es json";
     ok("firma válida con un cuerpo que no es JSON: 400", (await post(basura, { "YCloud-Signature": firma(basura) })).status, 400);
@@ -111,6 +147,8 @@ const estado = (mensajeId: string, status: string, extra: Record<string, unknown
     ok("sin excepciones", String(error), "ninguna");
   } finally {
     await prisma.eventoWhatsapp.deleteMany({ where: { id: { startsWith: P } } });
+    await prisma.eventoDeCuentaWhatsapp.deleteMany({ where: { id: { startsWith: P } } });
+    await prisma.notificacion.deleteMany({ where: { clave: { startsWith: `cuenta-whatsapp:${P}` } } });
     await prisma.mensajeWhatsapp.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { telefono: { in: ["5491100000003", "5491100000009"] } }] } });
     await prisma.envioWhatsapp.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { creadoEn: { gte: inicio } }] } });
     await limpiarMundo(prisma);

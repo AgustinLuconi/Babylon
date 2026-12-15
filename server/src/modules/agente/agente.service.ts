@@ -1,3 +1,4 @@
+import { PresupuestoDeTokens } from "./agente.presupuesto";
 import { randomUUID } from "node:crypto";
 import { EntityNotFoundError } from "../../core/errors";
 import { asignarClaves, type ContextoDelAgente } from "./agente.contexto";
@@ -5,14 +6,29 @@ import type { ConversacionAgente, MensajeAgente, UsoHerramientaAgente } from "./
 import { definicionParaElModelo, ejecutarHerramienta, herramientasDisponibles, type Herramienta, type LecturasDelAgente } from "./agente.herramientas";
 import { HERRAMIENTAS } from "./agente.herramientas.catalogo";
 import { MENSAJES_DE_HISTORIAL, recortarHistorial } from "./agente.historial";
+import type { AccionDelAgente } from "./agente.rutas";
 import { LlmNoDisponibleError, type LlmClient, type MensajeLlm } from "./agente.llm";
 import { contextoDelPedido, promptDelSistema } from "./agente.prompt";
 import type { AgenteRepository } from "./agente.repository";
-import { pareceSobreAlumno, verificarRespuesta } from "./agente.verificador";
+import { corregirNombres, nombresDeHerramientas, pareceSobreAlumno, problemaDeCalidad, verificarRespuesta } from "./agente.verificador";
 
+// Si un proveedor no informa el uso, se cuenta una llamada típica (prompt de ~1.400 tokens + respuesta).
+const TOKENS_SIN_MEDIR = 1_500;
+interface GastoDeLaPregunta { tokens: number; llamadas: number }
+// Negativa a dar datos personales de un alumno a cargo (el prompt la dicta): tampoco se fuerza a consultar una herramienta.
+const INICIO_DATOS_PERSONALES = "no doy datos personales";
+export const TEXTO_MUCHAS_CONSULTAS = "Hay muchas consultas en este momento, probá de nuevo en un minuto.";
 export const TEXTO_NO_DISPONIBLE = "El asistente no está disponible en este momento.";
 export const TEXTO_NO_PUDE = "No pude resolverlo, probá de otra forma.";
+export const TEXTO_NO_PUEDO = "No puedo darte esa información.";
 export const HERRAMIENTA_VERIFICADOR = "verificador_de_respuesta";
+// Lo mismo para el control de calidad del texto (respuesta descontrolada, en inglés, repetida o demasiado larga) y para cuando se
+// agotó la cadena de modelos: quedan en la auditoría con el modelo y los tokens, sin el texto.
+export const HERRAMIENTA_CALIDAD = "control_de_calidad_de_texto";
+export const HERRAMIENTA_CADENA = "cadena_de_modelos";
+
+// Una respuesta cortada por el tope de tokens solo se descarta si además es larga (una corta que justo llegó al tope sirve).
+const MAX_LARGO_CORTADO = 400;
 
 export interface OpcionesDelAgente {
   // Vueltas modelo → herramientas → modelo por pregunta.
@@ -28,6 +44,8 @@ export interface OpcionesDelAgente {
   temperatura?: number;
   ahora?: () => Date;
   nuevoId?: () => string;
+  // Tokens por minuto de todo el sistema (solo el canal web). Sin presupuesto no hay límite global.
+  presupuesto?: PresupuestoDeTokens | null;
 }
 
 // Quién pregunta, ya resuelto por el controller desde la sesión. Sin las claves: esas las arma el service.
@@ -36,9 +54,16 @@ export type QuienPregunta = Omit<ContextoDelAgente, "alumnos">;
 export interface RespuestaDelAgente {
   conversacionId: string;
   respuesta: string;
-  // La Fase 3 suma `{ type: "navigate", path }` con `navegar_a`.
-  acciones: { type: "navigate"; path: string }[];
+  // Lo que el cliente tiene que hacer además de mostrar el texto (por ahora, ir a una pantalla con `navegar_a`).
+  acciones: AccionDelAgente[];
 }
+
+export interface ConversacionAbierta {
+  conversacionId: string;
+  mensajes: { autor: MensajeAgente["autor"]; texto: string }[];
+}
+
+const MENSAJES_QUE_SE_MUESTRAN = 40;
 
 export class AgenteService {
   private readonly maxVueltas: number;
@@ -49,6 +74,7 @@ export class AgenteService {
   private readonly temperatura: number;
   private readonly ahora: () => Date;
   private readonly nuevoId: () => string;
+  private readonly presupuesto: PresupuestoDeTokens | null;
 
   constructor(
     private readonly llm: LlmClient | null,
@@ -59,28 +85,58 @@ export class AgenteService {
   ) {
     this.maxVueltas = opciones.maxVueltas ?? 4;
     this.tiempoTotalMs = opciones.tiempoTotalMs ?? 25_000;
-    this.maxTokens = opciones.maxTokens ?? 400;
+    // Las respuestas son de 1 a 3 oraciones. Los modelos que razonan antes de contestar (gpt-oss) tienen un piso propio.
+    this.maxTokens = opciones.maxTokens ?? 300;
     this.maxLlamadasPorVuelta = opciones.maxLlamadasPorVuelta ?? 4;
     this.maxIntentos = opciones.maxIntentos ?? 3;
     this.temperatura = opciones.temperatura ?? 0.1;
     this.ahora = opciones.ahora ?? (() => new Date());
     this.nuevoId = opciones.nuevoId ?? randomUUID;
+    this.presupuesto = opciones.presupuesto ?? null;
   }
 
   async conversar(quien: QuienPregunta, entrada: { conversacionId?: string; mensaje: string }): Promise<RespuestaDelAgente> {
     const conversacion = entrada.conversacionId ? await this.conversacionPropia(entrada.conversacionId, quien) : await this.nuevaConversacion(quien);
     const ctx: ContextoDelAgente = { ...quien, alumnos: await this.clavesDe(quien, conversacion) };
 
+    // Límite del sistema (solo la web: WhatsApp tiene el suyo): se avisa con amabilidad, sin gastar un pedido a los modelos.
+    if (this.llm && quien.canal === "web" && this.presupuesto && !this.presupuesto.haceLugar()) {
+      await this.auditar(ctx, conversacion, { herramienta: "limite_del_sistema", argumentos: { tokensUsados: this.presupuesto.usados() }, resultado: "denegado", detalle: null, duracionMs: 0 });
+      return { conversacionId: conversacion.id, respuesta: TEXTO_MUCHAS_CONSULTAS, acciones: [] };
+    }
+
     // El historial se lee antes de guardar la pregunta nueva: va aparte, al final.
     const historial = recortarHistorial(await this.repo.ultimosMensajes(conversacion.id, MENSAJES_DE_HISTORIAL));
     await this.guardar(conversacion.id, "usuario", entrada.mensaje, null);
 
-    const { texto, modelo } = this.llm ? await this.responder(ctx, conversacion, historial, entrada.mensaje) : { texto: TEXTO_NO_DISPONIBLE, modelo: null };
+    const gasto: GastoDeLaPregunta = { tokens: 0, llamadas: 0 };
+    const { texto, modelo, acciones } = this.llm ? await this.responder(ctx, conversacion, historial, entrada.mensaje, gasto) : { texto: TEXTO_NO_DISPONIBLE, modelo: null, acciones: [] };
+    // Lo que costó de verdad la pregunta (todas las llamadas, también las de respuestas descartadas): sirve para calibrar el presupuesto.
+    if (gasto.llamadas > 0) await this.auditar(ctx, conversacion, { herramienta: "uso_de_tokens", argumentos: { tokens: gasto.tokens, llamadas: gasto.llamadas }, resultado: "ok", detalle: null, duracionMs: 0 });
     await this.guardar(conversacion.id, "asistente", texto, modelo);
-    return { conversacionId: conversacion.id, respuesta: texto, acciones: [] };
+    return { conversacionId: conversacion.id, respuesta: texto, acciones };
   }
 
-  private async responder(ctx: ContextoDelAgente, conversacion: ConversacionAgente, historial: MensajeAgente[], pregunta: string): Promise<{ texto: string; modelo: string | null }> {
+  // Lo que se muestra al abrir el panel: la última conversación de esta cuenta (en este rol), con sus últimos mensajes.
+  async ultimaConversacion(quien: QuienPregunta): Promise<ConversacionAbierta | null> {
+    if (!quien.usuarioId) return null;
+    const c = await this.repo.ultimaDe(quien.usuarioId, quien.rol, quien.canal);
+    return c ? await this.abierta(c) : null;
+  }
+
+  // "Nueva conversación": una vacía. Si la última ya está vacía se reutiliza (apretarlo dos veces no acumula conversaciones).
+  async iniciarConversacion(quien: QuienPregunta): Promise<ConversacionAbierta> {
+    const ultima = quien.usuarioId ? await this.ultimaConversacion(quien) : null;
+    if (ultima && ultima.mensajes.length === 0) return ultima;
+    return this.abierta(await this.nuevaConversacion(quien));
+  }
+
+  private async abierta(c: ConversacionAgente): Promise<ConversacionAbierta> {
+    const mensajes = await this.repo.ultimosMensajes(c.id, MENSAJES_QUE_SE_MUESTRAN);
+    return { conversacionId: c.id, mensajes: mensajes.map((m) => ({ autor: m.autor, texto: m.texto })) };
+  }
+
+  private async responder(ctx: ContextoDelAgente, conversacion: ConversacionAgente, historial: MensajeAgente[], pregunta: string, gasto: GastoDeLaPregunta): Promise<{ texto: string; modelo: string | null; acciones: AccionDelAgente[] }> {
     const signal = AbortSignal.timeout(this.tiempoTotalMs);
     const contexto = contextoDelPedido(ctx, this.ahora());
     const base: MensajeLlm[] = [
@@ -94,33 +150,46 @@ export class AgenteService {
     let modelo: string | null = null;
     try {
       for (let intento = 0; intento < this.maxIntentos; intento++) {
-        const r = await this.intentar(ctx, conversacion, [...base], pregunta, saltear, signal);
+        const r = await this.intentar(ctx, conversacion, [...base], pregunta, saltear, signal, gasto);
         modelo = r.modelo ?? modelo;
-        if (r.texto === null) return { texto: TEXTO_NO_PUDE, modelo };
+        if (r.texto === null) return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
+        const eslabon = r.eslabon ?? this.llm!.nombre;
+        const tokens = r.uso?.salida;
+        // Primero el texto en sí (descontrolado, en inglés, repetido, cortado por el tope o demasiado largo) y después los datos.
+        const calidad = r.fin === "largo" && r.texto.length > MAX_LARGO_CORTADO ? "cortada por el tope de tokens" : problemaDeCalidad(r.texto, ctx.canal, [pregunta, contexto, ...r.respaldo]);
         // Lo que no salió de una herramienta en esta pregunta, ni de la pregunta, ni del contexto del pedido, es inventado.
         // El historial no cuenta: un dato de una respuesta anterior pudo haber cambiado (y pudo haber sido inventado).
-        const v = verificarRespuesta(r.texto, r.respaldo, [pregunta, contexto]);
-        if (v.ok) return { texto: r.texto, modelo };
-        const eslabon = r.eslabon ?? this.llm!.nombre;
+        const v = calidad ? null : verificarRespuesta(r.texto, r.respaldo, [pregunta, contexto]);
+        if (!calidad && v!.ok) {
+          // Solo los nombres que una herramienta devolvió en esta pregunta: nunca otra palabra.
+          return { texto: corregirNombres(r.texto, nombresDeHerramientas(r.respaldo)), modelo, acciones: r.acciones.slice(-1) };
+        }
+        const motivo = calidad ?? `${v!.sinRespaldo.length} dato(s) sin respaldo`;
         await this.auditar(ctx, conversacion, {
-          herramienta: HERRAMIENTA_VERIFICADOR,
-          argumentos: { modelo: eslabon, datos: [...new Set(v.sinRespaldo.map((d) => d.tipo))] },
+          herramienta: calidad ? HERRAMIENTA_CALIDAD : HERRAMIENTA_VERIFICADOR,
+          argumentos: calidad
+            ? { modelo: eslabon, motivo: calidad, caracteres: r.texto.length, ...(tokens !== undefined ? { tokensDeSalida: tokens } : {}) }
+            : { modelo: eslabon, datos: [...new Set(v!.sinRespaldo.map((d) => d.tipo))], ...(tokens !== undefined ? { tokensDeSalida: tokens } : {}) },
           resultado: "descartado",
-          detalle: `${v.sinRespaldo.length} dato(s) sin respaldo`,
+          detalle: motivo,
           duracionMs: 0,
         });
-        console.warn(`[agente] respuesta descartada de ${eslabon}: ${v.sinRespaldo.map((d) => d.tipo).join(", ")} sin respaldo`);
+        console.warn(`[agente] respuesta descartada de ${eslabon}: ${motivo}`);
         if (saltear.has(eslabon)) break; // un cliente que no informa su eslabón: no hay a quién más preguntarle
         saltear.add(eslabon);
       }
-      return { texto: TEXTO_NO_PUDE, modelo };
+      return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
     } catch (error) {
       // Se acabó el tiempo de todo el pedido: lo que se haya hecho no alcanzó.
-      if (signal.aborted) return { texto: TEXTO_NO_PUDE, modelo };
+      if (signal.aborted) return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
       if (error instanceof LlmNoDisponibleError) {
         console.warn(`[agente] sin respuesta del modelo (${error.motivo}): ${error.message}`);
+        await this.auditar(ctx, conversacion, { herramienta: HERRAMIENTA_CADENA, argumentos: { motivo: error.motivo, descartadas: saltear.size }, resultado: "error", detalle: error.message.slice(0, 200), duracionMs: 0 });
         // Si ya se descartó alguna respuesta, el asistente sí está: no pudo responder sin inventar.
-        return { texto: saltear.size > 0 ? TEXTO_NO_PUDE : TEXTO_NO_DISPONIBLE, modelo: saltear.size > 0 ? modelo : null };
+        if (saltear.size > 0) return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
+        // Todos rechazaron el pedido (no fue una caída ni un límite): lo más probable es que pidió algo que no se puede darle.
+        if (error.motivo === "pedido") return { texto: TEXTO_NO_PUEDO, modelo: null, acciones: [] };
+        return { texto: TEXTO_NO_DISPONIBLE, modelo: null, acciones: [] };
       }
       throw error;
     }
@@ -128,24 +197,33 @@ export class AgenteService {
 
   // Un intento de respuesta con el mismo modelo: vueltas modelo → herramientas → modelo. Devuelve el texto final (null si no
   // llegó a uno) y lo que devolvieron las herramientas, para el verificador.
-  private async intentar(ctx: ContextoDelAgente, conversacion: ConversacionAgente, mensajes: MensajeLlm[], pregunta: string, saltear: ReadonlySet<string>, signal: AbortSignal) {
+  private async intentar(ctx: ContextoDelAgente, conversacion: ConversacionAgente, mensajes: MensajeLlm[], pregunta: string, saltear: ReadonlySet<string>, signal: AbortSignal, gasto: GastoDeLaPregunta) {
     const respaldo: string[] = [];
+    const acciones: AccionDelAgente[] = [];
     let obligoHerramienta = false;
     let modelo: string | null = null;
     let eslabon: string | undefined;
     for (let vuelta = 0; vuelta < this.maxVueltas; vuelta++) {
       const disponibles = herramientasDisponibles(this.catalogo, ctx).map((h) => definicionParaElModelo(h, ctx));
       const r = await this.llm!.chat(mensajes, disponibles, { maxTokens: this.maxTokens, signal, temperatura: this.temperatura, saltear, herramientaObligatoria: obligoHerramienta });
+      const tokens = r.uso ? r.uso.entrada + r.uso.salida : TOKENS_SIN_MEDIR;
+      gasto.tokens += tokens;
+      gasto.llamadas += 1;
+      if (ctx.canal === "web") this.presupuesto?.registrar(tokens);
       modelo = r.modelo ?? modelo;
       eslabon = r.eslabon ?? eslabon;
       if (r.llamadas.length === 0) {
         // Contestó una pregunta sobre un alumno sin consultar nada: una sola vez se le exige usar una herramienta.
-        const sinConsultar = respaldo.length === 0 && !obligoHerramienta && disponibles.length > 0;
+        // Si ya se negó ("No puedo darte esa información": otra persona, un dato que no se da) no se lo fuerza a consultar: obligado a
+        // llamar a una herramienta, el modelo pide una que no existe (el proveedor responde 400) o mira a un alumno que no es el
+        // de la pregunta.
+        const seNego = (r.texto ?? "").includes(TEXTO_NO_PUEDO) || (r.texto ?? "").includes(INICIO_DATOS_PERSONALES);
+        const sinConsultar = respaldo.length === 0 && !obligoHerramienta && !seNego && disponibles.length > 0;
         if (sinConsultar && pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila))) {
           obligoHerramienta = true;
           continue;
         }
-        return { texto: r.texto?.trim() || null, modelo, eslabon, respaldo };
+        return { texto: r.texto?.trim() || null, modelo, eslabon, respaldo, acciones, fin: r.fin, uso: r.uso };
       }
       obligoHerramienta = false;
 
@@ -168,11 +246,12 @@ export class AgenteService {
             if (ctx.rol !== "padre") await this.repo.guardarClaves(conversacion.id, ctx.alumnos);
           }
         }
+        if (res.resultado === "ok" && res.acciones) acciones.push(...res.acciones);
         respaldo.push(res.contenido);
         mensajes.push({ rol: "herramienta", llamadaId: l.id, contenido: res.contenido, ...(res.resultado === "ok" && res.publicos ? { publicos: res.publicos } : {}) });
       }
     }
-    return { texto: null, modelo, eslabon, respaldo };
+    return { texto: null, modelo, eslabon, respaldo, acciones, fin: undefined, uso: undefined };
   }
 
   private auditar(ctx: ContextoDelAgente, conversacion: ConversacionAgente, u: Pick<UsoHerramientaAgente, "herramienta" | "argumentos" | "resultado" | "detalle" | "duracionMs">) {

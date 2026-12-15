@@ -121,3 +121,78 @@ function sumasPosibles(montos: number[]): Set<number> {
   }
   return sumas;
 }
+
+// ── Control de calidad del texto ────────────────────────────────────────────────────────────────────────────────────────
+// Un modelo chico a veces se descontrola: puntos suspensivos sin fin, frases en inglés, la misma línea repetida. Eso no es un
+// dato inventado (el verificador de arriba no lo ve) pero tampoco se le puede mostrar a una familia: se descarta igual y se le
+// pregunta al siguiente eslabón.
+
+// Las respuestas son de 1 a 3 oraciones, salvo una lista (los alumnos de un curso: 20 nombres son ~300 caracteres): lo que pasa de
+// acá es un descontrol. En la web hay lugar para listas; por WhatsApp se pide más corto.
+export const MAX_CARACTERES_DE_RESPUESTA = { web: 1500, whatsapp: 700 } as const;
+
+// Palabras que en español rioplatense no aparecen (ni en un nombre de curso o alumno): dos distintas delatan una respuesta en inglés.
+const PALABRAS_EN_INGLES = new Set(["the", "should", "answer", "sorry", "apology", "looks", "please", "which", "would", "could", "have", "your", "with", "this", "that", "here", "there", "because", "however", "user", "assistant"]);
+
+// Términos que sí se usan en un instituto de inglés (y en cualquier mensaje) aunque parezcan inglés.
+const PALABRAS_COMUNES = new Set(["email", "whatsapp", "online", "kids", "teens", "adults"]);
+
+// `conocidas`: textos de esta pregunta que pueden traer palabras en inglés a propósito (la pregunta, el contexto y lo que
+// devolvieron las herramientas: nombres de cursos y niveles como "Kids", "Business English with Friends"). Una palabra que está ahí
+// no cuenta como inglés.
+export function problemaDeCalidad(texto: string, canal: keyof typeof MAX_CARACTERES_DE_RESPUESTA = "web", conocidas: string[] = []): string | null {
+  const t = texto.trim();
+  if (t.length > MAX_CARACTERES_DE_RESPUESTA[canal]) return "demasiado larga";
+  // Sin al menos algunas letras no es una respuesta ("...", "…… ??").
+  const letras = (t.match(/\p{L}/gu) ?? []).length;
+  const sinEspacios = t.replace(/\s/g, "").length;
+  if (sinEspacios > 0 && letras / sinEspacios < 0.5) return "casi solo puntuación";
+  if ((t.match(/\.{3,}|…/g) ?? []).length >= 4) return "puntos suspensivos repetidos";
+  // Una misma línea o frase repetida muchas veces.
+  const lineas = t.split(/\n+/).map((l) => normalizarTexto(l).replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter(Boolean);
+  if (lineas.length >= 4 && new Set(lineas).size / lineas.length < 0.6) return "líneas repetidas";
+  const palabras = normalizarTexto(t).match(/\p{L}+/gu) ?? [];
+  // Sin las iniciales sueltas ("Sofía P.", "Mateo P."): una lista de alumnos las repite sin que nada esté descontrolado.
+  const conSentido = palabras.filter((p) => p.length > 1);
+  if (conSentido.length >= 25 && new Set(conSentido).size / conSentido.length < 0.35) return "texto repetido";
+  const permitidas = new Set([...PALABRAS_COMUNES, ...(normalizarTexto(conocidas.join(" ")).match(/\p{L}+/gu) ?? [])]);
+  if (new Set(palabras.filter((p) => PALABRAS_EN_INGLES.has(p) && !permitidas.has(p))).size >= 2) return "en inglés";
+  return null;
+}
+
+// ── Nombres tal cual los devuelve la herramienta ────────────────────────────────────────────────────────────────────────
+// El modelo a veces "corrige" un nombre ("Tomásav", "Tomás av"). Los nombres que conoce el pedido (los alumnos del contexto y los
+// que devolvieron las herramientas) se vuelven a escribir tal cual, sin importar tildes ni un espacio de más.
+const VARIANTES: Record<string, string> = { a: "aáàäâ", e: "eéèëê", i: "iíìïî", o: "oóòöô", u: "uúùüû", n: "nñ" };
+const escapar = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function corregirNombres(texto: string, nombres: string[]): string {
+  let resultado = texto;
+  for (const nombre of new Set(nombres.map((n) => n.trim()).filter((n) => n.length >= 3 && !/\s/.test(n)))) {
+    const base = normalizarTexto(nombre).replace(/[^\p{L}]/gu, "");
+    if (base.length < 3) continue;
+    // Con 6 letras o más se tolera un espacio en cualquier lugar ("Tomás av"); con menos, solo las tildes.
+    const separador = base.length >= 6 ? "[ ]?" : "";
+    const patron = [...base].map((c) => `[${escapar(VARIANTES[c] ?? c)}${(VARIANTES[c] ?? c).toUpperCase()}]`).join(separador);
+    resultado = resultado.replace(new RegExp(`(?<![\\p{L}\\p{N}])${patron}(?![\\p{L}\\p{N}])`, "gu"), (m) => (m[0] === m[0]!.toUpperCase() ? nombre : m));
+  }
+  return resultado;
+}
+
+// Los nombres de pila que mencionaron las herramientas (campos `nombre`: "Tomasav P." → "Tomasav").
+export function nombresDeHerramientas(respaldo: string[]): string[] {
+  const nombres: string[] = [];
+  const recorrer = (v: unknown, clave = ""): void => {
+    if (Array.isArray(v)) v.forEach((x) => recorrer(x));
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) recorrer(x, k);
+    else if (typeof v === "string" && clave === "nombre") nombres.push(v.trim().split(/\s+/)[0] ?? "");
+  };
+  for (const r of respaldo) {
+    try {
+      recorrer(JSON.parse(r));
+    } catch {
+      // No es JSON: no aporta nombres.
+    }
+  }
+  return nombres;
+}

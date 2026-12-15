@@ -34,7 +34,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="card-hl flex max-w-3xl flex-col overflow-hidden" style={{ height: "calc(100vh - 300px)", minHeight: 420 }}>
+    <div className="card-hl flex flex-col overflow-hidden" style={{ height: "calc(100dvh - 116px)", minHeight: 460 }}>
       <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--border-hex)" }}>
         <p className="eyebrow mb-1">Mensajes</p>
         <h3 className="text-[14px] font-semibold tracking-tight">Conversación con Administración</h3>

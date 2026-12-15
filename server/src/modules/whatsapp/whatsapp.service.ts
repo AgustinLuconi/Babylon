@@ -6,10 +6,11 @@ import type { AutomatizacionRepository } from "../automatizaciones/automatizacio
 import type { AlertaRecienAbierta } from "../automatizaciones/automatizacion.eventos";
 import type { ConfiguracionRepository } from "../configuraciones/configuracion.repository";
 import type { EventosCambios } from "../cambios/cambio.eventos";
+import type { EventosWhatsapp } from "./whatsapp.eventos";
 import { ID_CONFIGURACION } from "../configuraciones/configuracion.entity";
 import type { DestinoDeAviso, DestinosDeAviso } from "./whatsapp.destinos";
 import { interpretarEvento, type EstadoInformado, type EventoInterpretado } from "./whatsapp.webhook";
-import type { EnvioWhatsapp, EstadoEnvio, FranjaHoraria, MensajeWhatsapp, ModoWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
+import type { EnvioWhatsapp, EstadoEnvio, EventoDeCuentaWhatsapp, FranjaHoraria, MensajeWhatsapp, ModoWhatsapp, PlantillaId, ReglaDeFamilia } from "./whatsapp.entity";
 import type { Mensajero } from "./whatsapp.mensajero";
 import {
   claveDeGrupo,
@@ -62,6 +63,49 @@ export interface EstadoWhatsapp {
   horaHasta: number;
   // Lo que salió este mes (mes calendario de Argentina): mensajes, avisos que llevaban y lo que costaron según YCloud.
   mes: GastoDeWhatsapp & { desde: Date };
+  // Lo último que se sabe de la cuenta de WhatsApp por los avisos de YCloud (ver `resumirCuenta`).
+  cuenta: CuentaDeWhatsapp;
+}
+
+// El último estado conocido de la cuenta, armado con los avisos que fueron llegando. Un campo en null es "todavía no llegó ningún
+// aviso que lo diga", no "está bien".
+export interface CuentaDeWhatsapp {
+  // Cuándo llegó el último aviso; null si nunca llegó uno.
+  ultimoAvisoEn: Date | null;
+  // El último estado de revisión informado (PENDING, APPROVED…) y la última decisión (APPROVED / REJECTED).
+  revision: { estado: string | null; decision: string | null; desde: Date | null };
+  // Las restricciones del último aviso de restricción, con la marca de si siguen vigentes hoy.
+  restricciones: { tipo: string; vence: Date | null; vigente: boolean }[];
+  violacion: string | null;
+  baneo: { estado: string; fecha: string | null } | null;
+  // Los últimos avisos, el más nuevo primero.
+  avisos: { id: string; tipo: string; evento: string | null; momento: Date; resumen: string }[];
+}
+
+const AVISOS_DE_CUENTA_A_MIRAR = 50;
+const AVISOS_DE_CUENTA_A_MOSTRAR = 8;
+
+// Resume los avisos (del más nuevo al más viejo) en lo último que se sabe de cada cosa. Pura.
+export function resumirCuenta(eventos: EventoDeCuentaWhatsapp[], ahora: Date): CuentaDeWhatsapp {
+  const conEstado = eventos.find((e) => e.accountReviewStatus !== null);
+  const conDecision = eventos.find((e) => e.decision !== null);
+  const conRestricciones = eventos.find((e) => e.evento === "ACCOUNT_RESTRICTION");
+  const conViolacion = eventos.find((e) => e.violationType !== null);
+  const conBaneo = eventos.find((e) => e.banState !== null);
+  return {
+    ultimoAvisoEn: eventos[0]?.momento ?? null,
+    revision: { estado: conEstado?.accountReviewStatus ?? null, decision: conDecision?.decision ?? null, desde: (conDecision ?? conEstado)?.momento ?? null },
+    restricciones: (conRestricciones?.restricciones ?? []).map((r) => ({ tipo: r.tipo, vence: r.vence, vigente: r.vence === null || r.vence.getTime() > ahora.getTime() })),
+    violacion: conViolacion?.violationType ?? null,
+    baneo: conBaneo?.banState ? { estado: conBaneo.banState, fecha: conBaneo.banDate } : null,
+    avisos: eventos.slice(0, AVISOS_DE_CUENTA_A_MOSTRAR).map((e) => ({
+      id: e.id,
+      tipo: e.tipo,
+      evento: e.evento,
+      momento: e.momento,
+      resumen: [e.decision && `decisión ${e.decision}`, e.accountReviewStatus && `revisión ${e.accountReviewStatus}`, e.violationType && `infracción ${e.violationType}`, e.banState && `baneo ${e.banState}`, e.restricciones.length > 0 && `${e.restricciones.length} restricción(es)`].filter(Boolean).join(" · "),
+    })),
+  };
 }
 
 export interface EnvioDelListado {
@@ -93,7 +137,7 @@ export class WhatsappService {
     private readonly destinos: DestinosDeAviso,
     private readonly mensajero: Mensajero,
     private readonly unitOfWork: UnitOfWork,
-    private readonly anuncios: Publicador<EventosCambios> = sinAnuncios(),
+    private readonly anuncios: Publicador<EventosCambios & EventosWhatsapp> = sinAnuncios(),
   ) {}
 
   // Deja en el buzón de salida el aviso inicial de cada alerta recién abierta que corresponda. Corre DENTRO de la transacción que
@@ -156,9 +200,31 @@ export class WhatsappService {
   // demás no se escribe en ningún lado, ni por un rato. Uno repetido (YCloud reintenta) no es un error: cuenta como recibido. Lo
   // procesa `procesarEventos`, fuera del pedido: así el webhook responde enseguida.
   async recibirEvento(evento: { id: string; tipo: string; cuerpo: unknown }): Promise<"guardado" | "descartado"> {
-    if (!(await this.esDelInstituto(interpretarEvento(evento.tipo, evento.cuerpo)))) return "descartado";
+    const interpretado = interpretarEvento(evento.tipo, evento.cuerpo);
+    // Un aviso de Meta sobre la cuenta (revisión, restricción, baneo) no trae datos de nadie: alcanza con que la firma fuera válida.
+    // Se guarda ya recortado (sin el id de la cuenta ni el nombre del negocio, que sí traería el cuerpo crudo de la bandeja) y no
+    // pasa por la bandeja: no hay nada más que procesar.
+    if (interpretado.tipo === "cuenta") {
+      await this.guardarAvisoDeCuenta(interpretado.evento);
+      return "guardado";
+    }
+    if (!(await this.esDelInstituto(interpretado))) return "descartado";
     await this.envios.guardarEvento(evento);
     return "guardado";
+  }
+
+  private async guardarAvisoDeCuenta(aviso: EventoDeCuentaWhatsapp): Promise<void> {
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      if (!(await this.envios.registrarEventoDeCuenta(aviso, tx))) return; // YCloud reintentó uno que ya estaba
+      const detalle = [aviso.evento ?? aviso.tipo, aviso.accountReviewStatus && `revisión ${aviso.accountReviewStatus}`, aviso.decision && `decisión ${aviso.decision}`].filter(Boolean).join(", ");
+      console.warn(`[whatsapp] aviso de YCloud sobre la cuenta: ${detalle}`);
+      await this.anuncios.publicar("datos.cambiaron", { dato: "whatsapp", accion: "estado", ids: {} }, tx);
+      await this.anuncios.publicar(
+        "whatsapp.cuentaAvisada",
+        { avisoId: aviso.id, evento: aviso.evento, accountReviewStatus: aviso.accountReviewStatus, decision: aviso.decision, restricciones: aviso.restricciones.length, violationType: aviso.violationType, banState: aviso.banState },
+        tx,
+      );
+    });
   }
 
   // El número del instituto también se usa para conversaciones personales (coexistencia con la app del celular), y YCloud manda
@@ -313,7 +379,8 @@ export class WhatsappService {
     const conf = await this.configuracion.obtener();
     const { desde, hasta } = mesEnArgentina(ahora);
     const gasto = await this.envios.gastoEntre(desde, hasta);
-    return { modo: this.mensajero.modo, activadoDesde: conf.whatsappActivadoDesde, sinSaldoDesde: conf.whatsappSinSaldoDesde, horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta, mes: { desde, ...gasto } };
+    const cuenta = resumirCuenta(await this.envios.ultimosEventosDeCuenta(AVISOS_DE_CUENTA_A_MIRAR), ahora);
+    return { modo: this.mensajero.modo, activadoDesde: conf.whatsappActivadoDesde, sinSaldoDesde: conf.whatsappSinSaldoDesde, horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta, mes: { desde, ...gasto }, cuenta };
   }
 
   async actualizarHorario(franja: FranjaHoraria): Promise<EstadoWhatsapp> {

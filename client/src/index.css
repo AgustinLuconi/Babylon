@@ -515,6 +515,17 @@ button.unstyled {
   text-transform: uppercase;
   padding: 18px 20px 6px;
 }
+/* Laptops de poca altura: el menú del administrador (el más largo) entra entero sin desplazarse. */
+@media (max-height: 800px) {
+  .nav-link {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .nav-group {
+    padding-top: 12px;
+    padding-bottom: 4px;
+  }
+}
 
 /* Botones */
 .btn {

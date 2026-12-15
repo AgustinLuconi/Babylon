@@ -26,9 +26,9 @@ export function PreferenciasNotificaciones() {
             No se pudo guardar el cambio. Probá de nuevo.
           </p>
         )}
-        <ul className="divide-y" style={{ borderColor: "var(--border-hex)" }}>
+        <ul className="grid gap-x-12 xl:grid-cols-2">
           {preferencias?.map((p) => (
-            <li key={p.tipo} data-preferencia className="flex items-center justify-between gap-4 py-2.5">
+            <li key={p.tipo} data-preferencia className="flex items-center justify-between gap-4 border-b py-2.5" style={{ borderColor: "var(--border-hex)" }}>
               <span className="min-w-0 text-[13px]">{p.etiqueta}</span>
               <Interruptor
                 activo={p.activa}

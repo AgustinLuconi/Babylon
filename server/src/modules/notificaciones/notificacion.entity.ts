@@ -25,7 +25,8 @@ export type TipoEvento =
   | "cierre_publicado"
   | "observacion_nueva"
   | "descuento_hermanos_instituto"
-  | "descuento_hermanos";
+  | "descuento_hermanos"
+  | "whatsapp_cuenta";
 export type TipoNotificacion = TipoEstado | TipoEvento;
 export type ClaseNotificacion = "estado" | "evento";
 export type TonoNotificacion = "danger" | "warning" | "info";

@@ -80,7 +80,7 @@ const asistenciaPendiente: Herramienta = {
 
 const resumenCobrosDelMes: Herramienta = {
   nombre: "resumen_cobros_mes",
-  descripcion: "Totales de cuotas del mes actual (cobrado, pendiente, vencido) y deuda vencida de todo el instituto. Sin nombres.",
+  descripcion: "Totales de cuotas del mes actual (cobrado, pendiente, vencido) y deuda vencida y cuántos alumnos deben. Sin nombres.",
   roles: ["admin", "secretario"],
   canales: ["web", "whatsapp"],
   conAlumno: false,
@@ -103,6 +103,8 @@ const resumenCobrosDelMes: Herramienta = {
         totalDeCuotasDelMes: total(delMes),
         cantidadCuotasVencidasEnTotal: vencidas.length,
         totalVencidoEnTotal: total(vencidas),
+        // Alumnos distintos con al menos una cuota vencida (sin nombres).
+        cantidadAlumnosConDeuda: new Set(vencidas.map((c) => c.alumnoId)).size,
       },
     };
   },
