@@ -1,8 +1,5 @@
 // Mismos nombres que en el server (no comparten código).
-export interface AccionDelAgente {
-  type: "navigate";
-  path: string;
-}
+export type AccionDelAgente = { type: "navigate"; path: string } | { type: "tutorial"; id: string };
 
 export interface RespuestaDelAsistente {
   conversacionId: string;

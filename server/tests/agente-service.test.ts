@@ -120,7 +120,7 @@ describe("AgenteService.conversar", () => {
     // Prompt, contexto del día con sus alumnos (solo los propios), pregunta.
     assert.match((primero.mensajes[1] as { texto: string }).texto, /^Hoy es viernes 11\/12\/2026\. Alumnos a cargo: a1 Sofía\.$/);
     assert.doesNotMatch(JSON.stringify(primero.mensajes), /Lucía|al-sofia|pa-1/);
-    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "navegar_a"]);
+    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "navegar_a", "mostrar_tutorial"]);
     assert.equal(primero.opciones?.maxTokens, 300);
 
     const segundo = llm.pedidos[1]!.mensajes;
@@ -200,8 +200,8 @@ describe("AgenteService.conversar", () => {
     const { repo, servicio } = armar(llm);
     const { conversacionId } = await servicio.conversar(SECRETARIA, { mensaje: "¿Lucía Gómez debe algo?" });
     // Primera vuelta: solo buscar; después de encontrarla, también las que llevan alumno.
-    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a"]);
-    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo"]);
+    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial"]);
+    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo", "mostrar_tutorial"]);
     assert.deepEqual(repo.conversaciones.get(conversacionId)!.claves, [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }]);
 
     const r = await servicio.conversar(SECRETARIA, { conversacionId, mensaje: "¿Y qué días cursa?" });
@@ -289,6 +289,29 @@ describe("navegación (Fase 3)", () => {
     // Lo que vuelve al modelo es solo "listo": ni la ruta ni nada más.
     assert.deepEqual(llm.pedidos[1]!.mensajes.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"listo":true}' });
     assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado, u.argumentos]), [["navegar_a", "ok", { destino: "cuotas" }]]);
+  });
+
+  test("mostrar_tutorial: el id sale de la lista del rol, el modelo solo recibe «listo» y la acción es un tutorial", async () => {
+    const llm = new FakeLlmClient([pide("mostrar_tutorial", '{"tutorial":"ver-cuotas"}'), texto("Te lo muestro paso a paso.")]);
+    const { repo, servicio } = armar(llm);
+    const r = await servicio.conversar(PADRE, { mensaje: "¿Cómo veo las cuotas?" });
+    assert.equal(rutaDe(r), '[{"type":"tutorial","id":"ver-cuotas"}]');
+    assert.deepEqual(llm.pedidos[1]!.mensajes.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"listo":true}' });
+    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado, u.argumentos]), [["mostrar_tutorial", "ok", { tutorial: "ver-cuotas" }]]);
+  });
+
+  test("mostrar_tutorial: el enum es el del rol y un tutorial de otro rol (o la bienvenida) se rechaza sin acción", async () => {
+    const llm = new FakeLlmClient([texto("Hola.")]);
+    await armar(llm).servicio.conversar(PADRE, { mensaje: "Hola" });
+    const enumDelPadre = (llm.pedidos[0]!.herramientas.find((h) => h.nombre === "mostrar_tutorial")!.parametros as { properties: { tutorial: { enum: string[] } } }).properties.tutorial.enum;
+    assert.deepEqual(enumDelPadre, ["ver-cuotas", "ver-notas", "escribir-administracion", "datos-personales"]);
+    for (const [quien, id] of [[PADRE, "registrar-pago"], [SECRETARIA, "configurar-cuota"], [PADRE, "bienvenida-padre"]] as const) {
+      const llm2 = new FakeLlmClient([pide("mostrar_tutorial", JSON.stringify({ tutorial: id })), texto("No tengo ese tutorial.")]);
+      const { repo, servicio } = armar(llm2);
+      const r = await servicio.conversar(quien, { mensaje: "Mostrame" });
+      assert.deepEqual(r.acciones, [], id);
+      assert.equal(repo.usos[0]!.resultado, "error", id);
+    }
   });
 
   test("el enum de destinos es el del rol que pregunta", async () => {

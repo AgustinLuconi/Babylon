@@ -1,3 +1,4 @@
+import { descripcionDeTutoriales, esTutorialDelRol, idsDeTutoriales } from "./agente.tutoriales";
 import { descripcionDeDestinos, destinosDelRol, rutaDeDestino, rutaDeLegajo } from "./agente.rutas";
 import type { Herramienta } from "./agente.herramientas";
 
@@ -20,6 +21,22 @@ const navegarA: Herramienta = {
   },
 };
 
+// Muestra un tutorial guiado en pantalla (cómo se hace algo). Igual que la navegación: el modelo solo recibe "listo" y el cliente
+// vuelve a comprobar que el tutorial sea de su rol. Los tutoriales nunca guardan nada.
+const mostrarTutorial: Herramienta = {
+  nombre: "mostrar_tutorial",
+  descripcion: "Muestra en pantalla un tutorial paso a paso cuando preguntan cómo se hace algo en el sistema.",
+  roles: ["admin", "secretario", "profesor", "padre"],
+  canales: ["web"],
+  conAlumno: false,
+  parametros: (ctx) => ({ tutorial: { type: "string", enum: idsDeTutoriales(ctx.rol), description: descripcionDeTutoriales(ctx.rol) } }),
+  validar: (args, ctx) => (esTutorialDelRol(ctx.rol, args.tutorial) ? null : "Ese tutorial no existe."),
+  async ejecutar(ctx, args) {
+    if (!esTutorialDelRol(ctx.rol, args.tutorial)) throw new Error("tutorial inexistente");
+    return { datos: { listo: true }, acciones: [{ type: "tutorial", id: args.tutorial }] };
+  },
+};
+
 // Solo con un alumno que `buscar_alumno` devolvió en esta conversación (por eso conAlumno: sin claves no se ofrece).
 const abrirLegajo: Herramienta = {
   nombre: "abrir_legajo",
@@ -32,4 +49,4 @@ const abrirLegajo: Herramienta = {
   },
 };
 
-export const HERRAMIENTAS_DE_NAVEGACION: Herramienta[] = [navegarA, abrirLegajo];
+export const HERRAMIENTAS_DE_NAVEGACION: Herramienta[] = [navegarA, abrirLegajo, mostrarTutorial];

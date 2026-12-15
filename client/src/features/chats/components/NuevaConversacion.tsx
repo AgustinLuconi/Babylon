@@ -22,8 +22,8 @@ export function NuevaConversacion({ onCerrar, onAbierta }: { onCerrar: () => voi
   }, [padres, busqueda]);
 
   return (
-    <Modal title="Nueva conversación" onClose={onCerrar}>
-      <Input autoFocus placeholder="Buscar por nombre, apellido o DNI…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+    <Modal title="Nueva conversación" tour="chats.modal-nueva" onClose={onCerrar}>
+      <Input data-tour="chats.nueva-buscar" autoFocus placeholder="Buscar por nombre, apellido o DNI…" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
       <div className="space-y-1">
         {resultados.map((p) => (
           <button

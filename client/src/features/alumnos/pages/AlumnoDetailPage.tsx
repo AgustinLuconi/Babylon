@@ -321,7 +321,7 @@ export default function AlumnoDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
-            <Button variant="outline" size="sm" onClick={() => setModalEditar(true)}>
+            <Button data-tour="legajo.editar" variant="outline" size="sm" onClick={() => setModalEditar(true)}>
               <Pencil className="mr-1.5" size={14} /> Editar datos
             </Button>
             {puedeGestionar && (
@@ -356,7 +356,7 @@ export default function AlumnoDetailPage() {
         </div>
       )}
 
-      <div className="flex items-center gap-1 overflow-x-auto rounded-md border bg-muted/40 p-1">
+      <div data-tour="legajo.pestanas" className="flex items-center gap-1 overflow-x-auto rounded-md border bg-muted/40 p-1">
         {TABS.map((t) => (
           <button
             key={t.id}

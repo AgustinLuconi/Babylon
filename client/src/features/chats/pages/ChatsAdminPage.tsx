@@ -72,11 +72,11 @@ export default function ChatsAdminPage() {
               {resumenes?.length ?? 0} {resumenes?.length === 1 ? "familia" : "familias"}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => setNueva(true)}>
+          <Button data-tour="chats.nueva" variant="outline" size="sm" onClick={() => setNueva(true)}>
             <MessageSquarePlus size={14} /> Nueva conversación
           </Button>
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div data-tour="chats.lista" className="flex-1 overflow-y-auto">
           {resumenes?.map((r) => (
             <div
               key={r.chatId}
@@ -157,6 +157,7 @@ export default function ChatsAdminPage() {
           </div>
           <div className="flex items-center gap-2 px-4 py-3" style={{ borderTop: "1px solid var(--border-hex)" }}>
             <Input
+              data-tour="chats.escribir"
               value={texto}
               maxLength={MAX_MENSAJE}
               onChange={(e) => setTexto(e.target.value)}
@@ -169,7 +170,7 @@ export default function ChatsAdminPage() {
               placeholder="Escribir un mensaje…"
               className="flex-1"
             />
-            <Button size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
+            <Button data-tour="chats.enviar" size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
               <Send size={14} />
             </Button>
           </div>

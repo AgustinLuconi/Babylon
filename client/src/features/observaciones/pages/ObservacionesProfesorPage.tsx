@@ -89,7 +89,7 @@ export default function ObservacionesProfesorPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={cursoId ?? ""} onChange={(e) => setCursoId(e.target.value)} className="w-auto">
+        <Select data-tour="observaciones.curso" value={cursoId ?? ""} onChange={(e) => setCursoId(e.target.value)} className="w-auto">
           {cursos?.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nombre}
@@ -103,7 +103,7 @@ export default function ObservacionesProfesorPage() {
           <div className="space-y-4 p-5">
             <div className="space-y-1.5">
               <label className="label">Alumno</label>
-              <Select value={alumnoId ?? ""} onChange={(e) => setAlumnoId(e.target.value)}>
+              <Select data-tour="observaciones.alumno" value={alumnoId ?? ""} onChange={(e) => setAlumnoId(e.target.value)}>
                 {alumnos?.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.nombre} {a.apellido}
@@ -113,7 +113,7 @@ export default function ObservacionesProfesorPage() {
             </div>
             <div className="space-y-1.5">
               <label className="label">Categoría</label>
-              <div className="flex flex-wrap gap-2">
+              <div data-tour="observaciones.categoria" className="flex flex-wrap gap-2">
                 {(Object.entries(CATEGORIA_LABELS) as [CategoriaObservacionPredefinida, string][]).map(([id, label]) => (
                   <button
                     key={id}
@@ -178,6 +178,7 @@ export default function ObservacionesProfesorPage() {
             <div className="space-y-1.5">
               <label className="label">Observación</label>
               <textarea
+                data-tour="observaciones.texto"
                 value={texto}
                 onChange={(e) => setTexto(e.target.value.slice(0, 500))}
                 rows={4}
@@ -195,6 +196,7 @@ export default function ObservacionesProfesorPage() {
             )}
 
             <Button
+              data-tour="observaciones.enviar"
               className="w-full justify-center"
               disabled={crearObservacion.isPending || !texto.trim() || !alumnoId || categoria === NUEVA_CATEGORIA}
               onClick={onEnviar}

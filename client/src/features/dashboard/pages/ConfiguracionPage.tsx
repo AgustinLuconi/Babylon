@@ -124,7 +124,7 @@ export default function ConfiguracionPage() {
         </div>
       </Panel>
 
-      <Panel title="Cuota mensual">
+      <Panel title="Cuota mensual" tour="config.cuota">
         <div className="space-y-3 p-5">
           <p className="text-[12.5px] text-muted-foreground">
             Es el mismo valor para todos los cursos. El sistema genera solo la cuota de cada mes con clases (según el
@@ -152,6 +152,7 @@ export default function ConfiguracionPage() {
               <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-muted-foreground">$</span>
               <Input
+                data-tour="config.valor-cuota"
                 id="valor-cuota"
                 type="number"
                 min={1}
@@ -171,6 +172,7 @@ export default function ConfiguracionPage() {
                 Día de vencimiento
               </label>
               <Input
+                data-tour="config.dia-vencimiento"
                 id="dia-vencimiento"
                 type="number"
                 min={1}
@@ -185,7 +187,7 @@ export default function ConfiguracionPage() {
                 className={`tnum w-28 ${alDia.resaltados.has("diaVencimiento") ? "cambio-resaltado" : ""}`}
               />
             </div>
-            <Button type="submit" disabled={!puedeGuardarCuota || actualizarConfiguracion.isPending}>
+            <Button data-tour="config.guardar-cuota" type="submit" disabled={!puedeGuardarCuota || actualizarConfiguracion.isPending}>
               {actualizarConfiguracion.isPending ? "Guardando…" : "Guardar"}
             </Button>
             {cuotaGuardada && configuracion && (
@@ -223,7 +225,7 @@ export default function ConfiguracionPage() {
 
           {isLoading && <p className="text-sm text-muted-foreground">Cargando…</p>}
           {ciclos?.map((ciclo) => (
-            <div key={ciclo.id} className="flex items-center justify-between gap-3 rounded-md border p-3" style={{ borderColor: "var(--border-hex)" }}>
+            <div key={ciclo.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3" style={{ borderColor: "var(--border-hex)" }}>
               <div className="flex items-center gap-2.5">
                 <span className="tnum text-[15px] font-semibold">{ciclo.anio}</span>
                 {ciclo.activo ? (
@@ -233,7 +235,7 @@ export default function ConfiguracionPage() {
                 )}
                 {ciclo.bloqueado && <Badge variant="warning">Bloqueado</Badge>}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {!ciclo.activo && !ciclo.bloqueado && (
                   <Button variant="outline" size="sm" onClick={() => setConfirmando({ accion: "bloquear", ciclo })}>
                     Bloquear

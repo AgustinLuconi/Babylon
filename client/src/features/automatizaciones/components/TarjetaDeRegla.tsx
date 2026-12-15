@@ -41,6 +41,7 @@ export function TarjetaDeRegla({ regla }: { regla: ReglaConEstado }) {
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">{regla.descripcion}</p>
           </div>
           <Interruptor
+            tour="config.regla-interruptor"
             activo={regla.activa}
             deshabilitado={actualizar.isPending}
             etiqueta={`${regla.activa ? "Apagar" : "Encender"} la regla ${regla.nombre}`}

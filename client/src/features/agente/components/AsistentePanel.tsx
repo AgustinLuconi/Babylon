@@ -15,19 +15,24 @@ const EJEMPLOS: Record<string, string> = {
 interface Props {
   abierto: boolean;
   onCerrar: () => void;
+  // El asistente ofrece un tutorial guiado: se cierra el panel y arranca (lo decide el armazón, dueño de los tutoriales).
+  alMostrarTutorial: (id: string) => void;
 }
 
 // Panel lateral del asistente. Está siempre montado (cerrado solo se oculta) para que la conversación no se pierda al cerrarlo
 // ni al cambiar de pantalla. El texto sin enviar no cuenta como "cambios sin guardar".
-export function AsistentePanel({ abierto, onCerrar }: Props) {
+export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) {
   const { usuario } = useAuth();
   const [texto, setTexto] = useState("");
   const fin = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   // En el celular el panel tapa la pantalla: al llevarte a otra, se cierra para que la veas.
-  const { mensajes, enviar, nuevaConversacion, pensando } = useAsistente(() => {
-    if (window.matchMedia("(max-width: 767px)").matches) onCerrar();
-  });
+  const { mensajes, enviar, nuevaConversacion, pensando } = useAsistente(
+    () => {
+      if (window.matchMedia("(max-width: 767px)").matches) onCerrar();
+    },
+    alMostrarTutorial,
+  );
 
   useEffect(() => {
     fin.current?.scrollIntoView({ block: "end" });

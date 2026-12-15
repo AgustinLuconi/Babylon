@@ -19,7 +19,7 @@ export function DatosPersonales({ alumno, propio }: { alumno: HijoConCurso; prop
     ["Fecha de inscripción", formatFecha(alumno.fechaInscripcion)],
   ];
   return (
-    <Panel title={propio ? "Mis datos" : `Datos de ${alumno.nombre}`}>
+    <Panel title={propio ? "Mis datos" : `Datos de ${alumno.nombre}`} tour="familia.datos">
       <dl className="grid grid-cols-1 gap-x-10 px-5 py-2 md:grid-cols-2" data-datos-personales>
         {filas.map(([etiqueta, valor]) => (
           <div key={etiqueta} className="border-b py-3" style={{ borderColor: "var(--border-hex)" }}>

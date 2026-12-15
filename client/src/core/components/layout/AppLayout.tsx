@@ -19,6 +19,9 @@ import { ProteccionSinGuardar } from "@/core/sinGuardar/ProteccionSinGuardar";
 import { VersionNueva } from "@/core/version/VersionNueva";
 import { CambiosEnVivo } from "@/features/cambios/CambiosEnVivo";
 import { MensajesDeCambios } from "@/features/cambios/MensajesDeCambios";
+import { AyudaMenu } from "@/features/tutoriales/AyudaMenu";
+import { TutorialesProvider } from "@/features/tutoriales/TutorialesProvider";
+import { useTutoriales } from "@/features/tutoriales/useTutoriales";
 import { Escudo } from "./Escudo";
 import { Logotipo } from "./Logotipo";
 
@@ -61,7 +64,7 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
 
       {/* min-h-0: sin esto la lista crece al alto de su contenido y nunca se desplaza por dentro. overscroll-contain: al llegar al
           final no le pasa el gesto a la pantalla de atrás. */}
-      <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+      <nav data-tour="layout.menu" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
         {grupos.map((grupo) => (
           <div key={grupo.group}>
             <div className="nav-group">{grupo.group}</div>
@@ -74,6 +77,7 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
                 // sus subpáginas (ej. /alumnos y el legajo /alumnos/:id).
                 end={todosLosItems.some((otro) => otro.to.startsWith(`${item.to}/`))}
                 onClick={onNavigate}
+                data-tour={`menu.${item.to.slice(1).replace(/\//g, "-")}`}
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
               >
                 <item.icon size={15} strokeWidth={1.6} />
@@ -125,6 +129,15 @@ function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onCl
 }
 
 export function AppLayout() {
+  return (
+    <TutorialesProvider>
+      <ArmazonConTutoriales />
+    </TutorialesProvider>
+  );
+}
+
+function ArmazonConTutoriales() {
+  const { iniciar: iniciarTutorial } = useTutoriales();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [asistenteAbierto, setAsistenteAbierto] = useState(false);
   const { usuario } = useAuth();
@@ -160,7 +173,15 @@ export function AppLayout() {
       <ProteccionSinGuardar />
       <CambiosEnVivo />
       <MensajesDeCambios />
-      <AsistentePanel abierto={asistenteAbierto} onCerrar={() => setAsistenteAbierto(false)} />
+      <AsistentePanel
+        abierto={asistenteAbierto}
+        onCerrar={() => setAsistenteAbierto(false)}
+        alMostrarTutorial={(id) => {
+          setAsistenteAbierto(false);
+          // Un instante para que el panel termine de cerrarse antes de que el tutorial busque los elementos.
+          setTimeout(() => iniciarTutorial(id), 100);
+        }}
+      />
       <aside className="fixed left-0 top-0 z-30 hidden h-screen w-[244px] shrink-0 md:flex">
         <SidebarContent />
       </aside>
@@ -177,7 +198,7 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col md:ml-[244px]">
         <header
-          className="sticky top-0 z-20 flex h-[60px] items-center gap-4 px-4 sm:px-7"
+          className="sticky top-0 z-20 flex h-[60px] items-center gap-2 px-4 sm:gap-4 sm:px-7"
           style={{ background: "var(--bg)", borderBottom: "1px solid var(--border-hex)" }}
         >
           <button
@@ -202,18 +223,20 @@ export function AppLayout() {
 
           {puedeBuscar && <GlobalSearch />}
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className={`${puedeBuscar ? "md:ml-auto" : "ml-auto"} flex shrink-0 items-center gap-2`}>
             <button
               type="button"
               onClick={() => setAsistenteAbierto((abierto) => !abierto)}
               aria-label="Asistente"
               aria-expanded={asistenteAbierto}
               data-asistente="abrir"
+              data-tour="layout.asistente"
               className="flex items-center gap-1.5 rounded px-2 py-1.5 text-[12.5px] text-muted-foreground hover:bg-muted"
             >
               <Sparkles size={16} />
               <span className="hidden sm:inline">Asistente</span>
             </button>
+            <AyudaMenu />
             <NotificationBell />
             <MenuDeUsuario />
           </div>

@@ -156,6 +156,7 @@ export default function AlumnosListPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <Input
+            data-tour="alumnos.buscar"
             placeholder="Buscar por nombre, apellido o DNI…"
             value={busqueda}
             onChange={(e) => {
@@ -230,7 +231,7 @@ export default function AlumnosListPage() {
           </span>
         </div>
         <Link to="/alumnos/inscribir">
-          <Button>
+          <Button data-tour="alumnos.nuevo">
             <UserPlus size={14} /> Nuevo alumno
           </Button>
         </Link>
@@ -320,6 +321,7 @@ export default function AlumnosListPage() {
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1">
                     <Link
+                      data-tour={alumno.id === paginados[0]?.id ? "alumnos.ver-legajo" : undefined}
                       to={`/alumnos/${alumno.id}`}
                       title="Ver legajo"
                       className="rounded p-1.5 text-(--text-muted) hover:bg-(--bg-muted)"
@@ -398,7 +400,7 @@ export default function AlumnosListPage() {
                 </div>
               </div>
               <Link to={`/alumnos/${alumno.id}`}>
-                <Button variant="outline" className="mt-3 w-full justify-center">
+                <Button data-tour={alumno.id === paginados[0]?.id ? "alumnos.ver-legajo" : undefined} variant="outline" className="mt-3 w-full justify-center">
                   Ver legajo
                 </Button>
               </Link>

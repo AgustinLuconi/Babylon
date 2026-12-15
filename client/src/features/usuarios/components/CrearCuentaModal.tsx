@@ -115,6 +115,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
 
   return (
     <Modal
+      tour="usuarios.modal"
       title={titulo}
       sinGuardar={modificado}
       onClose={onCerrar}
@@ -123,7 +124,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
           <Button variant="outline" className="flex-1" onClick={onCerrar}>
             Cancelar
           </Button>
-          <Button className="flex-1" data-crear-cuenta disabled={crear.isPending} onClick={() => void enviar()}>
+          <Button data-tour="usuarios.crear-cuenta" className="flex-1" data-crear-cuenta disabled={crear.isPending} onClick={() => void enviar()}>
             {crear.isPending ? "Guardando…" : hayExistente ? "Agregar el rol" : titulo}
           </Button>
         </>
@@ -139,7 +140,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
         {!ficha && (
           <div>
             <label className="label">Roles</label>
-            <div className="space-y-1.5">
+            <div data-tour="usuarios.roles" className="space-y-1.5">
               {ORDEN_ROLES.map((valor) => {
                 const marcado = roles.includes(valor);
                 const yaLoTiene = rolesQueYaTiene.includes(valor);
@@ -196,7 +197,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
           <label className="label" htmlFor="cuentaEmail">
             Email (usuario de acceso)
           </label>
-          <Input id="cuentaEmail" data-email type="email" className="font-mono" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input data-tour="usuarios.email" id="cuentaEmail" data-email type="email" className="font-mono" value={email} onChange={(e) => setEmail(e.target.value)} />
           {errores.email && <p className="text-sm text-destructive">{errores.email}</p>}
         </div>
 
@@ -209,7 +210,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
             <label className="label" htmlFor="cuentaPassword">
               Contraseña
             </label>
-            <CampoPassword id="cuentaPassword" valor={password} onCambiar={setPassword} error={errores.password} ayuda="Al menos 8 caracteres. Se la pasás vos a la persona." />
+            <CampoPassword tour="usuarios.password" id="cuentaPassword" valor={password} onCambiar={setPassword} error={errores.password} ayuda="Al menos 8 caracteres. Se la pasás vos a la persona." />
           </div>
         )}
 

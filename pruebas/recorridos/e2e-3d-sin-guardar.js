@@ -28,7 +28,7 @@ const P = "prueba-tmp-av";
     await p.goto(`${BASE}/alumnos/${P}-hijo1`);
     await p.getByRole("button", { name: "Editar datos" }).click();
     await p.fill("#alumno-direccion", "Un cambio");
-    await p.getByLabel("Cerrar").click();
+    await p.getByLabel("Cerrar", { exact: true }).click();
     await p.waitForTimeout(400);
     ok("editar datos: cerrar con un cambio pregunta", await pregunta(), true);
   } finally {

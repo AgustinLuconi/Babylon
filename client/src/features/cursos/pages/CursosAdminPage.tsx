@@ -354,7 +354,7 @@ export default function CursosAdminPage() {
         </Button>
       </div>
 
-      <div className="card-hl overflow-x-auto">
+      <div className="card-hl hidden overflow-x-auto md:block">
         <table className="tbl">
           <thead>
             <tr>
@@ -438,6 +438,59 @@ export default function CursosAdminPage() {
             })}
           </tbody>
         </table>
+      </div>
+
+      {/* Celular: una tarjeta por curso, con sus acciones a la vista. */}
+      <div className="space-y-3 md:hidden">
+        {isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Cargando cursos…</p>}
+        {!isLoading && filtrados.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No hay cursos que coincidan con la búsqueda.</p>}
+        {filasCursos.map(({ item: curso, estado }) => {
+          const horariosDelCurso = horariosPorCurso.get(curso.id) ?? [];
+          const count = alumnosPorCurso.get(curso.id) ?? 0;
+          return (
+            <div key={curso.id} className={`card-hl space-y-3 p-4 ${claseDeFila(estado)}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1.5">
+                  <p className="text-[15px] font-semibold leading-tight">{curso.nombre}</p>
+                  <NivelPill nivel={curso.nivel} />
+                </div>
+                <Badge variant={curso.estado === "activo" ? "success" : "neutral"}>{curso.estado === "activo" ? "Activo" : "Inactivo"}</Badge>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12.5px]">
+                <div>
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Profesor</dt>
+                  <dd>{nombresPorProfesor.get(curso.profesorId) ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Alumnos</dt>
+                  <dd className="tnum">
+                    {count}/{curso.cupo}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Horarios</dt>
+                  <dd className="tnum">
+                    {horariosDelCurso.length === 0
+                      ? "—"
+                      : horariosDelCurso.map((h) => `${DIA_SEMANA_LABELS[h.diaSemana]} ${h.horaInicio}`).join(" · ")}
+                  </dd>
+                </div>
+              </dl>
+              <div className="flex gap-2 border-t pt-3" style={{ borderColor: "var(--border-hex)" }}>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => abrirEditar(curso)}>
+                  <Pencil className="mr-1.5" size={14} /> Editar
+                </Button>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => setVerAlumnosDe(curso)}>
+                  <Users className="mr-1.5" size={14} /> Alumnos
+                </Button>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => toggleEstado(curso)}>
+                  {curso.estado === "activo" ? <ToggleRight className="mr-1.5" size={16} /> : <ToggleLeft className="mr-1.5" size={16} />}
+                  {curso.estado === "activo" ? "Desactivar" : "Activar"}
+                </Button>
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {modal && (

@@ -9,14 +9,16 @@ interface Props {
   error?: string;
   ayuda?: string;
   placeholder?: string;
+  // Marca el campo para los tutoriales guiados (`data-tour`).
+  tour?: string;
 }
 
 // La contraseña que escribe el administrador (con el ojito para verla). No hay botón de generar: la elige él.
-export function CampoPassword({ id, valor, onCambiar, error, ayuda, placeholder }: Props) {
+export function CampoPassword({ id, valor, onCambiar, error, ayuda, placeholder, tour }: Props) {
   const [mostrar, setMostrar] = useState(false);
   return (
     <div className="space-y-1.5">
-      <div className="relative">
+      <div className="relative" data-tour={tour}>
         <Input
           id={id}
           type={mostrar ? "text" : "password"}

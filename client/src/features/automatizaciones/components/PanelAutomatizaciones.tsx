@@ -8,7 +8,7 @@ import { TarjetaDeRegla } from "./TarjetaDeRegla";
 export function PanelAutomatizaciones() {
   const { data: reglas, isLoading, isError } = useAutomatizaciones();
   return (
-    <Panel title="Automatizaciones">
+    <Panel title="Automatizaciones" tour="config.automatizaciones">
       <div className="space-y-3 p-5">
         <p className="text-[12.5px] text-muted-foreground">
           Avisos automáticos para el equipo del instituto. Cada regla se revisa sola cuando cambian los datos y todas las noches; apagarla cierra sus

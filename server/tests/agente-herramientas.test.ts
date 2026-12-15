@@ -120,8 +120,9 @@ describe("qué herramientas se ofrecen", () => {
       "info_instituto",
       "calendario",
       "navegar_a",
+      "mostrar_tutorial",
     ]);
-    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a"]);
+    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial"]);
     assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), [
       "buscar_alumno",
       "cuotas_del_alumno",
@@ -132,8 +133,9 @@ describe("qué herramientas se ofrecen", () => {
       "resumen_cobros_mes",
       "navegar_a",
       "abrir_legajo",
+      "mostrar_tutorial",
     ]);
-    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente", "navegar_a"]);
+    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente", "navegar_a", "mostrar_tutorial"]);
   });
 
   test("por WhatsApp: sin nombres de alumnos de otros ni textos libres (observaciones y notas son solo de la web)", () => {

@@ -55,6 +55,7 @@ export default function ChatPage() {
       </div>
       <div className="flex items-center gap-2 px-4 py-3" style={{ borderTop: "1px solid var(--border-hex)" }}>
         <Input
+          data-tour="chat-familia.escribir"
           value={texto}
               maxLength={MAX_MENSAJE}
           onChange={(e) => setTexto(e.target.value)}
@@ -67,7 +68,7 @@ export default function ChatPage() {
           placeholder="Escribí tu consulta…"
           className="flex-1"
         />
-        <Button size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
+        <Button data-tour="chat-familia.enviar" size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
           <Send size={14} />
         </Button>
       </div>

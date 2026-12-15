@@ -41,7 +41,7 @@ function descargarCsv(headers: string[], filas: (string | number)[][], nombreArc
 
 function ExportBar({ onCsv }: { onCsv: () => void }) {
   return (
-    <div className="flex items-center gap-2">
+    <div data-tour="reportes.exportar" className="flex items-center gap-2">
       <Button variant="outline" size="sm" onClick={() => window.print()}>
         <Printer className="mr-1.5" size={13} /> PDF
       </Button>
@@ -82,6 +82,7 @@ export default function ReportesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
+          data-tour="reportes.pestanas"
           className="flex w-fit items-center gap-1 rounded p-1"
           style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)" }}
         >
@@ -101,7 +102,7 @@ export default function ReportesPage() {
           ))}
         </div>
 
-        <Select value={filtroCiclo} onChange={(e) => setFiltroCiclo(e.target.value)} className="w-auto">
+        <Select data-tour="reportes.ciclo" value={filtroCiclo} onChange={(e) => setFiltroCiclo(e.target.value)} className="w-auto">
           <option value="activo">Ciclo activo{cicloActivo ? ` (${cicloActivo.anio})` : ""}</option>
           {ciclos
             ?.filter((c) => !c.activo)

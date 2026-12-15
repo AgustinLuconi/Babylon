@@ -72,7 +72,7 @@ export function NivelModal({ nivel, onClose }: { nivel?: Nivel; onClose: () => v
       </div>
       <div className="space-y-1.5">
         <Label>Color</Label>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {COLORES_DE_NIVEL.map(({ clave, etiqueta }) => {
             const elegido = color === clave;
             return (
@@ -81,11 +81,11 @@ export function NivelModal({ nivel, onClose }: { nivel?: Nivel; onClose: () => v
                 type="button"
                 aria-pressed={elegido}
                 onClick={() => setColor(clave)}
-                className="flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[12.5px]"
+                className="flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[12.5px]"
                 style={{ borderColor: elegido ? `var(--nivel-${clave})` : "var(--border-hex)", background: elegido ? "var(--bg-subtle)" : "transparent", fontWeight: elegido ? 600 : 400 }}
               >
                 <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: `var(--nivel-${clave})` }} />
-                {etiqueta}
+                <span className="min-w-0 truncate">{etiqueta}</span>
               </button>
             );
           })}

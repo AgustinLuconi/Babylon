@@ -66,7 +66,7 @@ export default function UsuariosPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b" style={{ borderColor: "var(--border-hex)" }}>
-        <div role="tablist" aria-label="Usuarios" className="flex gap-1" onKeyDown={moverPestana}>
+        <div data-tour="usuarios.pestanas" role="tablist" aria-label="Usuarios" className="flex gap-1" onKeyDown={moverPestana}>
           {PESTANAS.map((id) => (
             <button
               key={id}
@@ -85,7 +85,7 @@ export default function UsuariosPage() {
             </button>
           ))}
         </div>
-        <Button className="mb-2" data-crear-usuario onClick={() => setCrear({})}>
+        <Button className="mb-2" data-tour="usuarios.crear" data-crear-usuario onClick={() => setCrear({})}>
           <UserPlus size={14} /> Crear usuario
         </Button>
       </div>

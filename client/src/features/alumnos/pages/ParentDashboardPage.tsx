@@ -230,6 +230,7 @@ export default function ParentDashboardPage() {
     <div className="space-y-4">
       {hijos.length > 1 && (
         <div
+          data-tour="familia.hijo"
           className="flex items-center gap-1 rounded p-1"
           style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)" }}
         >
@@ -313,6 +314,7 @@ export default function ParentDashboardPage() {
       </div>
 
       <div
+        data-tour="familia.pestanas"
         className="flex items-center gap-1 rounded p-1"
         style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)" }}
       >
@@ -417,7 +419,7 @@ export default function ParentDashboardPage() {
       )}
 
       {tab === "grades" && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_340px]">
+        <div data-tour="familia.notas" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_340px]">
           <Panel
             title="Calificaciones"
             action={
@@ -598,7 +600,7 @@ export default function ParentDashboardPage() {
       )}
 
       {tab === "fees" && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div data-tour="familia.cuotas" className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(!cuotas || cuotas.length === 0) && <p className="text-sm text-muted-foreground">Todavía no hay cuotas cargadas.</p>}
           {filasCuotas.map(({ item: c, estado }) => (
             <div key={c.id} className={`card-hl p-4 ${claseDeFila(estado)}`}>

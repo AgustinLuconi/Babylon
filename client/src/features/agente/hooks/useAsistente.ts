@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ApiError } from "@/core/lib/apiClient";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { agenteService } from "../agenteService";
+import { idsDeTutorialesDelRol } from "@/features/tutoriales/catalogo";
 import { rutaPermitida } from "../rutasPermitidas";
 import type { MensajeDelAsistente } from "../types";
 
@@ -13,7 +14,7 @@ const TEXTO_ERROR = "No pude responder en este momento. Probá de nuevo en un ra
 // La conversación con el asistente: el hilo, el id que sigue el servidor y qué hacer con las acciones que vuelven. Vive en el
 // layout, así sobrevive al cambio de pantalla; al volver a entrar se retoma la última conversación de la cuenta (la guarda el
 // servidor) y "Nueva conversación" abre una nueva también allá.
-export function useAsistente(alNavegar?: () => void) {
+export function useAsistente(alNavegar?: () => void, alMostrarTutorial?: (id: string) => void) {
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const [mensajes, setMensajes] = useState<MensajeDelAsistente[]>([]);
@@ -50,10 +51,13 @@ export function useAsistente(alNavegar?: () => void) {
       conversacionId.current = r.conversacionId;
       agregar("asistente", r.respuesta);
       // La ruta viene de un modelo: solo se navega a una que está en la lista del rol, y pasa por la protección de cambios sin guardar.
-      const destino = r.acciones.find((a) => a.type === "navigate" && usuario && rutaPermitida(usuario.rol, a.path));
-      if (destino) {
-        void navigate(destino.path);
+      const accion = r.acciones.at(-1);
+      if (accion?.type === "navigate" && usuario && rutaPermitida(usuario.rol, accion.path)) {
+        void navigate(accion.path);
         alNavegar?.();
+      } else if (accion?.type === "tutorial" && usuario && idsDeTutorialesDelRol(usuario.rol).includes(accion.id)) {
+        // Igual que con las rutas: el id viene de un modelo y solo vale si es uno de los tutoriales de este rol.
+        alMostrarTutorial?.(accion.id);
       }
     },
     onError: (error) => agregar("asistente", error instanceof ApiError && error.status === 429 ? TEXTO_MUY_SEGUIDO : TEXTO_ERROR, true),

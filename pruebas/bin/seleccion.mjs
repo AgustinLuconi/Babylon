@@ -10,7 +10,7 @@
 export const AREAS = [
   "agente", "alumnos", "asistencia", "automatizaciones", "calificaciones", "cambios-en-vivo", "chats", "ciclos", "configuracion",
   "cuotas", "cursos", "documentos", "niveles", "notificaciones", "observaciones", "padres", "profesores", "reportes",
-  "usuarios", "sesiones", "whatsapp", "tiempo-real", "version", "menu", "formularios", "validacion", "filtros", "rutas",
+  "usuarios", "sesiones", "whatsapp", "tiempo-real", "version", "menu", "formularios", "validacion", "filtros", "rutas", "tutoriales",
 ];
 
 // Carpeta de módulo del servidor → áreas que activa.
@@ -29,7 +29,7 @@ export const AREAS_DE_FEATURE = {
   configuracion: ["configuracion"], cuenta: ["sesiones", "notificaciones"], cuotas: ["cuotas"], cursos: ["cursos"],
   dashboard: ["reportes"], documentos: ["documentos"], niveles: ["niveles"], notificaciones: ["notificaciones"],
   observaciones: ["observaciones"], padres: ["padres"], profesores: ["profesores"], reportes: ["reportes"],
-  usuarios: ["usuarios"], whatsapp: ["whatsapp"],
+  tutoriales: ["tutoriales"], usuarios: ["usuarios"], whatsapp: ["whatsapp"],
 };
 
 // Ayudantes que usan casi todas las pruebas: si cambian, no se sabe cuáles se afectan.

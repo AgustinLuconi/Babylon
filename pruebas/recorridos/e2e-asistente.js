@@ -76,7 +76,7 @@ const textos = (p, tipo) => p.locator(`[data-asistente="${tipo}"]`).allInnerText
       ok("padre: mientras espera dice «Pensando…»", (await p.locator('[data-asistente="pensando"]').innerText()).trim(), "Pensando…");
       ok("padre: no se puede enviar otra mientras piensa", await p.locator('[data-asistente="enviar"]').isDisabled(), true);
       await p.locator('[data-asistente="pensando"]').waitFor({ state: "detached", timeout: 5000 });
-      ok("padre: aparece su pregunta y la respuesta", `${(await textos(p, "mensaje-propio")).join("|")} / ${(await textos(p, "mensaje")).join("|")}`, "¿Debo algo? / Sofía debe noviembre: $25.000.");
+      ok("padre: aparece su pregunta y la respuesta", `${(await textos(p, "mensaje-propio")).join("|")} / ${(await textos(p, "mensaje")).join("|")}`.replace(/\s/g, " "), "¿Debo algo? / Sofía debe noviembre: $25.000.");
       ok("padre: la primera pregunta no manda conversacionId", JSON.stringify(pedidos[0]), JSON.stringify({ mensaje: "¿Debo algo?" }));
 
       await preguntar(p, "Llevame a las cuotas");

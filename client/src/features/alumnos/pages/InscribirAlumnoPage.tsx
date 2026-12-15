@@ -210,7 +210,7 @@ export default function InscribirAlumnoPage() {
         </div>
       </div>
 
-      <Card>
+      <Card data-tour="inscribir.pasos">
         <CardContent className="flex items-center py-4">
           {PASOS.map((p, i) => (
             <div key={p.n} className="flex flex-1 items-center last:flex-none">
@@ -240,12 +240,12 @@ export default function InscribirAlumnoPage() {
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="nombre">Nombre</Label>
-              <Input id="nombre" placeholder="Valentina" {...alumnoForm.register("nombre")} />
+              <Input data-tour="inscribir.nombre" id="nombre" placeholder="Valentina" {...alumnoForm.register("nombre")} />
               {alumnoForm.formState.errors.nombre && <p className="text-sm text-destructive">{alumnoForm.formState.errors.nombre.message}</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="apellido">Apellido</Label>
-              <Input id="apellido" placeholder="Rodríguez" {...alumnoForm.register("apellido")} />
+              <Input data-tour="inscribir.apellido" id="apellido" placeholder="Rodríguez" {...alumnoForm.register("apellido")} />
               {alumnoForm.formState.errors.apellido && <p className="text-sm text-destructive">{alumnoForm.formState.errors.apellido.message}</p>}
             </div>
             <div className="space-y-1.5">
@@ -419,7 +419,7 @@ export default function InscribirAlumnoPage() {
           </Button>
         )}
         {paso < 4 ? (
-          <Button type="button" className="flex-1 justify-center" onClick={irAlSiguientePaso}>
+          <Button data-tour="inscribir.siguiente" type="button" className="flex-1 justify-center" onClick={irAlSiguientePaso}>
             Siguiente <ChevronRight size={14} />
           </Button>
         ) : (

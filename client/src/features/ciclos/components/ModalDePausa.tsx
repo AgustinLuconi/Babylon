@@ -62,6 +62,7 @@ export function ModalDePausa({ ciclo, pausa, onClose }: { ciclo: Ciclo; pausa?: 
 
   return (
     <Modal
+      tour="config.modal-pausa"
       title={pausa ? "Editar pausa" : "Agregar pausa"}
       onClose={onClose}
       sinGuardar={sinGuardar}
@@ -70,7 +71,7 @@ export function ModalDePausa({ ciclo, pausa, onClose }: { ciclo: Ciclo; pausa?: 
           <Button variant="outline" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={onGuardar} disabled={!completo || !!error || eliminada || guardar.isPending}>
+          <Button data-tour="config.pausa-guardar" onClick={onGuardar} disabled={!completo || !!error || eliminada || guardar.isPending}>
             {guardar.isPending ? "Guardando…" : "Guardar"}
           </Button>
         </>
@@ -80,7 +81,7 @@ export function ModalDePausa({ ciclo, pausa, onClose }: { ciclo: Ciclo; pausa?: 
       {eliminada && <p className="text-sm text-destructive">Otra persona borró esta pausa mientras la editabas: ya no se puede guardar.</p>}
       <div className="space-y-1.5">
         <label className="label">Tipo</label>
-        <Select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDePausa)}>
+        <Select data-tour="config.pausa-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoDePausa)}>
           {(Object.keys(TIPOS_DE_PAUSA) as TipoDePausa[]).map((t) => (
             <option key={t} value={t}>
               {TIPOS_DE_PAUSA[t]}
@@ -90,12 +91,12 @@ export function ModalDePausa({ ciclo, pausa, onClose }: { ciclo: Ciclo; pausa?: 
       </div>
       <div className="space-y-1.5">
         <label className="label">Nombre</label>
-        <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={tipo === "feriado" ? "Ej: Día de la Independencia" : "Ej: Receso de invierno"} maxLength={80} />
+        <Input data-tour="config.pausa-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={tipo === "feriado" ? "Ej: Día de la Independencia" : "Ej: Receso de invierno"} maxLength={80} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <label className="label">{tipo === "feriado" ? "Día" : "Desde"}</label>
-          <Input type="date" value={desde} min={ciclo.inicio.slice(0, 10)} max={ciclo.fin.slice(0, 10)} onChange={(e) => setDesde(e.target.value)} />
+          <Input data-tour="config.pausa-desde" type="date" value={desde} min={ciclo.inicio.slice(0, 10)} max={ciclo.fin.slice(0, 10)} onChange={(e) => setDesde(e.target.value)} />
         </div>
         {tipo !== "feriado" && (
           <div className="space-y-1.5">

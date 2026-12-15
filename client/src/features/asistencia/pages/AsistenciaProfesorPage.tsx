@@ -263,6 +263,7 @@ export default function AsistenciaProfesorPage() {
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-1.5">{isToday ? "Tomar asistencia" : "Cargar asistencia atrasada"}</p>
             <Select
+              data-tour="asistencia.curso"
               value={cursoId ?? ""}
               onChange={(e) => setCursoId(e.target.value)}
               className="w-auto border-none bg-transparent p-0 text-[17px] font-semibold"
@@ -315,7 +316,7 @@ export default function AsistenciaProfesorPage() {
                 Marcar sin clases
               </Button>
             )}
-            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-36 text-[12px]" />
+            <Input data-tour="asistencia.fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-36 text-[12px]" />
           </div>
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
@@ -379,11 +380,11 @@ export default function AsistenciaProfesorPage() {
 
       {!claseSinDictar && (
         <>
-          <Button variant="outline" className="w-full justify-center" onClick={marcarTodosPresentes}>
+          <Button data-tour="asistencia.todos-presentes" variant="outline" className="w-full justify-center" onClick={marcarTodosPresentes}>
             <CheckCheck className="mr-1.5" size={15} /> Marcar todos como presentes
           </Button>
 
-          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+          <div data-tour="asistencia.alumnos" className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
             {filasNomina.map(({ item: alumno, estado: estadoFila }) => {
               const estado = estadoEfectivo(alumno.id);
               const ausencias = ausenciasDelMes.get(alumno.id) ?? 0;
@@ -493,6 +494,7 @@ export default function AsistenciaProfesorPage() {
               </div>
             ) : (
               <Button
+                data-tour="asistencia.guardar"
                 className="w-full justify-center"
                 disabled={marcados === 0 || tomarAsistencia.isPending || !cursoId || !!cursoPerdido || bloqueadoPorSinClases || (alumnos ?? []).some((a) => faltaMotivo(a.id))}
                 onClick={onGuardar}

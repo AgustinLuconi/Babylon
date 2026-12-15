@@ -67,7 +67,7 @@ export default function NivelesPage() {
           <thead>
             <tr>
               <th>Nivel</th>
-              <th>Cursos</th>
+              <th className="hidden sm:table-cell">Cursos</th>
               <th>Estado</th>
               <th />
             </tr>
@@ -94,12 +94,12 @@ export default function NivelesPage() {
                   <td>
                     <NivelPill nivel={nivel} />
                   </td>
-                  <td className="tnum">{cursos}</td>
+                  <td className="tnum hidden sm:table-cell">{cursos}</td>
                   <td>
                     <Badge variant={nivel.activo ? "success" : "neutral"}>{nivel.activo ? "Activo" : "Desactivado"}</Badge>
                   </td>
                   <td style={{ textAlign: "right" }}>
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex max-w-[108px] flex-wrap items-center justify-end gap-1 sm:max-w-none">
                       <button className={boton} disabled={ocupado || i === 0} onClick={() => mover(i, -1)} title="Subir">
                         <ArrowUp size={14} />
                       </button>
