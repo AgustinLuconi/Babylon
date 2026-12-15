@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { confirmarSalida, useSinGuardarStore } from "@/core/sinGuardar/sinGuardar";
 
 export interface ModalProps {
@@ -39,6 +40,8 @@ export function Modal({ title, onClose, children, footer, sinGuardar = false, to
   // Siempre la versión más nueva de `cerrar`, sin volver a registrar el oyente en cada dibujo.
   const cerrarActual = useRef(cerrar);
   cerrarActual.current = cerrar;
+  // La página de atrás no se desplaza mientras haya una ventana abierta (con dos apiladas, hasta cerrar la última).
+  useEffect(() => bloquearScroll(), []);
   useEffect(() => {
     const id = Symbol("modal");
     abiertos.push(id);
@@ -101,7 +104,7 @@ export function Modal({ title, onClose, children, footer, sinGuardar = false, to
             <X size={16} />
           </button>
         </div>
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">{children}</div>
         {footer && (
           <div ref={pie} className="flex gap-2 border-t px-5 py-4" style={{ borderColor: "var(--border-hex)" }}>
             {footer}

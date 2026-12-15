@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Send, SquarePen, X } from "lucide-react";
+import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { cn } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useAsistente } from "../hooks/useAsistente";
@@ -42,6 +43,13 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
     if (abierto) campo.current?.focus();
   }, [abierto]);
 
+  // En el celular el panel ocupa toda la pantalla: la página de atrás no se desplaza. En una pantalla ancha es un panel lateral y la
+  // página se sigue usando al lado.
+  useEffect(() => {
+    if (!abierto || !window.matchMedia("(max-width: 767px)").matches) return;
+    return bloquearScroll();
+  }, [abierto]);
+
   useEffect(() => {
     if (!abierto) return;
     const alTeclear = (e: KeyboardEvent) => {
@@ -77,7 +85,7 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
         </div>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" data-asistente="hilo">
+      <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4" data-asistente="hilo">
         {mensajes.length === 0 && !pensando && (
           <p className="text-[13px] text-muted-foreground" data-asistente="bienvenida">
             Hola, soy el asistente de Babylon. Te respondo con los datos del sistema y puedo llevarte a una pantalla.

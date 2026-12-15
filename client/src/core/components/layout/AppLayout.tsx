@@ -9,6 +9,7 @@ import { AREA_POR_ROL, navPorRol } from "./nav";
 import { obtenerTituloPagina } from "./pageTitles";
 import { useEtiquetasDelPanel } from "@/features/alumnos/hooks/useModoDelPanel";
 import { AsistentePanel } from "@/features/agente/components/AsistentePanel";
+import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { GlobalSearch } from "./GlobalSearch";
 import { MenuDeUsuario } from "./MenuDeUsuario";
 import { NotificationBell } from "./NotificationBell";
@@ -160,11 +161,7 @@ function ArmazonConTutoriales() {
   // Con el menú del celular abierto, la pantalla de atrás no se desplaza (si no, el gesto sobre el menú la movía a ella).
   useEffect(() => {
     if (!drawerOpen) return;
-    const anterior = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = anterior;
-    };
+    return bloquearScroll();
   }, [drawerOpen]);
 
   return (
