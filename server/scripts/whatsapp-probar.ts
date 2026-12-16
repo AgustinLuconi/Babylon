@@ -40,6 +40,8 @@ async function main(): Promise<void> {
   const entorno = leerEntorno();
   if (!entorno.apiKey || !entorno.remitente) salir("Faltan YCLOUD_API_KEY y YCLOUD_NUMERO_REMITENTE en server/.env");
   const ycloud = new MensajeroYCloud({ apiKey: entorno.apiKey, remitente: entorno.remitente, modo: "solo-pruebas", soloA: entorno.soloA });
+  // En pausa solo se consulta (saldo, cuenta, plantillas, ventana): nada que mande un mensaje.
+  if (entorno.enPausa && (comando === "plantilla" || comando === "texto")) salir("WhatsApp está en pausa (WHATSAPP_EN_PAUSA): este script no manda mensajes mientras dure.");
 
   if (comando === "saldo") {
     const r = await ycloud.consultarSaldo();

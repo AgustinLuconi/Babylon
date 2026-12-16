@@ -1,7 +1,7 @@
 // cubre: whatsapp, automatizaciones
 // Avisos por WhatsApp (administración): el interruptor aparece solo en las reglas que le avisan a la familia, la configuración del
 // aviso y del recordatorio se guarda (Enter guarda), un valor fuera de rango no se guarda, la lista de envíos distingue aviso
-// de recordatorio y nunca muestra el teléfono completo, el horario se edita, y un cambio hecho en otra sesión se ve solo.
+// de recordatorio y nunca muestra el teléfono completo, el horario se edita, un cambio hecho en otra sesión se ve solo, y en pausa (WHATSAPP_EN_PAUSA) el interruptor queda deshabilitado con «En desarrollo».
 // Requiere la API (:4000, sin credenciales de Meta: modo "sin conectar"), Vite (:5173) y el mundo de prueba (_mundo-avisos.ts crear).
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
@@ -126,6 +126,28 @@ const regla = (id) => q(`select "avisarPorWhatsapp"||'|'||"diasEntreAvisos"||'|'
       .waitForFunction(() => document.querySelector("#whatsapp-desde")?.value === "11" && document.querySelector("#whatsapp-hasta")?.value === "19", null, { timeout: 8000 })
       .catch(() => {});
     ok("y el horario también", `${await desde.inputValue()}-${await hasta.inputValue()}`, "11-19");
+
+    // 8. WhatsApp en pausa (WHATSAPP_EN_PAUSA). La API de la batería corre sin pausa, así que se simula la respuesta del estado:
+    // con el aviso de deuda encendido en la base, el interruptor se ve apagado y deshabilitado, con el cartel "En desarrollo".
+    await admin.route("**/api/whatsapp/estado", async (ruta) => {
+      const r = await ruta.fetch();
+      await ruta.fulfill({ response: r, json: { ...(await r.json()), enPausa: true } });
+    });
+    await admin.goto(`${BASE}/configuracion`);
+    await deuda.waitFor({ timeout: 10000 });
+    await deuda.locator('[data-cartel="en-desarrollo"]').waitFor({ timeout: 8000 });
+    ok("(preparación) el aviso de deuda está encendido en la base", regla("deuda_cuotas").split("|")[0], "true");
+    const pausado = deuda.getByRole("switch", { name: "Avisar a la familia por WhatsApp" });
+    ok("en pausa: el interruptor está deshabilitado", await pausado.isDisabled(), true);
+    ok("en pausa: el interruptor se ve apagado (no sale nada)", await pausado.getAttribute("aria-checked"), "false");
+    ok("en pausa: cartel «En desarrollo» en cada regla que avisa a la familia", await admin.locator('[data-aviso-whatsapp] [data-cartel="en-desarrollo"]').count(), 2);
+    ok("en pausa: cartel también en Envíos de WhatsApp", await admin.locator('[data-seccion="envios-whatsapp"] [data-cartel="en-desarrollo"]').count(), 1);
+    ok("en pausa: explica que las alertas siguen en la app", await deuda.getByText("Las alertas siguen apareciendo en la app").isVisible(), true);
+    ok("en pausa: no se muestran los días ni los recordatorios", await deuda.getByLabel("No repetir el aviso antes de (días)").count(), 0);
+    await pausado.click({ force: true }).catch(() => {});
+    await admin.waitForTimeout(800);
+    ok("en pausa: tocar el interruptor no cambia nada", regla("deuda_cuotas").split("|")[0], "true");
+    await admin.unroute("**/api/whatsapp/estado");
 
     // 7. Secretaría no ve el panel
     await secre.goto(`${BASE}/configuracion`);

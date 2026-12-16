@@ -172,14 +172,15 @@ const notificacionService = new NotificacionService(
 // operaciones simultáneas (guardar asistencia y editar un curso, cobrar y activar un ciclo…) nunca se traban entre sí.
 // Automatizaciones: las reglas se revisan con los anuncios de cuotas, asistencia, alumnos y ciclos.
 const automatizacionRepository = new PrismaAutomatizacionRepository(prisma);
-const automatizacionService = new AutomatizacionService(automatizacionRepository, new PrismaEvaluadoresDeReglas(prisma), unitOfWork, tablero);
+// WhatsApp en pausa (sin WHATSAPP_EN_PAUSA=no): se lee antes porque también frena cambiar el aviso de las reglas.
+const entornoWhatsapp = leerEntorno();
+const automatizacionService = new AutomatizacionService(automatizacionRepository, new PrismaEvaluadoresDeReglas(prisma), unitOfWork, tablero, { whatsappEnPausa: entornoWhatsapp.enPausa });
 suscribirAutomatizaciones(tablero, automatizacionService);
 suscribirAvisos(tablero, notificacionService);
 // WhatsApp: el aviso inicial se guarda en el buzón de salida dentro de la transacción que abre la alerta. No toma ningún bloqueo de
 // regla, así que su lugar en el orden no cambia los bloqueos. Sin credenciales de Meta, el mensajero solo registra.
-const entornoWhatsapp = leerEntorno();
 const mensajero = elegirMensajero(entornoWhatsapp);
-const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero);
+const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero, { enPausa: entornoWhatsapp.enPausa });
 suscribirWhatsapp(tablero, whatsappService);
 // Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.

@@ -65,7 +65,11 @@ export interface EstadoWhatsapp {
   mes: GastoDeWhatsapp & { desde: Date };
   // Lo último que se sabe de la cuenta de WhatsApp por los avisos de YCloud (ver `resumirCuenta`).
   cuenta: CuentaDeWhatsapp;
+  // WhatsApp en pausa (`WHATSAPP_EN_PAUSA`): no se encola ni se manda nada y el aviso de las reglas no se puede cambiar.
+  enPausa: boolean;
 }
+
+export const MOTIVO_PAUSA = "WhatsApp está en pausa (en desarrollo): no se envía nada";
 
 // El último estado conocido de la cuenta, armado con los avisos que fueron llegando. Un campo en null es "todavía no llegó ningún
 // aviso que lo diga", no "está bien".
@@ -138,12 +142,22 @@ export class WhatsappService {
     private readonly mensajero: Mensajero,
     private readonly unitOfWork: UnitOfWork,
     private readonly anuncios: Publicador<EventosCambios & EventosWhatsapp> = sinAnuncios(),
+    // En pausa nada sale ni entra a la cola (ver `EntornoWhatsapp.enPausa`). Por defecto no: los scripts que arman el servicio a
+    // mano prueban la lógica que queda guardada para cuando se retome. La pausa la decide `container.ts` con el entorno.
+    private readonly opciones: { enPausa?: boolean } = {},
   ) {}
+
+  get enPausa(): boolean {
+    return this.opciones.enPausa === true;
+  }
 
   // Deja en el buzón de salida el aviso inicial de cada alerta recién abierta que corresponda. Corre DENTRO de la transacción que
   // abre la alerta (si algo falla, la alerta tampoco se abre) y no toma ningún bloqueo de regla. El momento de referencia de cada
   // alerta es el de la revisión que la abrió (`abiertaEn`).
   async encolarAvisos(alertas: AlertaRecienAbierta[], tx: unknown): Promise<void> {
+    // En pausa no se encola nada: la alerta se abre igual (y avisa en la app), pero no queda un mensaje esperando para salir
+    // el día que se retome WhatsApp (nada retroactivo).
+    if (this.enPausa) return;
     const conf = await this.configuracion.obtener(tx);
     const franja = { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta };
     for (const alerta of alertas) {
@@ -170,7 +184,7 @@ export class WhatsappService {
   // Si el sistema ya está conectado de verdad (hay credenciales) y todavía no se había fijado, desde ahora cuenta como activado:
   // lo que se registró antes de conectar (modo registro) queda como historia y nunca genera recordatorios reales.
   async fijarActivacionSiCorresponde(ahora: Date = new Date(), txActual?: unknown): Promise<void> {
-    if (this.mensajero.modo === "sin-conectar") return;
+    if (this.mensajero.modo === "sin-conectar" || this.enPausa) return;
     const fijar = async (tx: unknown) => {
       const conf = await this.configuracion.obtener(tx);
       if (conf.whatsappActivadoDesde === null) await this.configuracion.actualizarParcial(ID_CONFIGURACION, { whatsappActivadoDesde: ahora }, tx);
@@ -363,6 +377,7 @@ export class WhatsappService {
   // Manda un texto libre, solo con la ventana abierta y a un número permitido en este entorno. Queda registrado como saliente.
   // Nunca se usa para responder solo a un mensaje: lo pide una persona (o, más adelante, un caso de uso explícito).
   async enviarTextoLibre(telefono: string, texto: string, ahora: Date = new Date()): Promise<{ ok: true; mensajeId: string } | { ok: false; motivo: string }> {
+    if (this.enPausa) return { ok: false, motivo: MOTIVO_PAUSA };
     // El sistema solo le escribe a responsables: el resto de las conversaciones del número son personales.
     if (!(await this.envios.esTelefonoDeResponsable(telefono))) return { ok: false, motivo: "Ese número no es el celular de ningún responsable" };
     if ((await this.formatoPara(telefono, ahora)) !== "texto") return { ok: false, motivo: "La ventana de 24 h está cerrada: solo se puede mandar una plantilla" };
@@ -380,7 +395,7 @@ export class WhatsappService {
     const { desde, hasta } = mesEnArgentina(ahora);
     const gasto = await this.envios.gastoEntre(desde, hasta);
     const cuenta = resumirCuenta(await this.envios.ultimosEventosDeCuenta(AVISOS_DE_CUENTA_A_MIRAR), ahora);
-    return { modo: this.mensajero.modo, activadoDesde: conf.whatsappActivadoDesde, sinSaldoDesde: conf.whatsappSinSaldoDesde, horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta, mes: { desde, ...gasto }, cuenta };
+    return { modo: this.mensajero.modo, activadoDesde: conf.whatsappActivadoDesde, sinSaldoDesde: conf.whatsappSinSaldoDesde, horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta, mes: { desde, ...gasto }, cuenta, enPausa: this.enPausa };
   }
 
   async actualizarHorario(franja: FranjaHoraria): Promise<EstadoWhatsapp> {
@@ -407,7 +422,7 @@ export class WhatsappService {
   // solo mensaje: si sale, la cola sigue normal. Devuelve cuántos mensajes salieron.
   async enviarPendientes(ahora: Date = new Date()): Promise<number> {
     // Un mismo enviador no se pisa a sí mismo (el minuto, el envío inmediato…): si ya hay una pasada en curso, esta no hace nada.
-    if (this.enviando) return 0;
+    if (this.enviando || this.enPausa) return 0;
     this.enviando = true;
     try {
       const conf = await this.configuracion.obtener();
@@ -552,6 +567,7 @@ export class WhatsappService {
   // el siguiente y se deja en el buzón. La unicidad de (alerta, número) hace que dos pasadas a la vez no creen el mismo. Solo
   // lee el estado de las alertas: no toma el bloqueo de ninguna regla. Devuelve cuántos creó.
   async crearRecordatorios(ahora: Date = new Date()): Promise<number> {
+    if (this.enPausa) return 0;
     const conf = await this.configuracion.obtener();
     const franja = { horaDesde: conf.whatsappHoraDesde, horaHasta: conf.whatsappHoraHasta };
     const configs = new Map<ReglaDeFamilia, ConfigDeRegla>();

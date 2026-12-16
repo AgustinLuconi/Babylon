@@ -303,7 +303,7 @@ export const TUTORIALES: Tutorial[] = [
     ruta: "/configuracion",
     pasos: [
       { tour: "config.automatizaciones", titulo: "Automatizaciones", texto: "Reglas que se revisan solas cuando cambian los datos y todas las noches: deuda de cuotas, faltas seguidas y más." },
-      { tour: "config.regla-interruptor", titulo: "Encender o apagar", texto: "Cada regla tiene su interruptor. Apagarla cierra sus alertas. Debajo ajustás el número y, en las que avisan a familias, el mensaje de WhatsApp." },
+      { tour: "config.regla-interruptor", titulo: "Encender o apagar", texto: "Cada regla tiene su interruptor. Apagarla cierra sus alertas. Debajo ajustás el número. El aviso por WhatsApp a las familias está en desarrollo: por ahora las alertas se ven solo en la app." },
     ],
   },
   {

@@ -38,6 +38,7 @@ async function restaurarConfiguracion(): Promise<void> {
 
 async function preparar(): Promise<void> {
   const entorno = leerEntorno();
+  if (entorno.enPausa) throw new Error("WhatsApp está en pausa (WHATSAPP_EN_PAUSA): la prueba real no corre mientras dure.");
   if (!entorno.apiKey || entorno.soloA.length !== 1) throw new Error("Hace falta la clave de YCloud y exactamente un número en WHATSAPP_SOLO_A.");
   const [numero] = entorno.soloA;
   const previos = await prisma.envioWhatsapp.count({ where: { estado: "pendiente" } });

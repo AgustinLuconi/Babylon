@@ -131,7 +131,12 @@ Si se agrega una funcionalidad, lo ideal es sumar su script `server/scripts/_<te
 
 ## WhatsApp: scripts que necesitan una API aparte
 
-`_whatsapp-repo`, `_whatsapp-encolar`, `_whatsapp-enviar` y `_whatsapp-ycloud` corren solos contra la base (usan un mensajero falso:
+**WhatsApp está en pausa** (`WHATSAPP_EN_PAUSA`, ver CLAUDE.md): sin la variable no se encola ni se manda nada. La batería y `api.sh`
+corren con `WHATSAPP_EN_PAUSA=no` para seguir probando la lógica guardada; `_whatsapp-pausa` arma sus propios services con la pausa
+puesta y prueba que no sale nada, y `e2e-whatsapp` simula `enPausa: true` en el estado para ver el cartel «En desarrollo». Para
+correr a mano una de estas pruebas fuera de la batería, poné `WHATSAPP_EN_PAUSA=no` delante.
+
+`_whatsapp-repo`, `_whatsapp-encolar`, `_whatsapp-enviar`, `_whatsapp-ycloud` y `_whatsapp-pausa` corren solos contra la base (usan un mensajero falso:
 **nunca llaman a YCloud**). `_whatsapp-http` y `_whatsapp-webhook-http` necesitan una API en otro puerto con credenciales **falsas**
 (sin `WHATSAPP_SOLO_A`: no hay a quién mandar) y el secreto del webhook:
 

@@ -223,7 +223,7 @@ describe("MensajeroYCloud", () => {
 });
 
 describe("elegirMensajero", () => {
-  const e = (c: Partial<EntornoWhatsapp> = {}): EntornoWhatsapp => ({ soloA: [], ...c });
+  const e = (c: Partial<EntornoWhatsapp> = {}): EntornoWhatsapp => ({ soloA: [], enPausa: false, ...c });
   test("sin credenciales solo registra", () => {
     const m = elegirMensajero(e());
     assert.equal(m.modo, "sin-conectar");
@@ -247,12 +247,19 @@ describe("elegirMensajero", () => {
 describe("leerEntorno", () => {
   const leer = (env: Record<string, string>) => leerEntorno(env as NodeJS.ProcessEnv);
   test("sin nada: sin credenciales y sin números de prueba", () => {
-    assert.deepEqual(leer({}), { apiKey: undefined, remitente: undefined, secretoWebhook: undefined, entorno: undefined, soloA: [] });
+    assert.deepEqual(leer({}), { apiKey: undefined, remitente: undefined, secretoWebhook: undefined, entorno: undefined, soloA: [], enPausa: true });
   });
   test("lee las variables, recorta espacios y trata un valor vacío como ausente", () => {
     const e = leer({ YCLOUD_API_KEY: ` ${CLAVE} `, YCLOUD_NUMERO_REMITENTE: REMITENTE, YCLOUD_WEBHOOK_SECRET: "whsec_x", WHATSAPP_ENTORNO: "produccion", WHATSAPP_SOLO_A: " 5491155551234 , 5493515550000 " });
-    assert.deepEqual(e, { apiKey: CLAVE, remitente: REMITENTE, secretoWebhook: "whsec_x", entorno: "produccion", soloA: ["5491155551234", "5493515550000"] });
+    assert.deepEqual(e, { apiKey: CLAVE, remitente: REMITENTE, secretoWebhook: "whsec_x", entorno: "produccion", soloA: ["5491155551234", "5493515550000"], enPausa: true });
     assert.equal(leer({ YCLOUD_API_KEY: "  ", YCLOUD_NUMERO_REMITENTE: "" }).apiKey, undefined);
+  });
+  test("WhatsApp queda en pausa salvo WHATSAPP_EN_PAUSA=no; otro valor no deja arrancar", () => {
+    assert.equal(leer({}).enPausa, true);
+    assert.equal(leer({ WHATSAPP_EN_PAUSA: "" }).enPausa, true);
+    assert.equal(leer({ WHATSAPP_EN_PAUSA: "si" }).enPausa, true);
+    assert.equal(leer({ WHATSAPP_EN_PAUSA: " no " }).enPausa, false);
+    assert.throws(() => leer({ WHATSAPP_EN_PAUSA: "false" }), /WHATSAPP_EN_PAUSA/);
   });
   test("una credencial sin la otra no deja arrancar", () => {
     assert.throws(() => leer({ YCLOUD_API_KEY: CLAVE }), /van juntas/);

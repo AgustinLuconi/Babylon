@@ -13,6 +13,8 @@ export interface EstadoWhatsapp {
   mes: GastoDelMes;
   // Lo último que se sabe de la cuenta de WhatsApp por los avisos de YCloud.
   cuenta: CuentaDeWhatsapp;
+  // WhatsApp en pausa (en desarrollo): no sale nada y el aviso de las reglas no se puede cambiar.
+  enPausa: boolean;
 }
 
 export interface CuentaDeWhatsapp {
@@ -93,6 +95,8 @@ export const REGLA_LABELS: Record<EnvioDeWhatsapp["regla"], string> = {
   deuda_cuotas: "Deuda",
   inasistencias_seguidas: "Inasistencias",
 };
+
+export const TEXTO_EN_PAUSA = "Por ahora no se envía nada por WhatsApp. Las alertas siguen apareciendo en la app.";
 
 export const MODO_TEXTOS: Record<ModoWhatsapp, string> = {
   "sin-conectar": "El sistema todavía no está conectado a WhatsApp: los avisos solo se registrarán, no se enviarán.",

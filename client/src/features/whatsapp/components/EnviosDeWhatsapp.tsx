@@ -9,7 +9,8 @@ import { useActualizarHorarioWhatsapp } from "../hooks/useActualizarHorarioWhats
 import { useCampoAlDia } from "../hooks/useCampoAlDia";
 import { useEnviosWhatsapp } from "../hooks/useEnviosWhatsapp";
 import { useEstadoWhatsapp } from "../hooks/useEstadoWhatsapp";
-import { ESTADO_LABELS, formatearCosto, REGLA_LABELS, type EnvioDeWhatsapp, type GastoDelMes } from "../types";
+import { ESTADO_LABELS, formatearCosto, REGLA_LABELS, TEXTO_EN_PAUSA, type EnvioDeWhatsapp, type GastoDelMes } from "../types";
+import { EnDesarrollo } from "./EnDesarrollo";
 
 const hora = (texto: string): number | null => {
   const n = Number(texto);
@@ -59,7 +60,11 @@ export function EnviosDeWhatsapp() {
     <div className="rounded-md border" style={{ borderColor: "var(--border-hex)" }} data-seccion="envios-whatsapp">
       <div className="space-y-3 p-4">
         <div>
-          <p className="text-[14px] font-semibold">Envíos de WhatsApp</p>
+          <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
+            Envíos de WhatsApp
+            {estado?.enPausa && <EnDesarrollo />}
+          </p>
+          {estado?.enPausa && <p className="mt-0.5 text-[12.5px] text-muted-foreground">{TEXTO_EN_PAUSA}</p>}
           <p className="mt-0.5 text-[12.5px] text-muted-foreground">
             Los mensajes a las familias salen solo dentro de este horario (hora de Argentina); lo que se abre fuera de horario espera a que llegue.
           </p>

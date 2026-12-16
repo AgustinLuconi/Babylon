@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EntityNotFoundError, ValidationError } from "../../core/errors";
+import { EntityNotFoundError, ConflictError, ValidationError } from "../../core/errors";
 import { sinAnuncios } from "../../core/eventos";
 import type { Publicador, UnitOfWork } from "../../core/ports";
 import type { EventosCambios } from "../cambios/cambio.eventos";
@@ -56,6 +56,9 @@ export class AutomatizacionService {
     private readonly evaluadores: EvaluadoresDeReglas,
     private readonly unitOfWork: UnitOfWork,
     private readonly anuncios: Publicador<EventosAutomatizaciones & EventosCambios> = sinAnuncios(),
+    // WhatsApp en pausa: el aviso por WhatsApp de cada regla (interruptor, días, recordatorios) no se puede cambiar. Lo decide
+    // `container.ts` con el entorno; este módulo no conoce a `whatsapp/`.
+    private readonly opciones: { whatsappEnPausa?: boolean } = {},
   ) {}
 
   // Revisa las reglas **enteras** (todos los alumnos) dentro de la transacción en curso. Cada regla toma su bloqueo, así dos
@@ -154,6 +157,7 @@ export class AutomatizacionService {
     const { activa, umbral, ...deWhatsapp } = cambios;
     const tocaWhatsapp = Object.values(deWhatsapp).some((v) => v !== undefined);
     if (tocaWhatsapp && !def.avisaFamilia) throw new ValidationError("Esta regla no le avisa a la familia: no tiene aviso por WhatsApp");
+    if (tocaWhatsapp && this.opciones.whatsappEnPausa) throw new ConflictError("El aviso por WhatsApp está en desarrollo: por ahora no se puede activar ni cambiar");
     const rango = (valor: number | null | undefined, minimo: number, maximo: number, etiqueta: string) => {
       if (valor !== undefined && valor !== null && (valor < minimo || valor > maximo)) throw new ValidationError(`${etiqueta} tiene que estar entre ${minimo} y ${maximo}`);
     };

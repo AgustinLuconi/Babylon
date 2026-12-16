@@ -12,6 +12,10 @@ export interface EntornoWhatsapp {
   entorno?: string;
   // Números de prueba en el formato de WhatsApp (549 + 10 dígitos, sin +).
   soloA: string[];
+  // WhatsApp en pausa (2026-12-15, mientras Meta no aprueba la cuenta): no se encola ni se manda nada y el aviso por WhatsApp de las
+  // reglas no se puede cambiar. Sin la variable queda EN PAUSA; solo `WHATSAPP_EN_PAUSA=no` la levanta (la batería lo hace para
+  // seguir probando la lógica guardada).
+  enPausa: boolean;
 }
 
 // Un texto vacío o de puros espacios cuenta como "no vino".
@@ -23,6 +27,7 @@ const esquema = z
     YCLOUD_NUMERO_REMITENTE: opcional.refine((v) => v === undefined || /^\+\d{8,15}$/.test(v), "debe estar en formato E.164, por ejemplo +5493584123456"),
     YCLOUD_WEBHOOK_SECRET: opcional,
     WHATSAPP_ENTORNO: opcional,
+    WHATSAPP_EN_PAUSA: opcional.refine((v) => v === undefined || v === "si" || v === "no", 'tiene que ser "si" o "no"'),
     WHATSAPP_SOLO_A: opcional.transform((v, ctx) => {
       const numeros = (v ?? "").split(",").map((n) => n.trim()).filter((n) => n !== "");
       for (const n of numeros) {
@@ -52,5 +57,6 @@ export function leerEntorno(env: NodeJS.ProcessEnv = process.env): EntornoWhatsa
     secretoWebhook: e.YCLOUD_WEBHOOK_SECRET,
     entorno: e.WHATSAPP_ENTORNO,
     soloA: e.WHATSAPP_SOLO_A,
+    enPausa: e.WHATSAPP_EN_PAUSA !== "no",
   };
 }

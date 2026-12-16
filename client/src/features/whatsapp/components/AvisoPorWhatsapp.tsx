@@ -6,7 +6,8 @@ import { useSinGuardar } from "@/core/sinGuardar/sinGuardar";
 import { useActualizarAutomatizacion } from "@/features/automatizaciones/hooks/useActualizarAutomatizacion";
 import type { ReglaConEstado } from "@/features/automatizaciones/types";
 import { useCampoAlDia } from "../hooks/useCampoAlDia";
-import { MODO_TEXTOS, type EstadoWhatsapp } from "../types";
+import { MODO_TEXTOS, TEXTO_EN_PAUSA, type EstadoWhatsapp } from "../types";
+import { EnDesarrollo } from "./EnDesarrollo";
 
 const entero = (texto: string, minimo: number, maximo: number): number | null => {
   const n = Number(texto);
@@ -27,7 +28,10 @@ export function AvisoPorWhatsapp({ regla, estado }: { regla: ReglaConEstado; est
   const valido = diasValido !== null && recordarValido !== null && maximoValido !== null;
   const cambio = dias !== String(regla.diasEntreAvisos) || recordar !== (regla.recordarCadaDias === null ? "" : String(regla.recordarCadaDias)) || maximo !== String(regla.maximoDeRecordatorios);
   // Con el aviso apagado el formulario no se ve: lo escrito sin guardar no cuenta (no hay nada visible que proteger).
-  useSinGuardar(regla.avisarPorWhatsapp && cambio);
+  // En pausa (o mientras no se sabe si lo está) no se puede tocar nada: el interruptor se ve apagado porque nada sale.
+  const enPausa = estado === undefined || estado.enPausa;
+  const encendido = !enPausa && regla.avisarPorWhatsapp;
+  useSinGuardar(encendido && cambio);
 
   const error = actualizar.error instanceof ApiError ? actualizar.error.message : actualizar.isError ? "No se pudo guardar" : null;
 
@@ -35,17 +39,23 @@ export function AvisoPorWhatsapp({ regla, estado }: { regla: ReglaConEstado; est
     <div className="space-y-3 rounded-md border bg-muted/30 p-3" style={{ borderColor: "var(--border-hex)" }} data-aviso-whatsapp={regla.id}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[13px] font-medium">Avisar a la familia por WhatsApp</p>
-          <p className="mt-0.5 text-[12px] text-muted-foreground">{estado ? MODO_TEXTOS[estado.modo] : "Cargando el estado de la conexión…"}</p>
+          <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+            Avisar a la familia por WhatsApp
+            {estado?.enPausa && <EnDesarrollo />}
+          </p>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">
+            {!estado ? "Cargando el estado de la conexión…" : estado.enPausa ? TEXTO_EN_PAUSA : MODO_TEXTOS[estado.modo]}
+          </p>
         </div>
         <Interruptor
-          activo={regla.avisarPorWhatsapp}
-          deshabilitado={actualizar.isPending}
+          activo={encendido}
+          deshabilitado={enPausa || actualizar.isPending}
+          titulo={estado?.enPausa ? "En desarrollo" : undefined}
           etiqueta="Avisar a la familia por WhatsApp"
           onClick={() => actualizar.mutate({ regla: regla.id, cambios: { avisarPorWhatsapp: !regla.avisarPorWhatsapp } })}
         />
       </div>
-      {regla.avisarPorWhatsapp && (
+      {encendido && (
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
@@ -80,7 +90,7 @@ export function AvisoPorWhatsapp({ regla, estado }: { regla: ReglaConEstado; est
           </Button>
         </form>
       )}
-      {regla.avisarPorWhatsapp && cambio && !valido && (
+      {encendido && cambio && !valido && (
         <p className="text-[12px] text-destructive">
           Los días entre avisos van de 1 a 90 (entre 1 y 90), los días entre recordatorios de 2 a 90 (o vacío para no recordar) y el máximo de 1 a 10.
         </p>
