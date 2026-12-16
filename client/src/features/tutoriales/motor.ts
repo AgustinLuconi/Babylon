@@ -32,7 +32,8 @@ export interface EntornoDelTutorial {
 }
 
 const ESPERA_NAVEGACION_MS = 4000;
-const ESPERA_ELEMENTO_MS = 1500;
+// Un elemento que depende de datos del servidor (las notas, el botón Publicar) tarda más en un celular o con la red lenta: si no llega, el paso se explica sin señalarlo.
+const ESPERA_ELEMENTO_MS = 3500;
 const PAUSA_TRAS_CLIC_MS = 350;
 // Una ventana que se está abriendo (en un equipo lento tarda más de 1,5 s): se le da el margen de un cambio de pantalla.
 const ESPERA_VENTANA_MS = ESPERA_NAVEGACION_MS;

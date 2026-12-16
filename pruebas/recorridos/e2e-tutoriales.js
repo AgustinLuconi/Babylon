@@ -76,6 +76,12 @@ async function abrir(b, quien, viewport, { conBienvenida = false } = {}) {
   });
   p.errores = [];
   p.on("pageerror", (e) => p.errores.push(e.message));
+  // Pasos que el tutorial explicó sin señalar nada porque su elemento no apareció a tiempo.
+  p.sinElemento = [];
+  p.on("console", (m) => {
+    const t = m.text();
+    if (t.startsWith("[tutorial] no está en pantalla")) p.sinElemento.push(t.slice(31, 80));
+  });
   await p.goto(`${BASE}/login`);
   await p.fill('input[name="email"]', email(quien));
   await p.fill('input[name="password"]', "prueba1234");
@@ -195,9 +201,13 @@ async function publicarNotasEnCadaEstado(b) {
   ];
   for (const [estado, evaluacion] of casos) {
     await p.goto(`${BASE}/calificaciones?curso=${cursos[0].id}&evaluacion=${evaluacion}`);
-    await p.waitForTimeout(1200);
+    // Esperar a que la pantalla traiga sus datos (con la máquina cargada tarda más que una espera fija).
+    await p.locator('[data-tour="calificaciones.notas"]').first().waitFor({ state: "visible", timeout: 15000 }).catch(() => undefined);
+    if (estado === "evaluación en borrador") await p.locator('[data-tour="calificaciones.publicar"]').first().waitFor({ state: "visible", timeout: 15000 }).catch(() => undefined);
     const tieneBoton = (await p.locator('[data-tour="calificaciones.publicar"]').count()) > 0;
+    p.sinElemento.length = 0;
     const r = await recorrer(p, "publicar-notas");
+    if (estado === "evaluación en borrador") ok(`390 · publicar-notas (${estado}): el tutorial señala cada paso (ninguno quedó sin elemento)`, p.sinElemento.join(" | ") || "ninguno", "ninguno");
     ok(`390 · publicar-notas (${estado}): el botón Publicar ${estado === "evaluación en borrador" ? "está" : "no está"} en pantalla`, tieneBoton, estado === "evaluación en borrador");
     ok(`390 · publicar-notas (${estado}): muestra los 3 pasos y termina`, [r.titulos.join(" > "), r.terminoConListo, r.progreso.join(", ")].join(" | "), "Elegí el curso > Revisá las notas > Publicar | true | 1 de 3, 2 de 3, 3 de 3");
     ok(`390 · publicar-notas (${estado}): no escribe nada en el servidor`, r.escrituras.join(", ") || "nada", "nada");
@@ -221,7 +231,8 @@ async function busquedaEnCelular(b) {
   ok("celular: «Cancelar» cierra la búsqueda", await campo.count(), 0);
   // El interruptor mantiene su forma.
   await p.goto(`${BASE}/configuracion`);
-  await p.waitForTimeout(1200);
+  await p.locator('[role="switch"]').first().waitFor({ state: "visible", timeout: 15000 }).catch(() => undefined);
+  await p.waitForTimeout(300);
   const medidas = await p.locator('[role="switch"]').evaluateAll((els) => [...new Set(els.map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`))]);
   ok("celular: los interruptores de Configuración miden 30x18", medidas.join(","), "30x18");
   // Los botones de cada ciclo no se salen de la pantalla.
