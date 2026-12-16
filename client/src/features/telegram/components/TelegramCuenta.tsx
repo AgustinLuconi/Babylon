@@ -9,6 +9,7 @@ import { ApiError } from "@/core/lib/apiClient";
 import { formatFechaHora } from "@/core/lib/utils";
 import { ROL_LABELS } from "@/features/auth/types";
 import { useDesconectarTelegram, useEstadoTelegram, usePedirEnlaceTelegram } from "../hooks/useTelegram";
+import { enlaceParaTelegramWeb } from "../enlaces";
 import type { EnlaceDeConexion } from "../types";
 
 // El QR del enlace (lean-qr, en el navegador: el código no vuelve a viajar). Negro sobre blanco siempre, también con el tema
@@ -39,6 +40,7 @@ export function TelegramCuenta() {
   }, [enlace, conexion]);
 
   const qr = useMemo(() => (enlace ? qrDelEnlace(enlace.enlace) : null), [enlace]);
+  const enlaceWeb = enlace ? enlaceParaTelegramWeb(enlace.enlace) : null;
   const error = pedir.error ?? desconectar.error;
 
   return (
@@ -92,21 +94,40 @@ export function TelegramCuenta() {
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-2">
-                  <a
-                    href={enlace.enlace}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-telegram-enlace
-                    className="btn-primary inline-flex items-center px-3.5 py-2 text-[13px]"
-                  >
-                    Abrir Telegram
-                  </a>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={enlace.enlace}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-telegram-enlace
+                      className="btn-primary inline-flex items-center px-3.5 py-2 text-[13px]"
+                    >
+                      Abrir Telegram
+                    </a>
+                    {enlaceWeb && (
+                      <a
+                        href={enlaceWeb}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-telegram-enlace-web
+                        className="btn-secondary inline-flex items-center px-3.5 py-2 text-[13px]"
+                      >
+                        Abrir en Telegram Web
+                      </a>
+                    )}
+                  </div>
                   <p className="text-[12px] text-muted-foreground">
                     <span className="hidden md:inline">Escaneá el código con la cámara del celular o abrí el enlace </span>
                     <span className="md:hidden">Abrí el enlace </span>
                     donde tengas Telegram y tocá «Iniciar» y después «Conectar». Sirve una sola vez y vence a las {hora(enlace.venceEn)}.
                     No lo compartas: quien lo abra primero puede conectarse a tu cuenta.
                   </p>
+                  {enlaceWeb && (
+                    <p className="text-[12px] text-muted-foreground" data-telegram-nota-web>
+                      Si no tenés la aplicación de Telegram en esta computadora, podés usar Telegram Web. Para eso hace falta tener una cuenta de
+                      Telegram (se crea desde el celular) e iniciar sesión ahí; si el bot no muestra el botón «Iniciar», volvé a pedir el enlace.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

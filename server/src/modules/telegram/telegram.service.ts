@@ -38,6 +38,8 @@ export const TEXTOS = {
   ayuda: "Comandos: /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
   confirmar: (nombre: string, roles: Rol[]) => `Vas a conectar este Telegram con la cuenta de ${nombre} (${roles.map((r) => ETIQUETA_DE_ROL[r]).join(", ")}). ¿Confirmás?`,
   conectado: (nombre: string) => `Listo: este Telegram quedó conectado con la cuenta de ${nombre}.`,
+  yaConectado: (nombre: string) => `Este Telegram ya está conectado a la cuenta de ${nombre}. Si confirmás, se desconecta de esa.`,
+  sedesconectoDe: (nombres: string[]) => `Se desconectó de la cuenta de ${nombres.join(" y ")}.`,
   desconectado: {
     "desde-la-app": "Este Telegram se desconectó de tu cuenta de Babylon (desde la app).",
     "desde-el-bot": "Listo: este Telegram se desconectó de tu cuenta. Para volver a conectarlo, pedí un enlace nuevo desde la app.",
@@ -114,7 +116,9 @@ export class TelegramService {
 
   // Después de confirmar la desconexión: se le avisa al chat. Si falla no pasa nada (es solo un aviso).
   async avisarDesconexion(chatId: string, motivo: MotivoDesconexion): Promise<void> {
-    await this.cliente.enviarMensaje({ chatId, texto: TEXTOS.desconectado[motivo] });
+    const r = await this.cliente.enviarMensaje({ chatId, texto: TEXTOS.desconectado[motivo] });
+    // No se reintenta (es solo un aviso), pero que no falle en silencio: el motivo nunca lleva el token ni el chat.
+    if (!r.ok) console.warn(`[telegram] no se pudo avisar la desconexión (${motivo}): ${r.motivo}`);
   }
 
   limpiarCodigos(ahora: Date = new Date()): Promise<number> {
@@ -209,7 +213,11 @@ export class TelegramService {
       await this.responder(chatId, TEXTOS.enlaceNoSirve);
       return;
     }
-    await this.responder(chatId, TEXTOS.confirmar(cuenta.nombre, cuenta.roles), [
+    // Si este Telegram ya está conectado a otra cuenta, se avisa antes de confirmar: conectar la desconecta de esa.
+    const actual = await this.repo.vinculoDeChat(chatId);
+    const anterior = actual && actual.usuarioId !== c.usuarioId ? await this.repo.cuenta(actual.usuarioId) : null;
+    const aviso = anterior ? `\n\n${TEXTOS.yaConectado(anterior.nombre)}` : "";
+    await this.responder(chatId, TEXTOS.confirmar(cuenta.nombre, cuenta.roles) + aviso, [
       [
         { texto: "Conectar", datos: datosDeConectar(c.id, true) },
         { texto: "Cancelar", datos: datosDeConectar(c.id, false) },
@@ -245,17 +253,22 @@ export class TelegramService {
         await this.repo.bloquearCuenta(c.usuarioId, tx);
         const cuenta = await this.repo.cuenta(c.usuarioId, tx);
         if (!cuenta || !cuenta.activa || !(await this.repo.usarCodigo(c.id, ahora, tx))) return null;
+        const cuentasDejadas: string[] = [];
         const reemplazados = await this.repo.conectar({ usuarioId: c.usuarioId, chatId, nombre, rolActivo: null, bloqueado: false, creadoEn: ahora }, tx);
         for (const r of reemplazados) {
           // Otro chat de esta cuenta, u otra cuenta de este chat: se les avisa a los que quedaron afuera.
-          if (r.usuarioId !== c.usuarioId) await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "baja", ids: { usuarioIds: [r.usuarioId] } }, tx);
+          if (r.usuarioId !== c.usuarioId) {
+            await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "baja", ids: { usuarioIds: [r.usuarioId] } }, tx);
+            const dejada = await this.repo.cuenta(r.usuarioId, tx);
+            if (dejada) cuentasDejadas.push(dejada.nombre);
+          }
           if (r.chatId !== chatId && !r.bloqueado) await this.anuncios.publicar("telegram.desconectado", { chatId: r.chatId, motivo: "reemplazada" }, tx);
         }
         await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "alta", ids: { usuarioIds: [c.usuarioId] } }, tx);
-        return cuenta;
+        return { ...cuenta, cuentasDejadas };
       });
       if (!resultado) return terminar(TEXTOS.enlaceNoSirve);
-      await terminar(TEXTOS.conectado(resultado.nombre));
+      await terminar(TEXTOS.conectado(resultado.nombre) + (resultado.cuentasDejadas.length ? `\n${TEXTOS.sedesconectoDe(resultado.cuentasDejadas)}` : ""));
       if (resultado.roles.length > 1) await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(resultado.roles));
       else await this.responder(chatId, TEXTOS.enConstruccion);
       return;

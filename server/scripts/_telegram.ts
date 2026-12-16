@@ -181,6 +181,53 @@ const conectar = async (usuarioId: string, chat: number) => {
     ok("…y la segunda queda conectada", (await vinculo(m.secre))?.chatId, String(CHAT_B));
     ok("se publica la baja de la primera y el alta de la segunda", JSON.stringify(cambios), JSON.stringify([{ accion: "baja", usuarioIds: [m.padre] }, { accion: "alta", usuarioIds: [m.secre] }]));
 
+    // 11b. Abrir el enlace de otra cuenta desde un chat ya conectado avisa ANTES de confirmar (y la anterior queda desconectada)
+    const nombreSecre = (await prisma.usuario.findUniqueOrThrow({ where: { id: m.secre } })).nombre;
+    const { enlace: eCambio } = await servicio.pedirEnlace(m.padre);
+    const codCambio = codigoDe(eCambio);
+    await servicio.procesarActualizacion(mensaje(CHAT_B, `/start ${codCambio}`));
+    const preguntaCambio = ultimo(CHAT_B);
+    ok("el chat ya conectado a otra cuenta recibe el aviso antes de confirmar", preguntaCambio?.texto?.endsWith(TEXTOS.yaConectado(nombreSecre)), true);
+    ok("…que nombra la cuenta de la que se desconecta", preguntaCambio?.texto?.includes(`cuenta de ${nombreSecre}. Si confirmás, se desconecta de esa.`), true);
+    ok("…y todavía no cambió nada", (await vinculo(m.secre))?.chatId, String(CHAT_B));
+    const { enlace: eMulti } = await servicio.pedirEnlace(m.multi);
+    await servicio.procesarActualizacion(mensaje(CHAT_C, `/start ${codigoDe(eMulti)}`));
+    ok("un chat sin conectar no recibe ese aviso", ultimo(CHAT_C)?.texto?.includes("Si confirmás, se desconecta"), false);
+    // El código de m.multi quedó anotado en CHAT_C sin confirmar: se anula pidiendo otro enlace más adelante (conectar lo reemplaza).
+    cambios.length = 0;
+    await servicio.procesarActualizacion(boton(CHAT_B, datosDeConectar(await idDelCodigo(codCambio), true)));
+    await esperar(200);
+    ok("al confirmar, la cuenta anterior queda desconectada", await vinculo(m.secre), null);
+    ok("…y la nueva conectada", (await vinculo(m.padre))?.chatId, String(CHAT_B));
+    ok("…se registra la baja de la anterior y el alta de la nueva", JSON.stringify(cambios), JSON.stringify([{ accion: "baja", usuarioIds: [m.secre] }, { accion: "alta", usuarioIds: [m.padre] }]));
+    ok("…y el chat se entera de que se desconectó de la anterior", ultimoEditado(CHAT_B)?.texto?.endsWith(TEXTOS.sedesconectoDe([nombreSecre])), true);
+    ok("el chat que se queda con la cuenta nueva no recibe el aviso de «reemplazada»", cliente.enviados.filter((e) => e.chatId === String(CHAT_B)).some((e) => e.texto === TEXTOS.desconectado.reemplazada), false);
+    await conectar(m.secre, CHAT_B);
+    await esperar(200);
+    ok("(se vuelve a dejar la cuenta de secretaría conectada)", (await vinculo(m.secre))?.chatId, String(CHAT_B));
+
+    // 11c. El administrador desconecta una cuenta: el chat recibe el aviso; si el envío falla, queda en el log (no en silencio)
+    await conectar(m.multi, CHAT_C);
+    const enviadosC = cliente.enviados.filter((e) => e.chatId === String(CHAT_C)).length;
+    await servicio.desconectar(m.multi, "administracion");
+    await esperar(200);
+    ok("desconectar desde Usuarios borra la conexión", await vinculo(m.multi), null);
+    ok("…y el chat recibe el aviso de la administración", cliente.enviados.filter((e) => e.chatId === String(CHAT_C)).length, enviadosC + 1);
+    ok("…con el texto de la administración", ultimo(CHAT_C)?.texto, TEXTOS.desconectado.administracion);
+    await conectar(m.multi, CHAT_C);
+    const original = cliente.enviarMensaje.bind(cliente);
+    const avisos: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => void avisos.push(a.join(" "));
+    cliente.enviarMensaje = async () => ({ ok: false, motivo: "sendMessage: 400 Bad Request: chat not found" });
+    await servicio.desconectar(m.multi, "administracion");
+    await esperar(200);
+    cliente.enviarMensaje = original;
+    console.warn = warn;
+    ok("si el aviso no sale, queda anotado el motivo", avisos.some((a) => a.includes("administracion") && a.includes("chat not found")), true);
+    ok("…y el log no lleva el chat", avisos.some((a) => a.includes(String(CHAT_C))), false);
+    await conectar(m.multi, CHAT_C);
+
     // 12. Desconectar desde el bot y desde la app
     await servicio.procesarActualizacion(mensaje(CHAT_B, "/desconectar"));
     await esperar(200);

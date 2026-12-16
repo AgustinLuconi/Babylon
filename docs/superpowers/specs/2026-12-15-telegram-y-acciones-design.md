@@ -302,3 +302,12 @@ Con el token real se hace una sola prueba manual por fase, a un chat de prueba (
   (b) **Columna «Telegram» en Usuarios** (solo si el sistema tiene bot): «Conectado» o «Bot bloqueado» (con el nombre de Telegram
   y la fecha al pasar el mouse) y «Desconectar» con confirmación; usa `GET /api/telegram/conexiones` y
   `DELETE /api/telegram/conexiones/:usuarioId`.
+- **Telegram Web (2026-12-16, tras la prueba real):** en la compu sin la app de escritorio `t.me` no abre nada, así que Mi cuenta suma
+  «Abrir en Telegram Web». La documentación oficial (core.telegram.org/api/links) solo describe `t.me/<bot>?start=<código>` y
+  `tg://resolve?domain=<bot>&start=<código>`; **no documenta la dirección de la web**. El formato sale del código de Web K
+  (github.com/morethanwords/tweb, `appImManager.ts` y `internalLinkProcessor.ts`): `https://web.telegram.org/k/#?tgaddr=` + el `tg://resolve…`
+  con `encodeURIComponent`; `resolve` pasa `start` a `openUsername` como `startParam`. Con una cuenta de Telegram sin iniciar sesión la web
+  conserva el hash. Pendiente de confirmar a mano: que tras iniciar sesión aparezca el botón «Iniciar» con el código.
+
+
+**Cambio de cuenta y aviso de desconexión (2026-12-16, tras la prueba real).** Un chat sigue conectado a una sola cuenta, pero si abre el enlace de otra, el bot avisa antes de confirmar a cuál cuenta está conectado y que se va a desconectar de esa; la cuenta anterior queda desconectada con su señal en vivo. El aviso de desconexión al chat sale después de confirmar; si el envío falla se anota el motivo en el log (no en silencio).

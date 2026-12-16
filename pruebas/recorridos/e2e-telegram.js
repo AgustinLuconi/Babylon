@@ -2,7 +2,7 @@
 // Mi cuenta → Telegram (Fase T1): sin conectar ofrece «Conectar Telegram»; el enlace abre t.me/<bot>?start=<código> en otra
 // pestaña y dice cuándo vence; la base guarda solo el hash del código; con la cuenta conectada muestra el nombre de Telegram,
 // desde cuándo y si el bot está bloqueado, nunca el chat; «Desconectar» pide confirmación (Esc no desconecta) y la borra. En el
-// celular no se desborda. En la compu el enlace trae un código QR (que codifica exactamente el enlace); en el celular no.
+// celular no se desborda. En la compu el enlace trae un código QR (que codifica exactamente el enlace); en el celular no; además «Abrir en Telegram Web» (web.telegram.org/k/#?tgaddr=<tg://resolve codificado>).
 // Usuarios (administrador): la columna «Telegram» muestra quién lo tiene conectado y lo desconecta con confirmación. La conexión desde el bot se simula escribiendo en la base (el bot de la batería no habla con nadie).
 // Antes: _mundo-avisos.ts crear, y la API con TELEGRAM_BOT_USUARIO=PruebaBabylonBot (la batería lo pone).
 const { chromium } = require("playwright");
@@ -50,6 +50,12 @@ const estado = (p) => p.locator("[data-telegram-estado]").getAttribute("data-tel
     const codigo = new URL(href).searchParams.get("start") ?? "";
     ok("el enlace es t.me/<bot>?start=<código de 32>", `${href.startsWith("https://t.me/PruebaBabylonBot?start=")} ${codigo.length}`, "true 32");
     ok("se abre en otra pestaña", await enlace.getAttribute("target"), "_blank");
+    const web = p.locator("[data-telegram-enlace-web]");
+    const hrefWeb = (await web.getAttribute("href")) ?? "";
+    ok("«Abrir en Telegram Web» va a web.telegram.org/k/ con el tgaddr", hrefWeb.startsWith("https://web.telegram.org/k/#?tgaddr="), true);
+    ok("…y su tgaddr es el mismo bot y el mismo código", new URLSearchParams(hrefWeb.split("#?")[1] ?? "").get("tgaddr"), `tg://resolve?domain=PruebaBabylonBot&start=${codigo}`);
+    ok("…se abre en otra pestaña", await web.getAttribute("target"), "_blank");
+    ok("avisa que Telegram Web pide una cuenta de Telegram", (await p.locator("[data-telegram-nota-web]").innerText()).includes("cuenta de Telegram"), true);
     const qr = p.locator("[data-telegram-qr]");
     ok("en la compu muestra el código QR", await qr.isVisible(), true);
     ok("el QR codifica exactamente el enlace", (await qr.getAttribute("src")) === toSvgDataURL(generate(href), { on: "black", off: "white", pad: 2 }), true);
