@@ -17,3 +17,16 @@ export function useDesconectarTelegram() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["telegram"] }),
   });
 }
+
+// Solo el administrador (columna «Telegram» de Usuarios).
+export function useConexionesTelegram(habilitado: boolean) {
+  return useQuery({ queryKey: ["telegram", "conexiones"], queryFn: telegramService.conexiones, enabled: habilitado });
+}
+
+export function useDesconectarCuentaTelegram() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: telegramService.desconectarCuenta,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["telegram"] }),
+  });
+}

@@ -295,6 +295,10 @@ Con el token real se hace una sola prueba manual por fase, a un chat de prueba (
 - **El webhook queda para T4** (`TELEGRAM_MODO=webhook` hoy solo deja constancia en el log y no recibe nada); T1 recibe por long polling.
 - **El código no guarda el rol** (decisión §8.2: un Telegram por cuenta; el rol se elige en el bot). Guarda en cambio el `chatId` que
   abrió el enlace: el botón «Conectar» solo vale en ese chat (un botón falsificado desde otro chat no conecta).
-- **Pendientes de T1 que necesitan decisión:** (a) el QR en la compu (sumaría una dependencia al cliente; hoy se muestra el botón
-  «Abrir Telegram», que en la compu abre Telegram Desktop o la web); (b) la columna «Telegram» en Usuarios para que el administrador
-  desconecte el de un celular perdido (la API ya está: `GET /api/telegram/conexiones` y `DELETE /api/telegram/conexiones/:usuarioId`).
+- **Agregados a T1 (decididos el 2026-12-16):** (a) **QR en la compu** con `lean-qr` 2.7.4 (MIT, sin dependencias, ~4 KB
+  comprimido), generado en el navegador a partir del enlace (el código no vuelve a viajar); negro sobre blanco aun en tema oscuro y
+  oculto en pantallas chicas (en el celular se toca «Abrir Telegram»). Se eligió frente a `uqr` (igual de liviana, menos mantenida)
+  y a `qrcode` (arrastra `pngjs`, `yargs` y `dijkstrajs`); generarlo en el servidor no ahorraba nada y sumaba un pedido.
+  (b) **Columna «Telegram» en Usuarios** (solo si el sistema tiene bot): «Conectado» o «Bot bloqueado» (con el nombre de Telegram
+  y la fecha al pasar el mouse) y «Desconectar» con confirmación; usa `GET /api/telegram/conexiones` y
+  `DELETE /api/telegram/conexiones/:usuarioId`.

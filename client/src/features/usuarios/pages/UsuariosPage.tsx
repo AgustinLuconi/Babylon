@@ -8,6 +8,8 @@ import { Interruptor } from "@/core/components/ui/interruptor";
 import { ApiError } from "@/core/lib/apiClient";
 import { formatFecha } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { TelegramDeCuenta } from "@/features/telegram/components/TelegramDeCuenta";
+import { useConexionesTelegram, useEstadoTelegram } from "@/features/telegram/hooks/useTelegram";
 import { CrearCuentaModal } from "../components/CrearCuentaModal";
 import { EditarCuentaModal } from "../components/EditarCuentaModal";
 import { EtiquetaRol } from "../components/EtiquetaRol";
@@ -28,6 +30,11 @@ export default function UsuariosPage() {
   const { data: sinCuenta } = useSinCuenta();
   const filasCuentas = useListaConSalidas(cuentas ?? [], (c) => c.id, ["usuarios"]);
   const cambiarEstado = useCambiarEstadoUsuario();
+  // Columna «Telegram»: solo si el sistema tiene bot (si no, sería una columna de guiones).
+  const { data: estadoTelegram } = useEstadoTelegram();
+  const conTelegram = !!estadoTelegram?.disponible;
+  const { data: conexionesTelegram } = useConexionesTelegram(conTelegram);
+  const telegramPorCuenta = useMemo(() => new Map((conexionesTelegram ?? []).map((c) => [c.usuarioId, c])), [conexionesTelegram]);
   const { leer, escribir } = useFiltrosDeUrl();
   const pestana: IdPestana = elegir(leer("pestana"), PESTANAS, "cuentas");
   const setPestana = (id: IdPestana) => escribir({ pestana: id === "cuentas" ? null : id });
@@ -115,6 +122,7 @@ export default function UsuariosPage() {
                     <th>Email</th>
                     <th>Rol</th>
                     <th>Estado</th>
+                    {conTelegram && <th>Telegram</th>}
                     <th>Creado</th>
                     <th />
                   </tr>
@@ -122,7 +130,7 @@ export default function UsuariosPage() {
                 <tbody>
                   {isLoading && (
                     <tr>
-                      <td colSpan={6} className="h-20 text-center text-muted-foreground">
+                      <td colSpan={conTelegram ? 7 : 6} className="h-20 text-center text-muted-foreground">
                         Cargando usuarios…
                       </td>
                     </tr>
@@ -153,6 +161,11 @@ export default function UsuariosPage() {
                           titulo={esCuentaPropia(cuenta) ? "No podés desactivar tu propia cuenta" : undefined}
                         />
                       </td>
+                      {conTelegram && (
+                        <td>
+                          <TelegramDeCuenta cuentaNombre={cuenta.nombre} conexion={telegramPorCuenta.get(cuenta.id)} />
+                        </td>
+                      )}
                       <td className="tnum" style={{ color: "var(--text-faint)" }}>
                         {formatFecha(cuenta.fechaCreacion)}
                       </td>
@@ -193,6 +206,12 @@ export default function UsuariosPage() {
                       </div>
                     </div>
                   </div>
+                  {conTelegram && telegramPorCuenta.has(cuenta.id) && (
+                    <div className="mt-3 flex items-center gap-2 border-t pt-2.5 text-[12px]" style={{ borderColor: "var(--border-hex)", color: "var(--text-muted)" }}>
+                      Telegram
+                      <TelegramDeCuenta cuentaNombre={cuenta.nombre} conexion={telegramPorCuenta.get(cuenta.id)} />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

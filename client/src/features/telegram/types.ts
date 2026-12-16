@@ -13,3 +13,11 @@ export interface EnlaceDeConexion {
   enlace: string;
   venceEn: string;
 }
+
+// GET /api/telegram/conexiones (solo el administrador): quién tiene Telegram conectado, con su nombre en Telegram. Sin el chat.
+export interface ConexionTelegram {
+  usuarioId: string;
+  nombre: string;
+  desde: string;
+  bloqueado: boolean;
+}

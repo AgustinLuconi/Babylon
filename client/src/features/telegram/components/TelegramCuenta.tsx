@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { generate } from "lean-qr";
+import { toSvgDataURL } from "lean-qr/extras/svg";
 import { Badge } from "@/core/components/ui/badge";
 import { Button } from "@/core/components/ui/button";
 import { Modal } from "@/core/components/ui/modal";
@@ -8,6 +10,10 @@ import { formatFechaHora } from "@/core/lib/utils";
 import { ROL_LABELS } from "@/features/auth/types";
 import { useDesconectarTelegram, useEstadoTelegram, usePedirEnlaceTelegram } from "../hooks/useTelegram";
 import type { EnlaceDeConexion } from "../types";
+
+// El QR del enlace (lean-qr, en el navegador: el código no vuelve a viajar). Negro sobre blanco siempre, también con el tema
+// oscuro: los lectores necesitan ese contraste.
+const qrDelEnlace = (enlace: string) => toSvgDataURL(generate(enlace), { on: "black", off: "white", pad: 2 });
 
 const hora = (iso: string) => new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
@@ -32,6 +38,7 @@ export function TelegramCuenta() {
     return () => window.clearTimeout(t);
   }, [enlace, conexion]);
 
+  const qr = useMemo(() => (enlace ? qrDelEnlace(enlace.enlace) : null), [enlace]);
   const error = pedir.error ?? desconectar.error;
 
   return (
@@ -71,20 +78,36 @@ export function TelegramCuenta() {
               </Button>
             )}
             {enlace && (
-              <div className="space-y-2 rounded-sm border p-3" style={{ borderColor: "var(--border-hex)" }}>
-                <a
-                  href={enlace.enlace}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-telegram-enlace
-                  className="btn-primary inline-flex items-center px-3.5 py-2 text-[13px]"
-                >
-                  Abrir Telegram
-                </a>
-                <p className="text-[12px] text-muted-foreground">
-                  Abrilo en el celular o la compu donde tengas Telegram y tocá «Iniciar» y después «Conectar». El enlace sirve una sola
-                  vez y vence a las {hora(enlace.venceEn)}. No lo compartas: quien lo abra primero puede conectarse a tu cuenta.
-                </p>
+              <div className="flex flex-wrap items-start gap-4 rounded-sm border p-3" style={{ borderColor: "var(--border-hex)" }}>
+                {/* En la compu se escanea con el celular; en el celular no sirve (no se escanea la propia pantalla): se toca el enlace. */}
+                {qr && (
+                  <img
+                    src={qr}
+                    alt="Código QR para conectar Telegram"
+                    data-telegram-qr
+                    width={148}
+                    height={148}
+                    className="hidden shrink-0 md:block"
+                    style={{ imageRendering: "pixelated" }}
+                  />
+                )}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <a
+                    href={enlace.enlace}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-telegram-enlace
+                    className="btn-primary inline-flex items-center px-3.5 py-2 text-[13px]"
+                  >
+                    Abrir Telegram
+                  </a>
+                  <p className="text-[12px] text-muted-foreground">
+                    <span className="hidden md:inline">Escaneá el código con la cámara del celular o abrí el enlace </span>
+                    <span className="md:hidden">Abrí el enlace </span>
+                    donde tengas Telegram y tocá «Iniciar» y después «Conectar». Sirve una sola vez y vence a las {hora(enlace.venceEn)}.
+                    No lo compartas: quien lo abra primero puede conectarse a tu cuenta.
+                  </p>
+                </div>
               </div>
             )}
           </div>
