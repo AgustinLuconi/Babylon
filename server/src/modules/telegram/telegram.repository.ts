@@ -22,6 +22,10 @@ export interface TelegramRepository {
   asignarChatAlCodigo(id: string, chatId: string, tx?: unknown): Promise<boolean>;
   // Marca el código usado solo si sigue sin usar y sin vencer (una sola vez aunque lleguen dos confirmaciones).
   usarCodigo(id: string, ahora: Date, tx?: unknown): Promise<boolean>;
+  // El mensaje de confirmación con botones de un código (null cuando ya se los sacó).
+  anotarMensajeDelCodigo(id: string, mensajeId: number | null, tx?: unknown): Promise<void>;
+  // Códigos que vencieron o se anularon sin usarse y cuyo mensaje todavía tiene botones.
+  codigosConBotonesVencidos(ahora: Date, tx?: unknown): Promise<CodigoTelegram[]>;
   // Borra los códigos usados o vencidos hace más de un día.
   limpiarCodigos(antesDe: Date, tx?: unknown): Promise<number>;
 

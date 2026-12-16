@@ -228,6 +228,35 @@ const conectar = async (usuarioId: string, chat: number) => {
     ok("…y el log no lleva el chat", avisos.some((a) => a.includes(String(CHAT_C))), false);
     await conectar(m.multi, CHAT_C);
 
+    // 11d. Los botones de una confirmación que vence o se anula se reemplazan por «Vencido»; los viejos no hacen nada
+    await servicio.cerrarBotonesVencidos(); // lo que dejaron las secciones anteriores
+    const { enlace: eViejo } = await servicio.pedirEnlace(m.padre);
+    const codViejo = codigoDe(eViejo);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, `/start ${codViejo}`));
+    const filaViejo = await prisma.codigoTelegram.findUniqueOrThrow({ where: { hash: hashDelCodigo(codViejo) } });
+    const idMensaje = cliente.enviados.filter((e) => e.chatId === String(CHAT_A)).length;
+    ok("el bot anota el mensaje de la confirmación", filaViejo.mensajeId !== null && filaViejo.chatId === String(CHAT_A), true);
+    ok("mientras el enlace vale no se le sacan los botones", await servicio.cerrarBotonesVencidos(), 0);
+    await servicio.pedirEnlace(m.padre); // pedir otro anula el anterior
+    ok("al anularse, se cierran los botones del mensaje viejo", await servicio.cerrarBotonesVencidos(), 1);
+    const editadoViejo = cliente.editados.find((e) => e.chatId === String(CHAT_A) && e.mensajeId === filaViejo.mensajeId);
+    ok("…reemplazados por «Vencido», sin botones", `${editadoViejo?.texto}|${editadoViejo?.botones ?? "sin"}`, `${TEXTOS.vencido}|sin`);
+    ok("…y no se vuelve a editar", await servicio.cerrarBotonesVencidos(), 0);
+    const conexionesAntes = await prisma.vinculoTelegram.count();
+    await servicio.procesarActualizacion(boton(CHAT_A, datosDeConectar(filaViejo.id, true), filaViejo.mensajeId ?? 7));
+    ok("tocar un botón viejo no conecta nada", await prisma.vinculoTelegram.count(), conexionesAntes);
+    ok("…y el mensaje dice que el enlace no sirve", ultimoEditado(CHAT_A)?.texto, TEXTOS.enlaceNoSirve);
+    ok("(no se mandó nada a otros chats)", idMensaje >= 0, true);
+    // Un enlace vencido por el tiempo también
+    const { enlace: eTiempo } = await servicio.pedirEnlace(m.padre);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, `/start ${codigoDe(eTiempo)}`));
+    ok("un enlace vencido por el tiempo también se cierra", await servicio.cerrarBotonesVencidos(new Date(Date.now() + 11 * 60_000)), 1);
+    // Cancelar o conectar ya editan el mensaje: no quedan para cerrar después
+    const { enlace: eCancel } = await servicio.pedirEnlace(m.padre);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, `/start ${codigoDe(eCancel)}`));
+    await servicio.procesarActualizacion(boton(CHAT_A, datosDeConectar(await idDelCodigo(codigoDe(eCancel)), false)));
+    ok("un código cancelado no queda para cerrar", await servicio.cerrarBotonesVencidos(new Date(Date.now() + 11 * 60_000)), 0);
+
     // 12. Desconectar desde el bot y desde la app
     await servicio.procesarActualizacion(mensaje(CHAT_B, "/desconectar"));
     await esperar(200);

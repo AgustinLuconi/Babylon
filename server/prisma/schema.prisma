@@ -779,6 +779,8 @@ model CodigoTelegram {
   usadoEn   DateTime?
   // El chat que abrió el enlace (/start): es el único que puede confirmar la conexión.
   chatId    String?
+  // El mensaje con los botones Conectar/Cancelar que el bot mandó a ese chat, mientras todavía los tiene (null = ya no tiene botones).
+  mensajeId Int?
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 

@@ -5,7 +5,7 @@ import type { CodigoTelegram, CuentaDelChat, VinculoTelegram } from "./telegram.
 import type { TelegramRepository } from "./telegram.repository";
 
 const vinculo = (f: FilaVinculo): VinculoTelegram => ({ usuarioId: f.usuarioId, chatId: f.chatId, nombre: f.nombre, rolActivo: f.rolActivo, bloqueado: f.bloqueado, creadoEn: f.creadoEn });
-const codigo = (f: FilaCodigo): CodigoTelegram => ({ id: f.id, hash: f.hash, usuarioId: f.usuarioId, creadoEn: f.creadoEn, venceEn: f.venceEn, usadoEn: f.usadoEn, chatId: f.chatId });
+const codigo = (f: FilaCodigo): CodigoTelegram => ({ id: f.id, hash: f.hash, usuarioId: f.usuarioId, creadoEn: f.creadoEn, venceEn: f.venceEn, usadoEn: f.usadoEn, chatId: f.chatId, mensajeId: f.mensajeId });
 
 export class PrismaTelegramRepository implements TelegramRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -74,6 +74,15 @@ export class PrismaTelegramRepository implements TelegramRepository {
   async usarCodigo(id: string, ahora: Date, tx?: unknown): Promise<boolean> {
     const r = await this.db(tx).codigoTelegram.updateMany({ where: { id, usadoEn: null, venceEn: { gt: ahora } }, data: { usadoEn: ahora } });
     return r.count === 1;
+  }
+
+  async anotarMensajeDelCodigo(id: string, mensajeId: number | null, tx?: unknown): Promise<void> {
+    await this.db(tx).codigoTelegram.updateMany({ where: { id }, data: { mensajeId } });
+  }
+
+  async codigosConBotonesVencidos(ahora: Date, tx?: unknown): Promise<CodigoTelegram[]> {
+    const filas = await this.db(tx).codigoTelegram.findMany({ where: { mensajeId: { not: null }, chatId: { not: null }, usadoEn: null, venceEn: { lte: ahora } }, take: 50 });
+    return filas.map(codigo);
   }
 
   async limpiarCodigos(antesDe: Date, tx?: unknown): Promise<number> {

@@ -30,6 +30,7 @@ export const TEXTOS = {
   enlaceNoSirve: "Este enlace ya no sirve (venció o ya se usó). Pedí uno nuevo desde la app: Mi cuenta → Telegram.",
   cuentaInactiva: "Tu cuenta de Babylon no está activa, así que este Telegram se desconectó. Si es un error, hablá con la administración.",
   cancelado: "Cancelado: no se conectó nada.",
+  vencido: "Vencido: este enlace ya no sirve. Si todavía querés conectar este Telegram, pedí uno nuevo desde la app: Mi cuenta → Telegram.",
   elegirRol: "Tu cuenta tiene más de un rol. ¿Con cuál querés trabajar desde acá? (Lo podés cambiar cuando quieras con /rol)",
   unSoloRol: (rol: Rol) => `Tu cuenta tiene un solo rol: ${ETIQUETA_DE_ROL[rol]}.`,
   rolElegido: (rol: Rol) => `Listo: desde acá trabajás como ${ETIQUETA_DE_ROL[rol]}. Para cambiarlo, /rol.`,
@@ -91,7 +92,7 @@ export class TelegramService {
     const venceEn = new Date(ahora.getTime() + VIGENCIA_DEL_CODIGO_MS);
     await this.unitOfWork.runInTransaction(async (tx) => {
       await this.repo.anularCodigosSinUsar(usuarioId, ahora, tx);
-      await this.repo.crearCodigo({ id: randomUUID(), hash: hashDelCodigo(codigo), usuarioId, creadoEn: ahora, venceEn, usadoEn: null, chatId: null }, tx);
+      await this.repo.crearCodigo({ id: randomUUID(), hash: hashDelCodigo(codigo), usuarioId, creadoEn: ahora, venceEn, usadoEn: null, chatId: null, mensajeId: null }, tx);
     });
     return { enlace: enlaceDeConexion(bot, codigo), venceEn };
   }
@@ -217,12 +218,28 @@ export class TelegramService {
     const actual = await this.repo.vinculoDeChat(chatId);
     const anterior = actual && actual.usuarioId !== c.usuarioId ? await this.repo.cuenta(actual.usuarioId) : null;
     const aviso = anterior ? `\n\n${TEXTOS.yaConectado(anterior.nombre)}` : "";
-    await this.responder(chatId, TEXTOS.confirmar(cuenta.nombre, cuenta.roles) + aviso, [
-      [
-        { texto: "Conectar", datos: datosDeConectar(c.id, true) },
-        { texto: "Cancelar", datos: datosDeConectar(c.id, false) },
+    const enviado = await this.cliente.enviarMensaje({
+      chatId,
+      texto: TEXTOS.confirmar(cuenta.nombre, cuenta.roles) + aviso,
+      botones: [
+        [
+          { texto: "Conectar", datos: datosDeConectar(c.id, true) },
+          { texto: "Cancelar", datos: datosDeConectar(c.id, false) },
+        ],
       ],
-    ]);
+    });
+    // Se anota el mensaje para sacarle los botones si el enlace vence o se anula sin usarse.
+    if (enviado.ok && enviado.valor.mensajeId !== null) await this.repo.anotarMensajeDelCodigo(c.id, enviado.valor.mensajeId);
+  }
+
+  // Los botones de una confirmación vencida o anulada se reemplazan por «Vencido» (cada minuto; ver telegram.scheduler.ts).
+  async cerrarBotonesVencidos(ahora: Date = new Date()): Promise<number> {
+    const codigos = await this.repo.codigosConBotonesVencidos(ahora);
+    for (const c of codigos) {
+      if (c.chatId && c.mensajeId !== null) await this.cliente.editarMensaje(c.chatId, c.mensajeId, TEXTOS.vencido);
+      await this.repo.anotarMensajeDelCodigo(c.id, null);
+    }
+    return codigos.length;
   }
 
   private async alPulsarBoton(b: BotonPulsado, ahora: Date): Promise<void> {
@@ -242,7 +259,8 @@ export class TelegramService {
 
     if (boton.tipo === "conectar") {
       const c = await this.repo.codigoPorId(boton.codigoId);
-      // El botón solo vale en el chat que abrió el enlace.
+      // El botón solo vale en el chat que abrió el enlace; se lo use o no, el mensaje queda sin botones (terminar lo edita).
+      if (c?.mensajeId != null && c.chatId === chatId) await this.repo.anotarMensajeDelCodigo(c.id, null);
       if (!c || c.chatId !== chatId || estadoDelCodigo(c, ahora) !== "valido") return terminar(TEXTOS.enlaceNoSirve);
       if (!boton.acepta) {
         await this.repo.usarCodigo(c.id, ahora);

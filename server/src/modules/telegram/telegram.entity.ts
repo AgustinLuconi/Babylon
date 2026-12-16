@@ -23,6 +23,8 @@ export interface CodigoTelegram {
   usadoEn: Date | null;
   // El chat que abrió el enlace: el único que puede confirmar.
   chatId: string | null;
+  // El mensaje de confirmación con botones que sigue en el chat (null = ya no tiene botones).
+  mensajeId: number | null;
 }
 
 // Lo que necesita el bot de la cuenta de un chat, leído en cada mensaje.
