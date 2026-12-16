@@ -160,6 +160,8 @@ model Usuario {
   sesiones                   Sesion[]
   notificaciones             Notificacion[]
   notificacionesDesactivadas NotificacionDesactivada[]
+  telegram                   VinculoTelegram?
+  codigosTelegram            CodigoTelegram[]
 }
 
 model Padre {
@@ -748,5 +750,37 @@ model UsoHerramientaAgente {
   creadoEn       DateTime
 
   @@index([creadoEn])
+  @@index([usuarioId])
+}
+
+// Telegram (módulo telegram/): una cuenta tiene a lo sumo un chat de Telegram conectado y un chat es de una sola cuenta.
+model VinculoTelegram {
+  usuarioId String   @id
+  // Hasta 52 bits según la doc de la Bot API: se guarda como texto para no perder precisión.
+  chatId    String   @unique
+  // El nombre de pila que muestra Telegram, para que la cuenta reconozca su conexión ("Conectado como Lucía").
+  nombre    String
+  // Con qué rol trabaja el bot en una cuenta con más de uno (null = todavía no lo eligió).
+  rolActivo Rol?
+  // El usuario bloqueó al bot (my_chat_member): no se le escribe hasta que lo desbloquee.
+  bloqueado Boolean  @default(false)
+  creadoEn  DateTime
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+}
+
+// Código de un solo uso del enlace t.me/<bot>?start=<código>. Solo se guarda su hash.
+model CodigoTelegram {
+  id        String    @id
+  hash      String    @unique
+  usuarioId String
+  creadoEn  DateTime
+  venceEn   DateTime
+  usadoEn   DateTime?
+  // El chat que abrió el enlace (/start): es el único que puede confirmar la conexión.
+  chatId    String?
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
   @@index([usuarioId])
 }

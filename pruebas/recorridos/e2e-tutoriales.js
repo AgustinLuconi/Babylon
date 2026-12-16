@@ -1,4 +1,5 @@
 // cubre: tutoriales, menu, agente
+// tiempo-maximo: 900
 // Tutoriales guiados: (1) los de cada rol se recorren completos desde el menú «Ayuda» a 1366 y a 390 px, cada globo entra en la
 // pantalla y NINGUNO escribe en el servidor (cero pedidos que no sean GET); (2) la bienvenida de la primera entrada con «Saltar»,
 // «No volver a mostrar» y terminarla; (3) en el celular el paso del menú abre el cajón y lo deja como estaba (al seguir y al

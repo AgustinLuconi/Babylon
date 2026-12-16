@@ -34,6 +34,8 @@ export interface EntornoDelTutorial {
 const ESPERA_NAVEGACION_MS = 4000;
 const ESPERA_ELEMENTO_MS = 1500;
 const PAUSA_TRAS_CLIC_MS = 350;
+// Una ventana que se está abriendo (en un equipo lento tarda más de 1,5 s): se le da el margen de un cambio de pantalla.
+const ESPERA_VENTANA_MS = ESPERA_NAVEGACION_MS;
 const NODOS_DEL_TUTORIAL = ".driver-popover, .driver-overlay, #driver-dummy-element, .driver-active-element";
 
 const dormir = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
@@ -242,7 +244,7 @@ export class SesionDeTutorial {
     }
 
     // La ventana (modal) de este paso: si se cerró, el tutorial termina; si recién se está abriendo, se espera un momento.
-    if (paso.enModal && !(await esperar(hayModal, ESPERA_ELEMENTO_MS))) return vigente() ? this.terminar("modal-cerrado") : undefined;
+    if (paso.enModal && !(await esperar(hayModal, ESPERA_VENTANA_MS))) return vigente() ? this.terminar("modal-cerrado") : undefined;
     if (!vigente()) return;
 
     // Un paso que sigue a un clic que navega: esperar la pantalla nueva.

@@ -1,0 +1,279 @@
+import { randomUUID } from "node:crypto";
+import { ConflictError } from "../../core/errors";
+import { sinAnuncios } from "../../core/eventos";
+import type { Publicador, Rol, UnitOfWork } from "../../core/ports";
+import type { EventosCambios } from "../cambios/cambio.eventos";
+import type { ActualizacionTelegram, Boton, BotonPulsado, ClienteTelegram, MensajeTelegram } from "./telegram.api";
+import type { CuentaDelChat, EstadoTelegram, VinculoTelegram } from "./telegram.entity";
+import type { EventosTelegram, MotivoDesconexion } from "./telegram.eventos";
+import type { TelegramRepository } from "./telegram.repository";
+import {
+  bloqueoSegun,
+  datosDeConectar,
+  datosDeRol,
+  enlaceDeConexion,
+  estadoDelCodigo,
+  ETIQUETA_DE_ROL,
+  generarCodigo,
+  hashDelCodigo,
+  leerBoton,
+  leerComando,
+  rolEfectivo,
+  VIGENCIA_DEL_CODIGO_MS,
+} from "./telegram.vinculo";
+
+const DIA = 86_400_000;
+
+// Textos del bot. Ninguno lleva datos de alumnos.
+export const TEXTOS = {
+  sinConectar: "Hola. Para usar este bot, conectá tu cuenta desde la app de Babylon: Mi cuenta → Telegram → «Conectar Telegram».",
+  enlaceNoSirve: "Este enlace ya no sirve (venció o ya se usó). Pedí uno nuevo desde la app: Mi cuenta → Telegram.",
+  cuentaInactiva: "Tu cuenta de Babylon no está activa, así que este Telegram se desconectó. Si es un error, hablá con la administración.",
+  cancelado: "Cancelado: no se conectó nada.",
+  elegirRol: "Tu cuenta tiene más de un rol. ¿Con cuál querés trabajar desde acá? (Lo podés cambiar cuando quieras con /rol)",
+  unSoloRol: (rol: Rol) => `Tu cuenta tiene un solo rol: ${ETIQUETA_DE_ROL[rol]}.`,
+  rolElegido: (rol: Rol) => `Listo: desde acá trabajás como ${ETIQUETA_DE_ROL[rol]}. Para cambiarlo, /rol.`,
+  // Hasta la Fase T3 el bot todavía no responde consultas.
+  enConstruccion: "Ya quedó conectado. Pronto vas a poder recibir avisos y consultar al asistente desde acá. Comandos: /rol para cambiar de rol, /desconectar para desconectar este Telegram.",
+  ayuda: "Comandos: /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
+  confirmar: (nombre: string, roles: Rol[]) => `Vas a conectar este Telegram con la cuenta de ${nombre} (${roles.map((r) => ETIQUETA_DE_ROL[r]).join(", ")}). ¿Confirmás?`,
+  conectado: (nombre: string) => `Listo: este Telegram quedó conectado con la cuenta de ${nombre}.`,
+  desconectado: {
+    "desde-la-app": "Este Telegram se desconectó de tu cuenta de Babylon (desde la app).",
+    "desde-el-bot": "Listo: este Telegram se desconectó de tu cuenta. Para volver a conectarlo, pedí un enlace nuevo desde la app.",
+    administracion: "La administración desconectó este Telegram de tu cuenta de Babylon.",
+    "cuenta-desactivada": "Tu cuenta de Babylon se desactivó, así que este Telegram se desconectó.",
+    reemplazada: "Este Telegram se desconectó: la cuenta se conectó desde otro Telegram, o este Telegram se conectó a otra cuenta.",
+  } satisfies Record<MotivoDesconexion, string>,
+};
+
+export interface EnlaceDeConexion {
+  enlace: string;
+  venceEn: Date;
+}
+
+export interface ConexionDelListado {
+  usuarioId: string;
+  nombre: string;
+  desde: Date;
+  bloqueado: boolean;
+}
+
+// Conectar y desconectar Telegram, y atender lo que llega al bot. La conexión se escribe en una transacción con el bloqueo de la
+// cuenta (el mismo de UsuarioService: una conexión no se cruza con una desactivación) y publica `datos.cambiaron` `telegram`.
+// Los mensajes al chat salen siempre fuera de la transacción.
+export class TelegramService {
+  constructor(
+    private readonly repo: TelegramRepository,
+    private readonly cliente: ClienteTelegram,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly config: { usuarioDelBot?: string },
+    private readonly anuncios: Publicador<EventosCambios & EventosTelegram> = sinAnuncios(),
+  ) {}
+
+  // ── Desde la app ────────────────────────────────────────────────────────
+  async estado(usuarioId: string): Promise<EstadoTelegram> {
+    const v = await this.repo.vinculoDeCuenta(usuarioId);
+    return {
+      disponible: this.config.usuarioDelBot !== undefined,
+      usuarioDelBot: this.config.usuarioDelBot ?? null,
+      conexion: v ? { nombre: v.nombre, desde: v.creadoEn, rolActivo: v.rolActivo, bloqueado: v.bloqueado } : null,
+    };
+  }
+
+  // Un enlace nuevo de un solo uso (los anteriores sin usar de la cuenta dejan de valer). Solo se guarda el hash del código.
+  async pedirEnlace(usuarioId: string, ahora: Date = new Date()): Promise<EnlaceDeConexion> {
+    const bot = this.config.usuarioDelBot;
+    if (!bot) throw new ConflictError("Telegram todavía no está configurado en el sistema");
+    const codigo = generarCodigo();
+    const venceEn = new Date(ahora.getTime() + VIGENCIA_DEL_CODIGO_MS);
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      await this.repo.anularCodigosSinUsar(usuarioId, ahora, tx);
+      await this.repo.crearCodigo({ id: randomUUID(), hash: hashDelCodigo(codigo), usuarioId, creadoEn: ahora, venceEn, usadoEn: null, chatId: null }, tx);
+    });
+    return { enlace: enlaceDeConexion(bot, codigo), venceEn };
+  }
+
+  async desconectar(usuarioId: string, motivo: MotivoDesconexion): Promise<void> {
+    await this.unitOfWork.runInTransaction((tx) => this.desconectarEn(usuarioId, motivo, tx));
+  }
+
+  // Solo el administrador: quién tiene Telegram conectado (para desconectar el de un celular perdido).
+  async listarConexiones(): Promise<ConexionDelListado[]> {
+    return (await this.repo.listarVinculos()).map((v) => ({ usuarioId: v.usuarioId, nombre: v.nombre, desde: v.creadoEn, bloqueado: v.bloqueado }));
+  }
+
+  // Dentro de la transacción de quien lo pide (también de la desactivación de una cuenta).
+  async desconectarEn(usuarioId: string, motivo: MotivoDesconexion, tx: unknown): Promise<void> {
+    await this.repo.bloquearCuenta(usuarioId, tx);
+    const previo = await this.repo.desconectar(usuarioId, tx);
+    if (!previo) return;
+    await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "baja", ids: { usuarioIds: [usuarioId] } }, tx);
+    if (!previo.bloqueado) await this.anuncios.publicar("telegram.desconectado", { chatId: previo.chatId, motivo }, tx);
+  }
+
+  // Después de confirmar la desconexión: se le avisa al chat. Si falla no pasa nada (es solo un aviso).
+  async avisarDesconexion(chatId: string, motivo: MotivoDesconexion): Promise<void> {
+    await this.cliente.enviarMensaje({ chatId, texto: TEXTOS.desconectado[motivo] });
+  }
+
+  limpiarCodigos(ahora: Date = new Date()): Promise<number> {
+    return this.repo.limpiarCodigos(new Date(ahora.getTime() - DIA));
+  }
+
+  // ── Lo que llega al bot ─────────────────────────────────────────────────
+  // Solo chats privados; lo que llega de un grupo, de otro bot o sin remitente se ignora sin guardar nada.
+  async procesarActualizacion(a: ActualizacionTelegram, ahora: Date = new Date()): Promise<void> {
+    if (a.message) return this.alRecibirMensaje(a.message, ahora);
+    if (a.callback_query) return this.alPulsarBoton(a.callback_query, ahora);
+    if (a.my_chat_member && a.my_chat_member.chat.type === "private") {
+      const bloqueado = bloqueoSegun(a.my_chat_member.new_chat_member.status);
+      if (bloqueado === null) return;
+      const v = await this.repo.vinculoDeChat(String(a.my_chat_member.chat.id));
+      if (!v || v.bloqueado === bloqueado) return;
+      await this.unitOfWork.runInTransaction(async (tx) => {
+        await this.repo.actualizarVinculo(v.usuarioId, { bloqueado }, tx);
+        await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "edicion", ids: { usuarioIds: [v.usuarioId] } }, tx);
+      });
+    }
+  }
+
+  private responder(chatId: string, texto: string, botones?: Boton[][]): Promise<unknown> {
+    return this.cliente.enviarMensaje({ chatId, texto, botones });
+  }
+
+  // La cuenta del chat, comprobada en cada mensaje: si se desactivó, se desconecta (por si la suscripción no llegó a hacerlo).
+  private async cuentaVigente(v: VinculoTelegram): Promise<CuentaDelChat | null> {
+    const cuenta = await this.repo.cuenta(v.usuarioId);
+    if (cuenta && cuenta.activa) return cuenta;
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      await this.repo.bloquearCuenta(v.usuarioId, tx);
+      await this.repo.desconectar(v.usuarioId, tx);
+      await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "baja", ids: { usuarioIds: [v.usuarioId] } }, tx);
+    });
+    await this.responder(v.chatId, TEXTOS.cuentaInactiva);
+    return null;
+  }
+
+  private botonesDeRol(roles: Rol[]): Boton[][] {
+    return roles.map((rol) => [{ texto: ETIQUETA_DE_ROL[rol], datos: datosDeRol(rol) }]);
+  }
+
+  private async alRecibirMensaje(m: MensajeTelegram, ahora: Date): Promise<void> {
+    if (m.chat.type !== "private" || !m.from || m.from.is_bot) return;
+    const chatId = String(m.chat.id);
+    const comando = leerComando(m.text);
+    if (comando?.comando === "start" && comando.argumento !== "") return this.abrirEnlace(chatId, comando.argumento, ahora);
+
+    const v = await this.repo.vinculoDeChat(chatId);
+    if (!v) {
+      await this.responder(chatId, TEXTOS.sinConectar);
+      return;
+    }
+    const cuenta = await this.cuentaVigente(v);
+    if (!cuenta) return;
+
+    if (comando?.comando === "desconectar") {
+      // La confirmación al chat sale con el anuncio (TEXTOS.desconectado["desde-el-bot"]), después de confirmar.
+      await this.unitOfWork.runInTransaction((tx) => this.desconectarEn(v.usuarioId, "desde-el-bot", tx));
+      return;
+    }
+    if (comando?.comando === "rol") {
+      if (cuenta.roles.length === 1) await this.responder(chatId, TEXTOS.unSoloRol(cuenta.roles[0]));
+      else await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
+      return;
+    }
+    if (comando?.comando === "ayuda" || comando?.comando === "help") {
+      await this.responder(chatId, TEXTOS.ayuda);
+      return;
+    }
+    const rol = rolEfectivo(v.rolActivo, cuenta.roles);
+    if (rol === null) {
+      await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
+      return;
+    }
+    // Fase T3: acá entra el asistente con el rol `rol`.
+    await this.responder(chatId, TEXTOS.enConstruccion);
+  }
+
+  // "/start <código>": el chat que abre el enlace queda anotado en el código (solo él puede confirmar) y se pide confirmación,
+  // mostrando de quién es la cuenta. Todavía no se conecta nada.
+  private async abrirEnlace(chatId: string, codigo: string, ahora: Date): Promise<void> {
+    const c = await this.repo.codigoPorHash(hashDelCodigo(codigo));
+    if (!c || estadoDelCodigo(c, ahora) !== "valido" || !(await this.repo.asignarChatAlCodigo(c.id, chatId))) {
+      await this.responder(chatId, TEXTOS.enlaceNoSirve);
+      return;
+    }
+    const cuenta = await this.repo.cuenta(c.usuarioId);
+    if (!cuenta || !cuenta.activa) {
+      await this.responder(chatId, TEXTOS.enlaceNoSirve);
+      return;
+    }
+    await this.responder(chatId, TEXTOS.confirmar(cuenta.nombre, cuenta.roles), [
+      [
+        { texto: "Conectar", datos: datosDeConectar(c.id, true) },
+        { texto: "Cancelar", datos: datosDeConectar(c.id, false) },
+      ],
+    ]);
+  }
+
+  private async alPulsarBoton(b: BotonPulsado, ahora: Date): Promise<void> {
+    // Siempre se responde el botón (la doc: el cliente muestra un indicador hasta que se responde).
+    const chat = b.message?.chat;
+    const mensajeId = b.message?.message_id;
+    const boton = leerBoton(b.data);
+    if (!chat || chat.type !== "private" || mensajeId === undefined || !boton) {
+      await this.cliente.responderBoton(b.id);
+      return;
+    }
+    const chatId = String(chat.id);
+    const terminar = async (texto: string, botones?: Boton[][]) => {
+      await this.cliente.responderBoton(b.id);
+      await this.cliente.editarMensaje(chatId, mensajeId, texto, botones);
+    };
+
+    if (boton.tipo === "conectar") {
+      const c = await this.repo.codigoPorId(boton.codigoId);
+      // El botón solo vale en el chat que abrió el enlace.
+      if (!c || c.chatId !== chatId || estadoDelCodigo(c, ahora) !== "valido") return terminar(TEXTOS.enlaceNoSirve);
+      if (!boton.acepta) {
+        await this.repo.usarCodigo(c.id, ahora);
+        return terminar(TEXTOS.cancelado);
+      }
+      const nombre = (b.from.first_name ?? "").trim().slice(0, 60) || "Telegram";
+      const resultado = await this.unitOfWork.runInTransaction(async (tx) => {
+        await this.repo.bloquearCuenta(c.usuarioId, tx);
+        const cuenta = await this.repo.cuenta(c.usuarioId, tx);
+        if (!cuenta || !cuenta.activa || !(await this.repo.usarCodigo(c.id, ahora, tx))) return null;
+        const reemplazados = await this.repo.conectar({ usuarioId: c.usuarioId, chatId, nombre, rolActivo: null, bloqueado: false, creadoEn: ahora }, tx);
+        for (const r of reemplazados) {
+          // Otro chat de esta cuenta, u otra cuenta de este chat: se les avisa a los que quedaron afuera.
+          if (r.usuarioId !== c.usuarioId) await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "baja", ids: { usuarioIds: [r.usuarioId] } }, tx);
+          if (r.chatId !== chatId && !r.bloqueado) await this.anuncios.publicar("telegram.desconectado", { chatId: r.chatId, motivo: "reemplazada" }, tx);
+        }
+        await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "alta", ids: { usuarioIds: [c.usuarioId] } }, tx);
+        return cuenta;
+      });
+      if (!resultado) return terminar(TEXTOS.enlaceNoSirve);
+      await terminar(TEXTOS.conectado(resultado.nombre));
+      if (resultado.roles.length > 1) await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(resultado.roles));
+      else await this.responder(chatId, TEXTOS.enConstruccion);
+      return;
+    }
+
+    // Elegir el rol: solo un chat conectado, y solo un rol que la cuenta tiene.
+    const v = await this.repo.vinculoDeChat(chatId);
+    if (!v) return terminar(TEXTOS.sinConectar);
+    const cuenta = await this.cuentaVigente(v);
+    if (!cuenta) {
+      await this.cliente.responderBoton(b.id);
+      return;
+    }
+    if (!cuenta.roles.includes(boton.rol)) return terminar(TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      await this.repo.actualizarVinculo(v.usuarioId, { rolActivo: boton.rol }, tx);
+      await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "edicion", ids: { usuarioIds: [v.usuarioId] } }, tx);
+    });
+    await terminar(TEXTOS.rolElegido(boton.rol));
+  }
+}

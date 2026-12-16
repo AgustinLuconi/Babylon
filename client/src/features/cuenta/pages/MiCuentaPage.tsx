@@ -1,6 +1,7 @@
 import { Panel } from "@/core/components/ui/panel";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ROL_LABELS } from "@/features/auth/types";
+import { TelegramCuenta } from "@/features/telegram/components/TelegramCuenta";
 import { PreferenciasNotificaciones } from "../components/PreferenciasNotificaciones";
 import { SesionesActivas } from "../components/SesionesActivas";
 
@@ -30,6 +31,7 @@ export default function MiCuentaPage() {
         </p>
       </Panel>
       <PreferenciasNotificaciones />
+      <TelegramCuenta />
       <SesionesActivas />
     </div>
   );

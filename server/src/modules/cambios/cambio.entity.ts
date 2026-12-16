@@ -20,6 +20,7 @@ export type TipoDato =
   | "sesiones"
   | "automatizaciones"
   | "whatsapp"
+  | "telegram"
   | "niveles";
 
 export type AccionCambio =

@@ -44,7 +44,8 @@ const NOMBRE = "Pruebaav Nivel Rosa";
       const o = await nuevaPagina(quien);
       ok(`${nombre}: no ve Niveles en el menú`, await o.locator('a[href="/niveles"]').count(), 0);
       await o.goto(`${BASE}/niveles`);
-      await o.waitForTimeout(700);
+      // Espera a que la pantalla lo saque de /niveles (con la máquina cargada tarda más de 1 s); si no sale, la comprobación falla.
+      await o.waitForURL((u) => u.pathname !== "/niveles", { timeout: 10_000 }).catch(() => undefined);
       ok(`${nombre}: /niveles no lo deja entrar`, `${new URL(o.url()).pathname !== "/niveles"} ${!(await o.textContent("body")).includes("Nuevo nivel")}`, "true true");
       await o.context().close();
     }

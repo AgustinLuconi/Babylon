@@ -117,6 +117,13 @@ export class PrismaDestinatariosDeCambios implements DestinatariosDeCambios {
       case "ciclos":
         roles = accion === "activacion" ? TODOS : ["admin", "secretario", "profesor"];
         break;
+      // La conexión con Telegram la ve la propia cuenta (Mi cuenta) y el administrador (quién tiene Telegram conectado).
+      case "telegram":
+        roles = ["admin"];
+        for (const u of await this.prisma.usuario.findMany({ where: { id: { in: ids.usuarioIds ?? [] }, estado: "activo" } })) {
+          for (const rol of u.roles) alcances.push({ usuarioId: u.id, rol, alumnos: new Set(), cursos: new Set() });
+        }
+        break;
       case "sesiones":
         roles = [];
         for (const u of await this.prisma.usuario.findMany({ where: { id: { in: ids.usuarioIds ?? [] }, estado: "activo" } })) {

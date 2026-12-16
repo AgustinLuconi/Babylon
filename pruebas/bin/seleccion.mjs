@@ -11,6 +11,7 @@ export const AREAS = [
   "agente", "alumnos", "asistencia", "automatizaciones", "calificaciones", "cambios-en-vivo", "chats", "ciclos", "configuracion",
   "cuotas", "cursos", "documentos", "niveles", "notificaciones", "observaciones", "padres", "profesores", "reportes",
   "usuarios", "sesiones", "whatsapp", "tiempo-real", "version", "menu", "formularios", "validacion", "filtros", "rutas", "tutoriales",
+  "telegram",
 ];
 
 // Carpeta de módulo del servidor → áreas que activa.
@@ -19,7 +20,7 @@ export const AREAS_DE_MODULO = {
   cambios: ["cambios-en-vivo"], chats: ["chats"], ciclos: ["ciclos"], configuraciones: ["configuracion"], cuotas: ["cuotas"],
   cursos: ["cursos"], documentos: ["documentos"], niveles: ["niveles"], notificaciones: ["notificaciones"],
   observaciones: ["observaciones"], padres: ["padres"], profesores: ["profesores"], reportes: ["reportes"],
-  usuarios: ["usuarios", "sesiones"], whatsapp: ["whatsapp"],
+  usuarios: ["usuarios", "sesiones"], whatsapp: ["whatsapp"], telegram: ["telegram"],
 };
 
 // Carpeta de feature del client → áreas que activa.
@@ -29,7 +30,7 @@ export const AREAS_DE_FEATURE = {
   configuracion: ["configuracion"], cuenta: ["sesiones", "notificaciones"], cuotas: ["cuotas"], cursos: ["cursos"],
   dashboard: ["reportes"], documentos: ["documentos"], niveles: ["niveles"], notificaciones: ["notificaciones"],
   observaciones: ["observaciones"], padres: ["padres"], profesores: ["profesores"], reportes: ["reportes"],
-  tutoriales: ["tutoriales"], usuarios: ["usuarios"], whatsapp: ["whatsapp"],
+  tutoriales: ["tutoriales"], usuarios: ["usuarios"], whatsapp: ["whatsapp"], telegram: ["telegram"],
 };
 
 // Ayudantes que usan casi todas las pruebas: si cambian, no se sabe cuáles se afectan.

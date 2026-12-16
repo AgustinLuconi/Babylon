@@ -21,7 +21,8 @@ export type TipoDato =
   | "sesiones"
   | "automatizaciones"
   | "whatsapp"
-  | "niveles";
+  | "niveles"
+  | "telegram";
 
 export type AccionCambio =
   | "cobro"

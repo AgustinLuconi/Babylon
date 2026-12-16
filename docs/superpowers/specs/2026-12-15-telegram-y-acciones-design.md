@@ -285,3 +285,16 @@ Resueltas con la recomendación (las pidió así):
 | T4 | Webhook en el VPS (script para fijarlo, Caddy) | en el VPS |
 
 Con el token real se hace una sola prueba manual por fase, a un chat de prueba (`TELEGRAM_SOLO_A`).
+
+### T1 implementada (2026-12-16, falta OK) — diferencias con lo de arriba
+
+- **Sin `TELEGRAM_ENTORNO` ni `TELEGRAM_SOLO_A`:** a diferencia de WhatsApp (donde el sistema elige el número de la ficha), el bot
+  solo le escribe a un chat que **la propia cuenta conectó** con un enlace de un solo uso y confirmó desde Telegram. En la base de
+  desarrollo nadie tiene Telegram conectado, así que no hay a quién escribirle por error. La prueba manual con el token real se hace
+  conectando la cuenta de quien prueba.
+- **El webhook queda para T4** (`TELEGRAM_MODO=webhook` hoy solo deja constancia en el log y no recibe nada); T1 recibe por long polling.
+- **El código no guarda el rol** (decisión §8.2: un Telegram por cuenta; el rol se elige en el bot). Guarda en cambio el `chatId` que
+  abrió el enlace: el botón «Conectar» solo vale en ese chat (un botón falsificado desde otro chat no conecta).
+- **Pendientes de T1 que necesitan decisión:** (a) el QR en la compu (sumaría una dependencia al cliente; hoy se muestra el botón
+  «Abrir Telegram», que en la compu abre Telegram Desktop o la web); (b) la columna «Telegram» en Usuarios para que el administrador
+  desconecte el de un celular perdido (la API ya está: `GET /api/telegram/conexiones` y `DELETE /api/telegram/conexiones/:usuarioId`).

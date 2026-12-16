@@ -9,6 +9,7 @@ import type { EventosCuotas } from "./modules/cuotas/cuota.eventos";
 import type { EventosCursos } from "./modules/cursos/curso.eventos";
 import type { EventosDocumentos } from "./modules/documentos/documento.eventos";
 import type { EventosObservaciones } from "./modules/observaciones/observacion.eventos";
+import type { EventosTelegram } from "./modules/telegram/telegram.eventos";
 import type { EventosUsuarios } from "./modules/usuarios/usuario.eventos";
 import type { EventosWhatsapp } from "./modules/whatsapp/whatsapp.eventos";
 
@@ -24,5 +25,6 @@ export type EventosDelSistema = EventosAlumnos &
   EventosCursos &
   EventosDocumentos &
   EventosObservaciones &
+  EventosTelegram &
   EventosUsuarios &
   EventosWhatsapp;

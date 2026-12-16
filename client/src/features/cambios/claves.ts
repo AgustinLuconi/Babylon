@@ -22,6 +22,7 @@ const CLAVES: Record<Exclude<TipoDato, "ciclos">, QueryKey[]> = {
   sesiones: [["sesiones"]],
   automatizaciones: [["automatizaciones"]],
   whatsapp: [["whatsapp"]],
+  telegram: [["telegram"]],
   // El nombre y el color de cada nivel se resuelven en el client (los cursos lo traen embebido): alcanza con la lista.
   niveles: [["niveles"]],
 };

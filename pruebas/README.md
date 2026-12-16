@@ -73,6 +73,8 @@ bash pruebas/bin/bateria.sh _niveles-http e2e-niveles  # pruebas puntuales por n
 - **Una prueba nueva** lleva su `// cubre:` en las primeras 6 líneas; `node pruebas/bin/sugerir-etiquetas.mjs` propone
   áreas para las que aún no la tienen (es una sugerencia: la decide quien escribe la prueba). Un módulo o feature nuevo
   necesita su fila en `AREAS_DE_MODULO` / `AREAS_DE_FEATURE`.
+- **Tiempo de un recorrido:** cada recorrido tiene 280 s; uno más largo declara el suyo en las primeras 5 líneas
+  (`// tiempo-maximo: 900`, en segundos; hoy solo `e2e-tutoriales`, que recorre todos los tutoriales a dos anchos).
 - **No se desactualiza en silencio:** `pnpm test` (`server/tests/seleccion-de-pruebas.test.ts`) falla si una prueba no tiene
   etiqueta o usa un área inexistente, si una carpeta de módulo o feature no tiene su tabla, o si un script no está en la batería.
 - Si una prueba se cae (sale con error) la batería lo marca `ERROR (salió con código N)`; no se confunde con "0 mal".
@@ -135,6 +137,12 @@ Si se agrega una funcionalidad, lo ideal es sumar su script `server/scripts/_<te
 corren con `WHATSAPP_EN_PAUSA=no` para seguir probando la lógica guardada; `_whatsapp-pausa` arma sus propios services con la pausa
 puesta y prueba que no sale nada, y `e2e-whatsapp` simula `enPausa: true` en el estado para ver el cartel «En desarrollo». Para
 correr a mano una de estas pruebas fuera de la batería, poné `WHATSAPP_EN_PAUSA=no` delante.
+
+**Telegram** (Fase T1): `_telegram` corre solo contra la base (arma su propio servicio con `ClienteTelegramFalso` y simula lo que
+llegaría del bot: `/start`, botones, bloqueo); `_telegram-http` y `e2e-telegram` necesitan la API de la batería, que arranca con
+`TELEGRAM_BOT_USUARIO=PruebaBabylonBot` y **sin token ni modo**: el bot no habla con nadie. Las tres usan chats inventados
+(`990000000…`) y la conexión del recorrido se simula escribiendo en la base. Si tu `server/.env` tiene el token real, no corras una
+API de pruebas a mano sin vaciar `TELEGRAM_BOT_TOKEN` y `TELEGRAM_MODO` (la batería ya lo hace).
 
 `_whatsapp-repo`, `_whatsapp-encolar`, `_whatsapp-enviar`, `_whatsapp-ycloud` y `_whatsapp-pausa` corren solos contra la base (usan un mensajero falso:
 **nunca llaman a YCloud**). `_whatsapp-http` y `_whatsapp-webhook-http` necesitan una API en otro puerto con credenciales **falsas**

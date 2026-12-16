@@ -75,6 +75,12 @@ import { WhatsappController } from "./modules/whatsapp/whatsapp.controller";
 import { WhatsappWebhookController } from "./modules/whatsapp/whatsapp.webhook.controller";
 import { leerEntorno } from "./modules/whatsapp/whatsapp.entorno";
 import { elegirMensajero } from "./modules/whatsapp/whatsapp.mensajero";
+import { leerEntornoTelegram } from "./modules/telegram/telegram.entorno";
+import { elegirClienteTelegram } from "./modules/telegram/telegram.api";
+import { PrismaTelegramRepository } from "./modules/telegram/telegram.repository.prisma";
+import { TelegramService } from "./modules/telegram/telegram.service";
+import { suscribirTelegram } from "./modules/telegram/telegram.suscripciones";
+import { TelegramController } from "./modules/telegram/telegram.controller";
 import { leerEntornoLlm } from "./modules/agente/agente.entorno";
 import { elegirLlmClient } from "./modules/agente/agente.llm.elegir";
 import { AgenteController } from "./modules/agente/agente.controller";
@@ -182,6 +188,11 @@ suscribirAvisos(tablero, notificacionService);
 const mensajero = elegirMensajero(entornoWhatsapp);
 const whatsappService = new WhatsappService(new PrismaEnvioWhatsappRepository(prisma), automatizacionRepository, configuracionRepository, new PrismaDestinosDeAviso(prisma), mensajero, unitOfWork, tablero, { enPausa: entornoWhatsapp.enPausa });
 suscribirWhatsapp(tablero, whatsappService);
+// Telegram: sin TELEGRAM_MODO el cliente solo registra (no sale a la red). Quién recibe lo que llega al bot lo arranca server.ts.
+const entornoTelegram = leerEntornoTelegram();
+const clienteTelegram = elegirClienteTelegram(entornoTelegram);
+const telegramService = new TelegramService(new PrismaTelegramRepository(prisma), clienteTelegram, unitOfWork, { usuarioDelBot: entornoTelegram.usuarioDelBot }, tablero);
+suscribirTelegram(tablero, telegramService);
 // Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
 const llm = elegirLlmClient(leerEntornoLlm());
@@ -260,6 +271,11 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
+  telegramController: new TelegramController(telegramService),
+  // Expuestos para server.ts (recepción de mensajes del bot) y para las pruebas.
+  telegramService,
+  clienteTelegram,
+  entornoTelegram,
   agenteController: new AgenteController(agenteService, padreService, profesorService),
   whatsappWebhookController: new WhatsappWebhookController(whatsappService, entornoWhatsapp),
 };
