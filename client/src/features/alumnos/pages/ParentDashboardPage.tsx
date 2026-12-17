@@ -32,6 +32,7 @@ import { TEXTO_LEGAL_AUTORIZACION_IMAGEN } from "@/features/documentos/textoLega
 import { ORDEN_DOCUMENTOS, TIPO_DOCUMENTO_LABELS } from "@/features/documentos/types";
 import { useObservacionesPorAlumno } from "@/features/observaciones/hooks/useObservacionesPorAlumno";
 import { CATEGORIA_LABELS, type CategoriaObservacionPredefinida } from "@/features/observaciones/types";
+import { TEXTO_MEDIOS_DE_PAGO } from "@/features/cuotas/mediosDePago";
 import { useMisHijos } from "../hooks/useMisHijos";
 import { useFiltrosDeUrl } from "@/core/hooks/useFiltrosDeUrl";
 
@@ -624,7 +625,7 @@ export default function ParentDashboardPage() {
                   className="mt-3 flex items-start gap-2 border-t pt-3 text-[11.5px] text-muted-foreground"
                   style={{ borderColor: "var(--border-hex)" }}
                 >
-                  El pago se realiza directamente en el instituto. Aceptamos efectivo, transferencia y Mercado Pago.
+                  {TEXTO_MEDIOS_DE_PAGO}
                 </p>
               )}
             </div>

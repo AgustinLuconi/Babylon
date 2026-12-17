@@ -66,6 +66,12 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 - **WhatsApp (YCloud, ver `docs/whatsapp-ycloud.md`):** sin `YCLOUD_API_KEY`/`YCLOUD_NUMERO_REMITENTE` en `api.env` el sistema solo
   registra lo que enviaría. El webhook es `https://<dominio>/api/whatsapp/webhook` (Caddy ya lo pasa con el resto de `/api`).
   `WHATSAPP_ENTORNO=produccion` es lo único que manda a cualquier número: no ponerlo hasta estar listo.
+- **Telegram (ver `docs/superpowers/specs/2026-12-15-telegram-y-acciones-design.md`):** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USUARIO` y
+  `TELEGRAM_MODO=polling` en `api.env`. **Botón «Ver en la app» de los avisos:** Telegram solo acepta direcciones `https` en un botón
+  con enlace (no `http` ni `localhost`), así que el botón sale únicamente si se carga `TELEGRAM_URL_APP=https://<dominio>` (sin barra
+  final ni ruta). En desarrollo, sin esa variable, el aviso sale igual pero sin botón; en el servidor con https, al cargarla aparece
+  y lleva a la pantalla que corresponde (`/mis-hijos/cuotas`, `/asistencia`, `/calificaciones`). Un valor `http` hace que la API no
+  arranque (el error nombra la variable). `TELEGRAM_IGNORAR_FRANJA` es solo de desarrollo: con `NODE_ENV=production` la API no arranca.
 - **Asistente de IA (ver `docs/agente-ia.md`):** sin contenedor propio: la API llama directo a Groq, OpenRouter y Gemini
   (`LLM_MODE=fallback` y las claves en `api.env`); sin `LLM_MODE` el asistente dice que no está disponible. FreeLLMAPI se
   probó y se descartó (ver ese documento); los topes de memoria siguen siendo los de antes (postgres 384m, api 352m, web 128m).

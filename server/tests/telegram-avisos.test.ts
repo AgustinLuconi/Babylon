@@ -1,7 +1,7 @@
 // cubre: telegram
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { avisoRepetido, claveDeAlerta, claveDeNotas, enumerar, textoDelAviso } from "../src/modules/telegram/telegram.avisos.reglas";
+import { avisoRepetido, claveDeAlerta, claveDeNotas, enumerar, nombresDeMeses, textoDelAviso } from "../src/modules/telegram/telegram.avisos.reglas";
 import { ajustesDeAvisosSchema } from "../src/modules/telegram/telegram.ajustes.schema";
 import { leerEntornoTelegram } from "../src/modules/telegram/telegram.entorno";
 
@@ -25,16 +25,65 @@ describe("avisos de Telegram: reglas puras", () => {
     assert.equal(enumerar(["a", "b"]), "a y b");
     assert.equal(enumerar(["a", "b", "c"]), "a, b y c");
   });
-  test("deuda: singular, plural y adulto que estudia solo", () => {
-    assert.equal(textoDelAviso("deuda", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 1 }]), "Hola Ana. Luna tiene 1 cuota vencida. Podés ver el detalle en la app.");
-    assert.equal(textoDelAviso("deuda", "Ana", [{ alumno: "Ana", propio: true, curso: null, nivel: 2 }]), "Hola Ana. Tenés 2 cuotas vencidas. Podés ver el detalle en la app.");
+  const HOLA = "Hola, Ana 👋 Te escribimos desde Babylon Instituto de Inglés.";
+  const PAGO = "El pago se realiza directamente en el instituto. Aceptamos efectivo, transferencia y Mercado Pago.";
+  test("nombresDeMeses: nombres en español y el año solo si cruza años", () => {
+    assert.deepEqual(nombresDeMeses([{ mes: 10, anio: 2026 }, { mes: 11, anio: 2026 }]), ["octubre", "noviembre"]);
+    assert.deepEqual(nombresDeMeses([{ mes: 12, anio: 2025 }, { mes: 3, anio: 2026 }]), ["diciembre de 2025", "marzo de 2026"]);
+    assert.deepEqual(nombresDeMeses([]), []);
   });
-  test("faltas con curso", () => {
-    assert.equal(textoDelAviso("faltas", "Ana", [{ alumno: "Tomás", propio: false, curso: "Kids 1", nivel: 3 }]), "Hola Ana. Tomás faltó a 3 clases seguidas en Kids 1. Podés ver el detalle en la app.");
+  test("deuda: una cuota, varias, hermanos, adulto y sin meses", () => {
+    assert.equal(
+      textoDelAviso("deuda", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 1, meses: ["octubre"] }]),
+      `${HOLA}\n\nLuna tiene 1 cuota vencida (octubre). ${PAGO}\n\nSi ya la pagaste, no tengas en cuenta este mensaje.`,
+    );
+    assert.equal(
+      textoDelAviso("deuda", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 2, meses: ["octubre", "noviembre"] }]),
+      `${HOLA}\n\nLuna tiene 2 cuotas vencidas (octubre y noviembre). ${PAGO}\n\nSi ya las pagaste, no tengas en cuenta este mensaje.`,
+    );
+    assert.equal(
+      textoDelAviso("deuda", "Ana", [
+        { alumno: "Luna", propio: false, curso: null, nivel: 1, meses: ["noviembre"] },
+        { alumno: "Tomás", propio: false, curso: null, nivel: 3, meses: ["septiembre", "octubre", "noviembre"] },
+      ]),
+      `${HOLA}\n\nLuna tiene 1 cuota vencida (noviembre) y Tomás tiene 3 cuotas vencidas (septiembre, octubre y noviembre). ${PAGO}\n\nSi ya las pagaste, no tengas en cuenta este mensaje.`,
+    );
+    assert.equal(
+      textoDelAviso("deuda", "Ana", [{ alumno: "Ana", propio: true, curso: null, nivel: 2, meses: ["octubre", "noviembre"] }]),
+      `${HOLA}\n\nTenés 2 cuotas vencidas (octubre y noviembre). ${PAGO}\n\nSi ya las pagaste, no tengas en cuenta este mensaje.`,
+    );
+    assert.equal(
+      textoDelAviso("deuda", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 1 }]),
+      `${HOLA}\n\nLuna tiene 1 cuota vencida. ${PAGO}\n\nSi ya la pagaste, no tengas en cuenta este mensaje.`,
+    );
+  });
+  test("deuda: nunca lleva montos", () => {
+    const t = textoDelAviso("deuda", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 2, meses: ["octubre", "noviembre"] }]);
+    assert.equal(/\$|\d{3,}/.test(t), false);
+  });
+  test("faltas: con curso, varias familias y adulto", () => {
+    assert.equal(
+      textoDelAviso("faltas", "Ana", [{ alumno: "Tomás", propio: false, curso: "Kids 1", nivel: 3 }]),
+      `${HOLA}\n\nTe avisamos que Tomás faltó a las últimas 3 clases de Kids 1. Si hubo algún motivo, contanos por Mensajes en la app.`,
+    );
+    assert.equal(
+      textoDelAviso("faltas", "Ana", [{ alumno: "Luna", propio: false, curso: "Teens", nivel: 2 }, { alumno: "Tomás", propio: false, curso: "Kids 1", nivel: 3 }]),
+      `${HOLA}\n\nTe avisamos que Luna faltó a las últimas 2 clases de Teens y Tomás faltó a las últimas 3 clases de Kids 1. Si hubo algún motivo, contanos por Mensajes en la app.`,
+    );
+    assert.equal(
+      textoDelAviso("faltas", "Ana", [{ alumno: "Ana", propio: true, curso: null, nivel: 1 }]),
+      `${HOLA}\n\nTe avisamos que faltaste a la última clase. Si hubo algún motivo, contanos por Mensajes en la app.`,
+    );
   });
   test("notas: de los hijos y propias", () => {
-    assert.equal(textoDelAviso("notas", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 0 }, { alumno: "Tomás", propio: false, curso: null, nivel: 0 }]), "Hola Ana. Hay notas nuevas de Luna y Tomás. Podés verlas en la app.");
-    assert.equal(textoDelAviso("notas", "Ana", [{ alumno: "Ana", propio: true, curso: null, nivel: 0 }]), "Hola Ana. Hay notas nuevas tuyas. Podés verlas en la app.");
+    assert.equal(
+      textoDelAviso("notas", "Ana", [{ alumno: "Luna", propio: false, curso: null, nivel: 0 }, { alumno: "Tomás", propio: false, curso: null, nivel: 0 }]),
+      `${HOLA}\n\nYa están publicadas notas nuevas de Luna y Tomás en la app de Babylon.`,
+    );
+    assert.equal(
+      textoDelAviso("notas", "Ana", [{ alumno: "Ana", propio: true, curso: null, nivel: 0 }]),
+      `${HOLA}\n\nYa están publicadas notas nuevas tuyas en la app de Babylon.`,
+    );
   });
   test("TELEGRAM_URL_APP: solo https", () => {
     const base = { TELEGRAM_BOT_TOKEN: "123456:TOKEN-SECRETO_de-prueba", TELEGRAM_BOT_USUARIO: "BabylonBot", TELEGRAM_MODO: "polling" };

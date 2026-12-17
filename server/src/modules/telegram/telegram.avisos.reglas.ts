@@ -1,4 +1,5 @@
 import { dentroDeLaFranja, proximoMomentoPermitido } from "../whatsapp/whatsapp.reglas";
+import { TEXTO_MEDIOS_DE_PAGO } from "../../core/mediosDePago";
 import type { FranjaHoraria } from "../whatsapp/whatsapp.entity";
 import type { TipoDeAviso } from "./telegram.avisos.entity";
 
@@ -32,6 +33,8 @@ export interface AvisoDelMensaje {
   curso: string | null;
   // Cuotas vencidas o clases seguidas (no se usa en «notas»).
   nivel: number;
+  // Solo en «deuda»: los meses de las cuotas vencidas ("octubre", "noviembre"), ya escritos. Vacío si no se sabe.
+  meses?: string[];
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -42,25 +45,41 @@ export function enumerar(partes: string[]): string {
   return `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
 }
 
-// El texto del mensaje: un solo mensaje por familia y tipo (los hermanos van juntos). Solo nombres de pila y cantidades.
+const NOMBRES_DE_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+// Mes y año de cada cuota → "octubre". Si las cuotas son de años distintos, se aclara el año ("diciembre de 2025").
+export function nombresDeMeses(cuotas: { mes: number; anio: number }[]): string[] {
+  const variosAnios = new Set(cuotas.map((c) => c.anio)).size > 1;
+  return cuotas.map((c) => `${NOMBRES_DE_MESES[c.mes - 1] ?? ""}${variosAnios ? ` de ${c.anio}` : ""}`.trim()).filter((m) => m !== "");
+}
+
+const APERTURA = "Te escribimos desde Babylon Instituto de Inglés.";
+
+// El texto del mensaje: un solo mensaje por familia y tipo (los hermanos van juntos). Solo nombres de pila, cantidades y meses:
+// nunca montos, DNI ni teléfonos.
 export function textoDelAviso(tipo: TipoDeAviso, responsable: string, avisos: AvisoDelMensaje[]): string {
-  const saludo = `Hola ${responsable}.`;
-  const cierre = { deuda: "Podés ver el detalle en la app.", faltas: "Podés ver el detalle en la app.", notas: "Podés verlas en la app." }[tipo];
+  const saludo = `Hola, ${responsable} 👋 ${APERTURA}`;
   if (tipo === "deuda") {
-    const partes = avisos.map((a) => (a.propio ? `Tenés ${plural(a.nivel, "cuota vencida", "cuotas vencidas")}` : `${a.alumno} tiene ${plural(a.nivel, "cuota vencida", "cuotas vencidas")}`));
-    return `${saludo} ${enumerar(partes)}. ${cierre}`;
+    const partes = avisos.map((a) => {
+      const cuotas = plural(a.nivel, "cuota vencida", "cuotas vencidas");
+      const meses = a.meses && a.meses.length > 0 ? ` (${enumerar(a.meses)})` : "";
+      return a.propio ? `Tenés ${cuotas}${meses}` : `${a.alumno} tiene ${cuotas}${meses}`;
+    });
+    const total = avisos.reduce((suma, a) => suma + a.nivel, 0);
+    return `${saludo}\n\n${enumerar(partes)}. ${TEXTO_MEDIOS_DE_PAGO}\n\nSi ya ${total === 1 ? "la pagaste" : "las pagaste"}, no tengas en cuenta este mensaje.`;
   }
   if (tipo === "faltas") {
     const partes = avisos.map((a) => {
-      const enCurso = a.curso ? ` en ${a.curso}` : "";
-      return a.propio ? `Faltaste a ${plural(a.nivel, "clase seguida", "clases seguidas")}${enCurso}` : `${a.alumno} faltó a ${plural(a.nivel, "clase seguida", "clases seguidas")}${enCurso}`;
+      const clases = a.nivel === 1 ? "la última clase" : `las últimas ${a.nivel} clases`;
+      const enCurso = a.curso ? ` de ${a.curso}` : "";
+      return a.propio ? `faltaste a ${clases}${enCurso}` : `${a.alumno} faltó a ${clases}${enCurso}`;
     });
-    return `${saludo} ${enumerar(partes)}. ${cierre}`;
+    return `${saludo}\n\nTe avisamos que ${enumerar(partes)}. Si hubo algún motivo, contanos por Mensajes en la app.`;
   }
   const propios = avisos.filter((a) => a.propio);
   const deHijos = avisos.filter((a) => !a.propio).map((a) => a.alumno);
   const partes = [...(propios.length ? ["tuyas"] : []), ...(deHijos.length ? [`de ${enumerar(deHijos)}`] : [])];
-  return `${saludo} Hay notas nuevas ${enumerar(partes)}. ${cierre}`;
+  return `${saludo}\n\nYa están publicadas notas nuevas ${enumerar(partes)} en la app de Babylon.`;
 }
 
 // A qué pantalla de la app lleva el botón «Ver en la app» (el responsable ve sus hijos; siempre la ruta del panel de la familia).

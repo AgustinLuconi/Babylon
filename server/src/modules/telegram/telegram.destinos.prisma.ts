@@ -17,6 +17,10 @@ export class PrismaDestinosDeTelegram implements DestinosDeTelegram {
     return { usuarioId: alumno.padre?.usuarioId ?? null, responsable: alumno.padre?.nombre ?? "familia", alumno: alumno.nombre, propio: alumno.vinculoResponsable === "propio", curso: curso?.nombre ?? null };
   }
 
+  async mesesVencidos(alumnoId: string, tx?: unknown): Promise<{ mes: number; anio: number }[]> {
+    return this.db(tx).cuota.findMany({ where: { alumnoId, estado: "vencida" }, orderBy: [{ anio: "asc" }, { mes: "asc" }], select: { mes: true, anio: true } });
+  }
+
   async conexionDe(usuarioId: string, tx?: unknown): Promise<ConexionDeAviso | null> {
     const v = await this.db(tx).vinculoTelegram.findUnique({ where: { usuarioId }, include: { usuario: { select: { estado: true, roles: true } } } });
     if (!v) return null;

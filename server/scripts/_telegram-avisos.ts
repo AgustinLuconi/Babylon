@@ -35,6 +35,9 @@ const CHAT_AJENO = "990000000022";
 const AHORA = new Date(Date.UTC(2030, 0, 3, 18, 0));
 const ABIERTA = new Date(AHORA.getTime() - 3_600_000);
 const HORA = 3_600_000;
+const HOLA = "Hola, Pruebaav 👋 Te escribimos desde Babylon Instituto de Inglés.";
+const PAGO = "El pago se realiza directamente en el instituto. Aceptamos efectivo, transferencia y Mercado Pago.";
+const PIE_DEUDA = "Si ya las pagaste, no tengas en cuenta este mensaje.";
 let n = 0;
 
 const envios = (donde: Record<string, unknown> = {}) => prisma.envioTelegram.findMany({ where: donde, orderBy: { creadoEn: "asc" } });
@@ -102,7 +105,7 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     ok("…y al mandar sale un solo mensaje", await avisos.enviarPendientes(AHORA), 1);
     const msj = aChat(CHAT_PADRE);
     ok("el mensaje va al chat del responsable, uno solo", msj.length, 1);
-    ok("…con los dos hermanos, solo nombres de pila y cantidades", msj[0]?.texto, "Hola Pruebaav. Lunaav tiene 1 cuota vencida y Tomasav tiene 2 cuotas vencidas. Podés ver el detalle en la app.");
+    ok("…con los dos hermanos, solo nombres de pila y cantidades", msj[0]?.texto, `${HOLA}\n\nLunaav tiene 1 cuota vencida y Tomasav tiene 2 cuotas vencidas. ${PAGO}\n\n${PIE_DEUDA}`);
     ok("…y el botón «Ver en la app» a la pantalla de cuotas", JSON.stringify(msj[0]?.botones), JSON.stringify([[{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/cuotas" }]]));
     const despues = await envios();
     ok("los dos avisos quedan enviados, el segundo agrupado con el primero", `${despues.map((e) => e.estado).join(",")} ${despues[1]?.agrupadoCon === despues[0]?.id}`, "enviado,enviado true");
@@ -113,13 +116,13 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     await limpiarEnvios();
     await abrirAlerta("inasistencias_seguidas", m.hijo1, m.cursoId, 3);
     await avisos.enviarPendientes(AHORA);
-    ok("faltas: el texto lleva el alumno, la cantidad y el curso", aChat(CHAT_PADRE)[0]?.texto, "Hola Pruebaav. Tomasav faltó a 3 clases seguidas en Pruebaav Kids. Podés ver el detalle en la app.");
+    ok("faltas: el texto lleva el alumno, la cantidad y el curso", aChat(CHAT_PADRE)[0]?.texto, `${HOLA}\n\nTe avisamos que Tomasav faltó a las últimas 3 clases de Pruebaav Kids. Si hubo algún motivo, contanos por Mensajes en la app.`);
 
     // 6. Cada responsable recibe lo suyo
     await limpiarEnvios();
     await abrirAlerta("deuda_cuotas", m.alumnoAjeno, m.cursoMultiId, 2);
     await avisos.enviarPendientes(AHORA);
-    ok("la otra familia recibe lo suyo", aChat(CHAT_AJENO)[0]?.texto, "Hola Pruebaav. Ajenoav tiene 2 cuotas vencidas. Podés ver el detalle en la app.");
+    ok("la otra familia recibe lo suyo", aChat(CHAT_AJENO)[0]?.texto, `${HOLA}\n\nAjenoav tiene 2 cuotas vencidas. ${PAGO}\n\n${PIE_DEUDA}`);
     ok("…y la primera nada", aChat(CHAT_PADRE).length, 0);
 
     // 7. La alerta se cerró antes de mandar: no sale
@@ -134,8 +137,12 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     await limpiarEnvios();
     const a4 = await abrirAlerta("deuda_cuotas", m.hijo1, m.cursoId, 2);
     await prisma.alertaAutomatica.update({ where: { id: a4 }, data: { nivel: 4 } });
+    // Las cuotas vencidas reales dan los meses del mensaje (sin montos).
+    for (const mes of [1, 2, 3, 4]) await prisma.cuota.create({ data: { id: `${P}-qm${mes}`, alumnoId: m.hijo1, mes, anio: 2080, montoBase: 1000, descuento: 0, montoFinal: 1000, vencimiento: new Date("2080-03-10T00:00:00Z"), estado: "vencida" } });
     await avisos.enviarPendientes(AHORA);
-    ok("el mensaje lleva la cantidad actual", aChat(CHAT_PADRE)[0]?.texto, "Hola Pruebaav. Tomasav tiene 4 cuotas vencidas. Podés ver el detalle en la app.");
+    ok("el mensaje lleva la cantidad actual y los meses vencidos", aChat(CHAT_PADRE)[0]?.texto, `${HOLA}\n\nTomasav tiene 4 cuotas vencidas (enero, febrero, marzo y abril). ${PAGO}\n\n${PIE_DEUDA}`);
+    ok("…sin montos", /\$|1000/.test(aChat(CHAT_PADRE)[0]?.texto ?? ""), false);
+    await prisma.cuota.deleteMany({ where: { id: { startsWith: `${P}-qm` } } });
 
     // 9. Preferencias de la cuenta
     await limpiarEnvios();
@@ -241,8 +248,8 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     // Los avisos de notas se crean con la hora real: se los lleva a la hora de la prueba.
     await prisma.envioTelegram.updateMany({ data: { creadoEn: ABIERTA, proximoIntentoEn: ABIERTA } });
     await avisos.enviarPendientes(AHORA);
-    ok("el aviso de notas no lleva la nota, solo el nombre", aChat(CHAT_PADRE)[0]?.texto, "Hola Pruebaav. Hay notas nuevas de Tomasav. Podés verlas en la app.");
-    ok("…y cada familia recibe el suyo", aChat(CHAT_AJENO)[0]?.texto, "Hola Pruebaav. Hay notas nuevas de Ajenoav. Podés verlas en la app.");
+    ok("el aviso de notas no lleva la nota, solo el nombre", aChat(CHAT_PADRE)[0]?.texto, `${HOLA}\n\nYa están publicadas notas nuevas de Tomasav en la app de Babylon.`);
+    ok("…y cada familia recibe el suyo", aChat(CHAT_AJENO)[0]?.texto, `${HOLA}\n\nYa están publicadas notas nuevas de Ajenoav en la app de Babylon.`);
     ok("…con el botón a las notas", JSON.stringify(aChat(CHAT_PADRE)[0]?.botones), JSON.stringify([[{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/calificaciones" }]]));
     // Una nota cargada después en una evaluación ya publicada avisa solo por ese alumno
     await prisma.calificacion.create({ data: { id: `${P}-cal-p3`, evaluacionId: `${P}-ev-p`, alumnoId: m.hijo2, nota: "7" } });

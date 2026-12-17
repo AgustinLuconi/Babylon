@@ -4,6 +4,8 @@ import type { ConexionDeAviso, DestinoDeAviso } from "./telegram.avisos.entity";
 // `reportes/` y `whatsapp.destinos`: telegram/ no depende de los repositorios de los demás módulos.
 export interface DestinosDeTelegram {
   destinoDe(alumnoId: string, cursoId: string | null, tx?: unknown): Promise<DestinoDeAviso | null>;
+  // Meses (1 a 12) y año de las cuotas vencidas del alumno, de la más vieja a la más nueva. Sin montos.
+  mesesVencidos(alumnoId: string, tx?: unknown): Promise<{ mes: number; anio: number }[]>;
   // La conexión de Telegram de una cuenta y si hoy puede recibir avisos de familia; null si no tiene Telegram conectado.
   conexionDe(usuarioId: string, tx?: unknown): Promise<ConexionDeAviso | null>;
   // null si la alerta no existe.

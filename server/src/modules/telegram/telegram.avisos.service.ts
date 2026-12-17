@@ -19,6 +19,7 @@ import {
   esperaDeReintentoMs,
   proximoMomentoPermitido,
   reintentosAgotados,
+  nombresDeMeses,
   RUTA_DEL_AVISO,
   textoDelAviso,
   VIDA_DE_UN_AVISO_MS,
@@ -218,7 +219,8 @@ export class AvisosTelegramService {
         continue;
       }
       responsable = destino.responsable;
-      salen.push({ envio, aviso: { alumno: destino.alumno, propio: destino.propio, curso: destino.curso, nivel } });
+      const meses = lider.tipo === "deuda" ? nombresDeMeses(await this.destinos.mesesVencidos(envio.alumnoId)) : [];
+      salen.push({ envio, aviso: { alumno: destino.alumno, propio: destino.propio, curso: destino.curso, nivel, meses } });
     }
     if (salen.length === 0) return false;
 
