@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { TIPOS_DE_AVISO } from "./telegram.avisos.entity";
+import { ajustesDeAvisosSchema } from "./telegram.ajustes.schema";
 import type { AvisosTelegramService } from "./telegram.avisos.service";
 import type { TelegramService } from "./telegram.service";
 
@@ -36,6 +37,14 @@ export class TelegramController {
     const { usuarioId } = usuarioIdSchema.parse(req.params);
     await this.servicio.desconectar(usuarioId, "administracion");
     res.status(204).end();
+  };
+
+  ajustes = async (_req: Request, res: Response) => {
+    res.status(200).json(await this.avisos.ajustes());
+  };
+
+  actualizarAjustes = async (req: Request, res: Response) => {
+    res.status(200).json(await this.avisos.actualizarAjustes(ajustesDeAvisosSchema.parse(req.body)));
   };
 
   preferencias = async (req: Request, res: Response) => {

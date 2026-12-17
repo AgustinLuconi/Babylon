@@ -120,6 +120,21 @@ async function main() {
     ok("el administrador cambia el aviso por Telegram (200)", [cambio.status, cambio.d.avisarPorTelegram], [200, !antes]);
     await pedir("PATCH", "/api/automatizaciones/deuda_cuotas", admin, { avisarPorTelegram: antes });
     ok("…y lo deja como estaba", (await pedir("GET", "/api/automatizaciones", admin)).d.find((r: any) => r.id === "deuda_cuotas").avisarPorTelegram, antes);
+
+    // 9. Ajustes de los avisos (franja y días entre avisos): solo el administrador
+    const aj = await pedir("GET", "/api/telegram/avisos/ajustes", admin);
+    ok("el administrador lee los ajustes", [aj.status, typeof aj.d.horaDesde, typeof aj.d.diasEntreAvisos, aj.d.ignorarFranja], [200, "number", "number", false]);
+    ok("el padre no los lee (403)", (await pedir("GET", "/api/telegram/avisos/ajustes", padre)).status, 403);
+    ok("la secretaría no los cambia (403)", (await pedir("PATCH", "/api/telegram/avisos/ajustes", await login("secre"), { diasEntreAvisos: 3 })).status, 403);
+    ok("sin sesión es 401", (await pedir("GET", "/api/telegram/avisos/ajustes", null)).status, 401);
+    ok("una franja al revés es 400", (await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, { horaDesde: 20, horaHasta: 9 })).status, 400);
+    ok("un inicio posterior al fin guardado es 400", (await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, { horaDesde: 23 })).status, 400);
+    ok("días fuera de rango es 400", (await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, { diasEntreAvisos: 200 })).status, 400);
+    ok("sin nada para cambiar es 400", (await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, {})).status, 400);
+    const nuevoAj = await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, { horaDesde: aj.d.horaDesde, horaHasta: aj.d.horaHasta, diasEntreAvisos: aj.d.diasEntreAvisos === 5 ? 6 : 5 });
+    ok("el administrador cambia los días (200)", [nuevoAj.status, nuevoAj.d.diasEntreAvisos], [200, aj.d.diasEntreAvisos === 5 ? 6 : 5]);
+    await pedir("PATCH", "/api/telegram/avisos/ajustes", admin, { diasEntreAvisos: aj.d.diasEntreAvisos });
+    ok("…y lo deja como estaba", (await pedir("GET", "/api/telegram/avisos/ajustes", admin)).d.diasEntreAvisos, aj.d.diasEntreAvisos);
   } finally {
     for (const o of Object.values(oyentes)) o.cerrar();
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });

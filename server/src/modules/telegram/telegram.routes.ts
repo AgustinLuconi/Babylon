@@ -11,6 +11,8 @@ export function telegramRoutes(controller: TelegramController): Router {
   router.delete("/vinculo", authMiddleware, controller.desconectar);
   router.get("/preferencias", authMiddleware, controller.preferencias);
   router.patch("/preferencias/:tipo", authMiddleware, controller.fijarPreferencia);
+  router.get("/avisos/ajustes", authMiddleware, requireRole("admin"), controller.ajustes);
+  router.patch("/avisos/ajustes", authMiddleware, requireRole("admin"), controller.actualizarAjustes);
   router.get("/conexiones", authMiddleware, requireRole("admin"), controller.conexiones);
   router.delete("/conexiones/:usuarioId", authMiddleware, requireRole("admin"), controller.desconectarCuenta);
 

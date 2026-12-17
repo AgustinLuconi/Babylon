@@ -476,6 +476,10 @@ model Configuracion {
   whatsappHoraHasta     Int       @default(20)
   // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo). Mientras tanto los avisos esperan en la cola.
   whatsappSinSaldoDesde DateTime?
+  // Telegram: franja de envío de los avisos (hora de Argentina) y días mínimos entre avisos del mismo caso.
+  telegramHoraDesde       Int @default(9)
+  telegramHoraHasta       Int @default(20)
+  telegramDiasEntreAvisos Int @default(7)
   // Datos públicos del instituto que el asistente de IA contesta ("¿dónde queda?", "¿a qué hora atienden?"). null = sin cargar.
   institutoDireccion    String?
   institutoTelefono     String?

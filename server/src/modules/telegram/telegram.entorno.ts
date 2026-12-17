@@ -12,6 +12,8 @@ export interface EntornoTelegram {
   secretoWebhook?: string;
   // Dirección pública de la app (https), para el botón «Ver en la app» de los avisos. Sin ella los avisos van sin botón.
   urlApp?: string;
+  // SOLO DESARROLLO: manda los avisos a cualquier hora, ignorando la franja. Prohibido con NODE_ENV=production.
+  ignorarFranja: boolean;
 }
 
 const opcional = z.preprocess((v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined), z.string().optional());
@@ -25,9 +27,14 @@ const esquema = z
     TELEGRAM_BOT_USUARIO: opcional.refine((v) => v === undefined || /^[A-Za-z0-9_]{2,29}bot$/i.test(v.replace(/^@/, "")), "tiene que ser el nombre de usuario del bot (termina en «bot»), sin la dirección"),
     TELEGRAM_MODO: opcional.refine((v) => v === undefined || v === "polling" || v === "webhook", 'tiene que ser "polling" o "webhook"'),
     TELEGRAM_URL_APP: opcional.refine((v) => v === undefined || /^https:\/\/[^\s/]+(\/[^\s?#]*)?$/.test(v), "tiene que ser una dirección https pública, sin parámetros (ej. https://babylon.ejemplo.com)"),
+    TELEGRAM_IGNORAR_FRANJA: opcional.refine((v) => v === undefined || v === "si" || v === "no", 'tiene que ser "si" o "no"'),
+    NODE_ENV: opcional,
     TELEGRAM_WEBHOOK_SECRET: opcional.refine((v) => v === undefined || /^[A-Za-z0-9_-]{1,256}$/.test(v), "tiene que tener de 1 a 256 caracteres A-Z, a-z, 0-9, _ o -"),
   })
   .superRefine((e, ctx) => {
+    if (e.TELEGRAM_IGNORAR_FRANJA === "si" && e.NODE_ENV === "production") {
+      ctx.addIssue({ code: "custom", path: ["TELEGRAM_IGNORAR_FRANJA"], message: "es solo para desarrollo: no se puede usar con NODE_ENV=production" });
+    }
     if (e.TELEGRAM_MODO !== undefined && (e.TELEGRAM_BOT_TOKEN === undefined || e.TELEGRAM_BOT_USUARIO === undefined)) {
       ctx.addIssue({ code: "custom", path: ["TELEGRAM_MODO"], message: "con TELEGRAM_MODO hacen falta TELEGRAM_BOT_TOKEN y TELEGRAM_BOT_USUARIO" });
     }
@@ -50,5 +57,6 @@ export function leerEntornoTelegram(env: NodeJS.ProcessEnv = process.env): Entor
     modo: e.TELEGRAM_MODO as EntornoTelegram["modo"],
     secretoWebhook: e.TELEGRAM_WEBHOOK_SECRET,
     urlApp: e.TELEGRAM_URL_APP?.replace(/\/$/, ""),
+    ignorarFranja: e.TELEGRAM_IGNORAR_FRANJA === "si",
   };
 }

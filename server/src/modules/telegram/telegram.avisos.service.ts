@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { sinAnuncios } from "../../core/eventos";
+import { ValidationError } from "../../core/errors";
 import type { Publicador, UnitOfWork } from "../../core/ports";
 import type { AlertaRecienAbierta } from "../automatizaciones/automatizacion.eventos";
 import type { EventosCambios } from "../cambios/cambio.eventos";
+import { ID_CONFIGURACION } from "../configuraciones/configuracion.entity";
+import type { ConfiguracionRepository } from "../configuraciones/configuracion.repository";
 import type { ClienteTelegram } from "./telegram.api";
+import type { FranjaHoraria } from "../whatsapp/whatsapp.entity";
+import type { AjustesDeAvisosInput } from "./telegram.ajustes.schema";
 import { TIPO_DE_REGLA, TIPOS_DE_AVISO, type EnvioTelegram, type TipoDeAviso } from "./telegram.avisos.entity";
 import type { AvisosTelegramRepository } from "./telegram.avisos.repository";
 import {
@@ -12,7 +17,6 @@ import {
   claveDeNotas,
   dentroDeLaFranja,
   esperaDeReintentoMs,
-  FRANJA_DE_AVISOS,
   proximoMomentoPermitido,
   reintentosAgotados,
   RUTA_DEL_AVISO,
@@ -33,6 +37,14 @@ export interface ConfiguracionDeRegla {
   obtenerConfig(regla: string, tx?: unknown): Promise<{ activa: boolean; avisarPorTelegram: boolean }>;
 }
 
+export interface AjustesDeAvisos {
+  horaDesde: number;
+  horaHasta: number;
+  diasEntreAvisos: number;
+  // Solo desarrollo: los avisos salen a cualquier hora (TELEGRAM_IGNORAR_FRANJA).
+  ignorarFranja: boolean;
+}
+
 export interface PreferenciaDeAviso {
   tipo: TipoDeAviso;
   activa: boolean;
@@ -46,11 +58,44 @@ export class AvisosTelegramService {
     private readonly repo: AvisosTelegramRepository,
     private readonly destinos: DestinosDeTelegram,
     private readonly automatizaciones: ConfiguracionDeRegla,
+    private readonly configuracion: ConfiguracionRepository,
     private readonly cliente: ClienteTelegram,
     private readonly unitOfWork: UnitOfWork,
-    private readonly opciones: { urlApp?: string } = {},
+    // ignorarFranja: SOLO DESARROLLO (TELEGRAM_IGNORAR_FRANJA); el entorno lo prohíbe en producción.
+    private readonly opciones: { urlApp?: string; ignorarFranja?: boolean } = {},
     private readonly anuncios: Publicador<EventosCambios> = sinAnuncios(),
   ) {}
+
+  // ── Ajustes que edita el administrador ──────────────────────────────────
+  private async ajustesGuardados(tx?: unknown): Promise<{ franja: FranjaHoraria; diasEntreAvisos: number }> {
+    const c = await this.configuracion.obtener(tx);
+    return { franja: { horaDesde: c.telegramHoraDesde, horaHasta: c.telegramHoraHasta }, diasEntreAvisos: c.telegramDiasEntreAvisos };
+  }
+
+  private proximoMomento(ahora: Date, franja: FranjaHoraria): Date {
+    return this.opciones.ignorarFranja ? ahora : proximoMomentoPermitido(ahora, franja);
+  }
+
+  async ajustes(): Promise<AjustesDeAvisos> {
+    const { franja, diasEntreAvisos } = await this.ajustesGuardados();
+    return { horaDesde: franja.horaDesde, horaHasta: franja.horaHasta, diasEntreAvisos, ignorarFranja: this.opciones.ignorarFranja === true };
+  }
+
+  async actualizarAjustes(cambios: AjustesDeAvisosInput): Promise<AjustesDeAvisos> {
+    await this.unitOfWork.runInTransaction(async (tx) => {
+      const actuales = await this.ajustesGuardados(tx);
+      const horaDesde = cambios.horaDesde ?? actuales.franja.horaDesde;
+      const horaHasta = cambios.horaHasta ?? actuales.franja.horaHasta;
+      if (horaDesde >= horaHasta) throw new ValidationError("La hora de inicio tiene que ser anterior a la de fin");
+      await this.configuracion.actualizarParcial(
+        ID_CONFIGURACION,
+        { telegramHoraDesde: horaDesde, telegramHoraHasta: horaHasta, telegramDiasEntreAvisos: cambios.diasEntreAvisos ?? actuales.diasEntreAvisos },
+        tx,
+      );
+      await this.anuncios.publicar("datos.cambiaron", { dato: "telegram", accion: "edicion", ids: {} }, tx);
+    });
+    return this.ajustes();
+  }
 
   // ── Encolar (dentro de la transacción de quien lo provoca) ──────────────
   async encolarAlertas(alertas: AlertaRecienAbierta[], tx: unknown): Promise<void> {
@@ -60,7 +105,7 @@ export class AvisosTelegramService {
       if (!tipo || alerta.alumnoId === null) continue;
       const config = await this.automatizaciones.obtenerConfig(alerta.regla, tx);
       if (!config.activa || !config.avisarPorTelegram) continue;
-      if (avisoRepetido(await this.repo.ultimoAvisoDelCaso(tipo, alerta.alumnoId, tx), alerta.abiertaEn)) continue;
+      if (avisoRepetido(await this.repo.ultimoAvisoDelCaso(tipo, alerta.alumnoId, tx), alerta.abiertaEn, (await this.ajustesGuardados(tx)).diasEntreAvisos)) continue;
       await this.encolar({ clave: claveDeAlerta(alerta.id), tipo, alertaId: alerta.id, evaluacionId: null, alumnoId: alerta.alumnoId, cursoId: alerta.cursoId, nivel: alerta.nivel, ahora: alerta.abiertaEn }, tx);
     }
   }
@@ -91,7 +136,7 @@ export class AvisosTelegramService {
       nivel: a.nivel,
       estado: "pendiente",
       intentos: 0,
-      proximoIntentoEn: proximoMomentoPermitido(a.ahora, FRANJA_DE_AVISOS),
+      proximoIntentoEn: this.proximoMomento(a.ahora, (await this.ajustesGuardados(tx)).franja),
       creadoEn: a.ahora,
       enviadoEn: null,
       detalle: null,
@@ -179,8 +224,9 @@ export class AvisosTelegramService {
 
     const ids = salen.map((s) => s.envio.id);
     // Fuera de la franja (los reintentos o una vuelta tarde) espera a la apertura.
-    if (!dentroDeLaFranja(ahora, FRANJA_DE_AVISOS)) {
-      await this.repo.reprogramar(ids, proximoMomentoPermitido(ahora, FRANJA_DE_AVISOS), "Fuera del horario de avisos");
+    const { franja } = await this.ajustesGuardados();
+    if (!this.opciones.ignorarFranja && !dentroDeLaFranja(ahora, franja)) {
+      await this.repo.reprogramar(ids, proximoMomentoPermitido(ahora, franja), "Fuera del horario de avisos");
       return false;
     }
 

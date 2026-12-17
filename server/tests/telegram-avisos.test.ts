@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { avisoRepetido, claveDeAlerta, claveDeNotas, enumerar, textoDelAviso } from "../src/modules/telegram/telegram.avisos.reglas";
+import { ajustesDeAvisosSchema } from "../src/modules/telegram/telegram.ajustes.schema";
 import { leerEntornoTelegram } from "../src/modules/telegram/telegram.entorno";
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -40,4 +41,33 @@ describe("avisos de Telegram: reglas puras", () => {
     assert.equal(leerEntornoTelegram({ ...base, TELEGRAM_URL_APP: "https://babylon.example" } as NodeJS.ProcessEnv).urlApp !== undefined, true);
     assert.throws(() => leerEntornoTelegram({ ...base, TELEGRAM_URL_APP: "http://babylon.example" } as NodeJS.ProcessEnv), /TELEGRAM_URL_APP/);
   });
+  test("TELEGRAM_IGNORAR_FRANJA: solo si/no y nunca en producción", () => {
+    const base = { TELEGRAM_BOT_TOKEN: "123456:TOKEN-SECRETO_de-prueba", TELEGRAM_BOT_USUARIO: "BabylonBot", TELEGRAM_MODO: "polling" };
+    const leer = (extra: Record<string, string>) => leerEntornoTelegram({ ...base, ...extra } as NodeJS.ProcessEnv);
+    assert.equal(leer({}).ignorarFranja, false);
+    assert.equal(leer({ TELEGRAM_IGNORAR_FRANJA: "no", NODE_ENV: "production" }).ignorarFranja, false);
+    assert.equal(leer({ TELEGRAM_IGNORAR_FRANJA: "si" }).ignorarFranja, true);
+    assert.equal(leer({ TELEGRAM_IGNORAR_FRANJA: "si", NODE_ENV: "development" }).ignorarFranja, true);
+    assert.throws(() => leer({ TELEGRAM_IGNORAR_FRANJA: "si", NODE_ENV: "production" }), /TELEGRAM_IGNORAR_FRANJA.*NODE_ENV=production/);
+    assert.throws(() => leer({ TELEGRAM_IGNORAR_FRANJA: "quizás" }), /TELEGRAM_IGNORAR_FRANJA/);
+  });
+});
+
+describe("ajustes de los avisos: validación", () => {
+  const casos: [string, unknown, boolean][] = [
+    ["franja y días válidos", { horaDesde: 9, horaHasta: 20, diasEntreAvisos: 7 }, true],
+    ["solo los días", { diasEntreAvisos: 1 }, true],
+    ["solo una hora (se compara con lo guardado)", { horaDesde: 10 }, true],
+    ["vacío", {}, false],
+    ["inicio igual al fin", { horaDesde: 9, horaHasta: 9 }, false],
+    ["inicio posterior al fin", { horaDesde: 20, horaHasta: 9 }, false],
+    ["hora fuera del día", { horaHasta: 24 }, false],
+    ["hora negativa", { horaDesde: -1 }, false],
+    ["hora con decimales", { horaDesde: 9.5 }, false],
+    ["0 días", { diasEntreAvisos: 0 }, false],
+    ["91 días", { diasEntreAvisos: 91 }, false],
+    ["texto en vez de número", { horaDesde: "9" }, false],
+    ["campo desconocido", { horaDesde: 9, soloHabiles: true }, false],
+  ];
+  for (const [nombre, entrada, valido] of casos) test(nombre, () => assert.equal(ajustesDeAvisosSchema.safeParse(entrada).success, valido));
 });

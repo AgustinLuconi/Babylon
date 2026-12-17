@@ -196,7 +196,7 @@ const entornoTelegram = leerEntornoTelegram();
 const clienteTelegram = elegirClienteTelegram(entornoTelegram);
 const telegramService = new TelegramService(new PrismaTelegramRepository(prisma), clienteTelegram, unitOfWork, { usuarioDelBot: entornoTelegram.usuarioDelBot }, tablero);
 suscribirTelegram(tablero, telegramService);
-const avisosTelegramService = new AvisosTelegramService(new PrismaAvisosTelegramRepository(prisma), new PrismaDestinosDeTelegram(prisma), automatizacionRepository, clienteTelegram, unitOfWork, { urlApp: entornoTelegram.urlApp }, tablero);
+const avisosTelegramService = new AvisosTelegramService(new PrismaAvisosTelegramRepository(prisma), new PrismaDestinosDeTelegram(prisma), automatizacionRepository, configuracionRepository, clienteTelegram, unitOfWork, { urlApp: entornoTelegram.urlApp, ignorarFranja: entornoTelegram.ignorarFranja }, tablero);
 suscribirAvisosTelegram(tablero, avisosTelegramService);
 // Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.

@@ -33,3 +33,12 @@ export const ETIQUETA_DE_AVISO: Record<TipoDeAviso, { titulo: string; detalle: s
   faltas: { titulo: "Faltas seguidas", detalle: "Te avisamos cuando un alumno a tu cargo falta a varias clases seguidas." },
   notas: { titulo: "Notas nuevas", detalle: "Te avisamos cuando se publican notas nuevas. La nota se ve solo en la app." },
 };
+
+// GET/PATCH /api/telegram/avisos/ajustes (solo el administrador): franja de envío (hora de Argentina) y días entre avisos.
+export interface AjustesDeAvisos {
+  horaDesde: number;
+  horaHasta: number;
+  diasEntreAvisos: number;
+  // Solo desarrollo: el servidor manda los avisos a cualquier hora (TELEGRAM_IGNORAR_FRANJA).
+  ignorarFranja: boolean;
+}

@@ -43,3 +43,16 @@ export function useFijarPreferenciaTelegram() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["telegram", "preferencias"] }),
   });
 }
+
+// Solo el administrador (Configuración → Automatizaciones).
+export function useAjustesDeAvisosTelegram() {
+  return useQuery({ queryKey: ["telegram", "ajustes"], queryFn: telegramService.ajustesDeAvisos });
+}
+
+export function useActualizarAjustesDeAvisosTelegram() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: telegramService.actualizarAjustesDeAvisos,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["telegram", "ajustes"] }),
+  });
+}

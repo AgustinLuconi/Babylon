@@ -14,6 +14,10 @@ export interface Configuracion {
   whatsappHoraHasta: number;
   // Desde cuándo YCloud rechaza los envíos por falta de saldo (null = hay saldo).
   whatsappSinSaldoDesde: Date | null;
+  // Telegram: franja de envío de los avisos (hora de Argentina, desde ≤ hora < hasta) y días mínimos entre avisos del mismo caso.
+  telegramHoraDesde: number;
+  telegramHoraHasta: number;
+  telegramDiasEntreAvisos: number;
   // Datos públicos del instituto (los contesta el asistente de IA). null = todavía sin cargar.
   institutoDireccion: string | null;
   institutoTelefono: string | null;

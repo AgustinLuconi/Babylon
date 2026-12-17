@@ -7,15 +7,16 @@ export { dentroDeLaFranja, proximoMomentoPermitido };
 export { esperaDeReintentoMs, reintentosAgotados } from "../whatsapp/whatsapp.reglas";
 
 const DIA = 86_400_000;
-// Solo de día: lo que se abre fuera de la franja espera a la apertura.
-export const FRANJA_DE_AVISOS: FranjaHoraria = { horaDesde: 9, horaHasta: 20 };
-// No hay otro aviso del mismo tipo para el mismo alumno si ya hubo uno en este plazo (apagar y prender una regla reabre las alertas).
-export const DIAS_ENTRE_AVISOS = 7;
+// Valores por defecto de lo que el administrador puede cambiar (Configuración → Automatizaciones; se guardan en `Configuracion`).
+// Franja: solo de día, lo que se abre fuera de ella espera a la apertura.
+export const FRANJA_POR_DEFECTO: FranjaHoraria = { horaDesde: 9, horaHasta: 20 };
+// Días entre avisos: no hay otro aviso del mismo tipo para el mismo alumno si ya hubo uno en este plazo (apagar y prender una regla reabre las alertas).
+export const DIAS_ENTRE_AVISOS_POR_DEFECTO = 7;
 // «Nada retroactivo»: un aviso pendiente que quedó más de este tiempo esperando (el bot caído, por ejemplo) ya no se manda.
 export const VIDA_DE_UN_AVISO_MS = 3 * DIA;
 
-export function avisoRepetido(ultimoAviso: Date | null, ahora: Date): boolean {
-  return ultimoAviso !== null && ahora.getTime() - ultimoAviso.getTime() < DIAS_ENTRE_AVISOS * DIA;
+export function avisoRepetido(ultimoAviso: Date | null, ahora: Date, diasEntreAvisos: number = DIAS_ENTRE_AVISOS_POR_DEFECTO): boolean {
+  return ultimoAviso !== null && ahora.getTime() - ultimoAviso.getTime() < diasEntreAvisos * DIA;
 }
 
 export function claveDeAlerta(alertaId: string): string {

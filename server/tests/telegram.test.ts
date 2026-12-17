@@ -78,9 +78,9 @@ describe("rol con el que trabaja el bot", () => {
 
 describe("entorno de Telegram", () => {
   const leer = (env: Record<string, string>) => leerEntornoTelegram(env as NodeJS.ProcessEnv);
-  test("sin nada: apagado", () => assert.deepEqual(leer({}), { token: undefined, usuarioDelBot: undefined, modo: undefined, secretoWebhook: undefined, urlApp: undefined }));
+  test("sin nada: apagado", () => assert.deepEqual(leer({}), { token: undefined, usuarioDelBot: undefined, modo: undefined, secretoWebhook: undefined, urlApp: undefined, ignorarFranja: false }));
   test("lee las variables y saca la @ del nombre del bot", () => {
-    assert.deepEqual(leer({ TELEGRAM_BOT_TOKEN: ` ${TOKEN} `, TELEGRAM_BOT_USUARIO: "@BabylonInstitutoBot", TELEGRAM_MODO: "polling" }), { token: TOKEN, usuarioDelBot: "BabylonInstitutoBot", modo: "polling", secretoWebhook: undefined, urlApp: undefined });
+    assert.deepEqual(leer({ TELEGRAM_BOT_TOKEN: ` ${TOKEN} `, TELEGRAM_BOT_USUARIO: "@BabylonInstitutoBot", TELEGRAM_MODO: "polling" }), { token: TOKEN, usuarioDelBot: "BabylonInstitutoBot", modo: "polling", secretoWebhook: undefined, urlApp: undefined, ignorarFranja: false });
   });
   test("valores mal cargados no dejan arrancar, sin mostrar el token", () => {
     assert.throws(() => leer({ TELEGRAM_MODO: "polling" }), /TELEGRAM_BOT_TOKEN/);

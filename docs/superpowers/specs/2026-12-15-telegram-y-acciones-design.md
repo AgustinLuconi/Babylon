@@ -315,7 +315,7 @@ Con el token real se hace una sola prueba manual por fase, a un chat de prueba (
 ### T2 — decisiones tomadas al implementarla (2026-12-17)
 
 - Sin recordatorios en T2 (queda para después si hace falta).
-- Valores fijos en código en vez de configurables: 7 días entre avisos, franja 9–20, vigencia de 3 días.
+- Franja (9–20) y días entre avisos (7) son configurables por el administrador (pedido posterior, 2026-12-17); la vigencia de 3 días sigue fija. Opción solo de desarrollo `TELEGRAM_IGNORAR_FRANJA`.
 - Un solo interruptor de administración por regla (`avisarPorTelegram`); el aviso de notas solo tiene la preferencia de cada responsable.
 - `TELEGRAM_URL_APP` opcional para el botón «Ver en la app»; el botón «Consultar al asistente» se difiere a T3.
 - El enviador corre cada minuto desde `server.ts`; no hay envío inmediato al confirmar.

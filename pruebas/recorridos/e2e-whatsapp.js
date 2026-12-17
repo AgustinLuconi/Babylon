@@ -1,4 +1,4 @@
-// cubre: whatsapp, automatizaciones
+// cubre: whatsapp, automatizaciones, telegram
 // Avisos por WhatsApp (administración): el interruptor aparece solo en las reglas que le avisan a la familia, la configuración del
 // aviso y del recordatorio se guarda (Enter guarda), un valor fuera de rango no se guarda, la lista de envíos distingue aviso
 // de recordatorio y nunca muestra el teléfono completo, el horario se edita, un cambio hecho en otra sesión se ve solo, y en pausa (WHATSAPP_EN_PAUSA) el interruptor queda deshabilitado con «En desarrollo».
@@ -148,6 +148,27 @@ const regla = (id) => q(`select "avisarPorWhatsapp"||'|'||"diasEntreAvisos"||'|'
     await admin.waitForTimeout(800);
     ok("en pausa: tocar el interruptor no cambia nada", regla("deuda_cuotas").split("|")[0], "true");
     await admin.unroute("**/api/whatsapp/estado");
+
+    // 6b. Avisos por Telegram: franja y días entre avisos (la administración los edita; Enter guarda; una franja al revés no se guarda)
+    const tg = admin.locator('[data-seccion="ajustes-telegram"]');
+    await tg.waitFor({ timeout: 10000 });
+    const antes = q(`select "telegramHoraDesde" || ',' || "telegramHoraHasta" || ',' || "telegramDiasEntreAvisos" from "Configuracion" where id = 'instituto'`);
+    await tg.locator("#telegram-dias").fill("12");
+    ok("con un cambio se habilita Guardar", await tg.getByRole("button", { name: "Guardar" }).isEnabled(), true);
+    await tg.locator("#telegram-dias").press("Enter");
+    await admin.waitForFunction(() => document.querySelector("#telegram-dias")?.value === "12", null, { timeout: 5000 });
+    await admin.waitForTimeout(800);
+    ok("los días se guardan con Enter", q(`select "telegramDiasEntreAvisos" from "Configuracion" where id = 'instituto'`), "12");
+    await tg.locator("#telegram-desde").fill("21");
+    ok("una franja al revés no se puede guardar", await tg.getByRole("button", { name: "Guardar" }).isDisabled(), true);
+    ok("…y lo explica", (await tg.innerText()).includes("anterior a la de fin"), true);
+    await tg.locator("#telegram-desde").fill("8");
+    await tg.locator("#telegram-hasta").fill("19");
+    await tg.getByRole("button", { name: "Guardar" }).click();
+    await admin.waitForTimeout(800);
+    ok("la franja se guarda", q(`select "telegramHoraDesde" || ',' || "telegramHoraHasta" from "Configuracion" where id = 'instituto'`), "8,19");
+    const [d0, h0, n0] = antes.split(",");
+    q(`update "Configuracion" set "telegramHoraDesde" = ${d0}, "telegramHoraHasta" = ${h0}, "telegramDiasEntreAvisos" = ${n0} where id = 'instituto'`);
 
     // 7. Secretaría no ve el panel
     await secre.goto(`${BASE}/configuracion`);
