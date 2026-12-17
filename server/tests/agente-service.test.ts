@@ -124,7 +124,7 @@ describe("AgenteService.conversar", () => {
     assert.equal(primero.opciones?.maxTokens, 300);
 
     const segundo = llm.pedidos[1]!.mensajes;
-    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","nombre":"Sofía","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
+    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","nombre":"Sofía","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","totalPendiente":"$0","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
 
     assert.equal(repo.usos.length, 1);
     assert.deepEqual({ ...repo.usos[0], duracionMs: 0 }, {

@@ -41,7 +41,7 @@ const misAlumnos: Herramienta = {
 
 const cuotasDelAlumno: Herramienta = {
   nombre: "cuotas_del_alumno",
-  descripcion: "Cuotas de un alumno: cantidades por estado, total vencido y las últimas 6 (mes, estado, monto, vencimiento, pago).",
+  descripcion: "Cuotas de un alumno: cantidades por estado, total vencido (lo que se debe), total pendiente (todavía no venció) y las últimas 6 (mes, estado, monto, vencimiento, pago).",
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
@@ -53,6 +53,7 @@ const cuotasDelAlumno: Herramienta = {
     const ultimas = [...cuotas].sort((a, b) => b.anio - a.anio || b.mes - a.mes).slice(0, 6);
     // Los conteos y el total los calcula el sistema sobre todas las cuotas (no solo las 6 que se muestran): el modelo no cuenta.
     const adeudadas = cuotas.filter((c) => c.estado === "vencida");
+    const porVencer = cuotas.filter((c) => c.estado === "pendiente");
     return {
       datos: {
         alumno: clave.clave,
@@ -61,6 +62,7 @@ const cuotasDelAlumno: Herramienta = {
         cantidadPendientes: cuotas.filter((c) => c.estado === "pendiente").length,
         cantidadPagadas: cuotas.filter((c) => c.estado === "pagada").length,
         totalVencido: formatearMonto(adeudadas.reduce((t, c) => t + c.montoFinal, 0)),
+        totalPendiente: formatearMonto(porVencer.reduce((t, c) => t + c.montoFinal, 0)),
         cuotas: ultimas.map((c) => ({
           mes: `${MESES[c.mes - 1]} ${c.anio}`,
           estado: c.estado,
@@ -196,7 +198,7 @@ const calendario: Herramienta = {
 
 const asistenciasDelAlumno: Herramienta = {
   nombre: "asistencias_del_alumno",
-  descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias.",
+  descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias con su fecha, si fue justificada y el motivo (por qué faltó).",
   roles: ["padre"],
   canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
@@ -311,7 +313,9 @@ const observacionesDelAlumno: Herramienta = {
         nombre: clave.nombreDePila,
         cantidadObservaciones: todas.length,
         ultimas: ultimas.map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", de: etiquetaDeAutor(o.autor, o.autorRol) })),
-        nota: telegram ? "El texto no se da por acá: el usuario lo ve con los botones «Ver observación» que van debajo de tu respuesta." : "El texto no se da por acá: el usuario lo ve en el resumen de su hijo, en Inicio.",
+        nota: telegram
+          ? "El texto no se da por acá. Decile que toque el botón «Ver observación» que aparece abajo de este mensaje, en este mismo chat (no lo mandes a la app)."
+          : "El texto no se da por acá: decile que lo ve en el resumen de su hijo, en Inicio.",
       },
       ...(telegram && items.length > 0 ? { acciones: [{ type: "observaciones" as const, items }] } : {}),
     };

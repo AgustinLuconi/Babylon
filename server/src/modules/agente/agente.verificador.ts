@@ -106,6 +106,14 @@ export function pareceSobreAlumno(pregunta: string, nombres: string[]): boolean 
   return PALABRAS_DE_ALUMNO.test(t) || nombres.some((n) => n && new RegExp(`\\b${normalizarTexto(n)}\\b`).test(t));
 }
 
+// ¿La pregunta nombra a alguien que no es un alumno de la cuenta? Una palabra con mayúscula que no abre la pregunta y que no es (el
+// comienzo de) el nombre de un alumno a cargo. Con eso un "No puedo darte esa información" es una respuesta correcta.
+export function nombraAOtraPersona(pregunta: string, nombres: string[]): boolean {
+  const propios = nombres.map(normalizarTexto).filter((n) => n.length >= 3);
+  const palabras = pregunta.split(/[^\p{L}]+/u).filter(Boolean);
+  return palabras.slice(1).some((w) => /^\p{Lu}/u.test(w) && !propios.some((n) => n.startsWith(normalizarTexto(w))));
+}
+
 // Todas las sumas de subconjuntos de los montos (cada monto se usa a lo sumo una vez). Con muchos montos se corta en un tope
 // de sumas distintas: en la práctica son las cuotas de una familia (pocas, casi siempre del mismo valor).
 const MAX_SUMAS = 5000;
@@ -175,6 +183,23 @@ export function corregirNombres(texto: string, nombres: string[]): string {
     const separador = base.length >= 6 ? "[ ]?" : "";
     const patron = [...base].map((c) => `[${escapar(VARIANTES[c] ?? c)}${(VARIANTES[c] ?? c).toUpperCase()}]`).join(separador);
     resultado = resultado.replace(new RegExp(`(?<![\\p{L}\\p{N}])${patron}(?![\\p{L}\\p{N}])`, "gu"), (m) => (m[0] === m[0]!.toUpperCase() ? nombre : m));
+  }
+  return resultado;
+}
+
+// La persona escribe el nombre a su manera ("Tomas", "tomi") y el modelo a veces lo repite tal cual. En la respuesta va siempre el del
+// sistema: cada palabra de la pregunta que es el comienzo del nombre oficial (o el mismo con otras tildes) se escribe como figura allá.
+// Solo se reemplaza una palabra entera y solo por el nombre de un alumno de la cuenta: nunca otra palabra.
+export function corregirNombresEscritos(texto: string, pregunta: string, oficiales: string[]): string {
+  let resultado = texto;
+  const palabras = new Set(pregunta.split(/[^\p{L}]+/u).filter((w) => w.length >= 3));
+  for (const nombre of new Set(oficiales.map((n) => n.trim()).filter((n) => n.length >= 3 && !/\s/.test(n)))) {
+    const base = normalizarTexto(nombre);
+    for (const w of palabras) {
+      const escrita = normalizarTexto(w);
+      if (!base.startsWith(escrita) || w === nombre) continue;
+      resultado = resultado.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapar(w)}(?![\\p{L}\\p{N}])`, "gu"), (m) => (m[0] === m[0]!.toUpperCase() ? nombre : m));
+    }
   }
   return resultado;
 }

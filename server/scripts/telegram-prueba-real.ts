@@ -1,6 +1,7 @@
 // Prueba real de los avisos de Telegram (T2) con tu bot, sobre el mundo de prueba `prueba-tmp-av-*`.
 // Uso (desde server/, con `pnpm dev` andando para que el bot reciba tu /start):
 //   pnpm exec tsx scripts/telegram-prueba-real.ts preparar       crea el mundo con las cuotas vencidas de Tomasav (y borra envíos viejos de prueba)
+//   pnpm exec tsx scripts/telegram-prueba-real.ts demo           como preparar, y además: una nota publicada y una observación de Tomasav, y 2 faltas de Lunaav (una justificada) — para probar al asistente (T3a)
 //   pnpm exec tsx scripts/telegram-prueba-real.ts avisar-deuda   enciende el aviso de deuda por Telegram, reabre la alerta de Tomasav y manda
 //   pnpm exec tsx scripts/telegram-prueba-real.ts notas          publica una evaluación con una nota de Tomasav y manda «Hay notas nuevas»
 //   pnpm exec tsx scripts/telegram-prueba-real.ts estado         muestra conexión, alertas y envíos de la prueba (sin chat ni token)
@@ -30,6 +31,34 @@ async function preparar() {
   console.log("Mundo de prueba creado.");
   console.log(`Entrá a la app con ${email("padre")} / ${CLAVE}  →  Mi cuenta → Telegram → «Conectar Telegram».`);
   console.log("Cuando el bot diga que quedó conectado, seguí con: avisar-deuda");
+}
+
+// El mundo de preparar + lo que el asistente puede consultar: cuotas (2 vencidas de Tomasav, 1 pendiente de Lunaav), una evaluación
+// publicada con nota de Tomasav, una observación suya y 2 faltas de Lunaav (una justificada con motivo). Todo con id `prueba-tmp-av-*`.
+async function demo() {
+  await preparar();
+  const m = await prisma.curso.findUniqueOrThrow({ where: { id: `${P}-curso` }, select: { id: true } });
+  const { container } = await import("../src/container");
+  const profe = `${P}-profe`;
+  const hoy = new Date();
+  const ev = await container.calificacionService.crearEvaluacion({ cursoId: m.id, nombre: "Pruebaav · Unit 3 test", tipo: "examen", fecha: new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate())), periodo: "noviembre" } as never, profe);
+  await container.calificacionService.publicarEvaluacion(ev.id, profe);
+  await container.calificacionService.cargarCalificaciones(ev.id, { notas: [{ alumnoId: `${P}-hijo1`, nota: "8" }] } as never, profe);
+  await container.observacionService.crearObservacion({ alumnoId: `${P}-hijo1`, categoria: "felicitacion", texto: "Tomás participó muy bien en clase y ayudó a sus compañeros con el vocabulario nuevo. ¡Felicitaciones!" }, profe, "profesor");
+  // Las dos clases (martes o jueves) más recientes anteriores a hoy, en hora de Argentina. Se guardan directo: es un mundo de prueba y no
+  // hace falta que el calendario del ciclo activo las considere días de clases.
+  const dias: Date[] = [];
+  const d = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - 1);
+  while (dias.length < 2) {
+    if (d.getUTCDay() === 2 || d.getUTCDay() === 4) dias.push(new Date(d));
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  const [reciente, anterior] = dias;
+  await prisma.asistencia.create({ data: { id: `${P}-asis-1`, alumnoId: `${P}-hijo2`, cursoId: m.id, fecha: reciente, estado: "ausente", justificada: false } });
+  await prisma.asistencia.create({ data: { id: `${P}-asis-2`, alumnoId: `${P}-hijo2`, cursoId: m.id, fecha: anterior, estado: "ausente", justificada: true, motivo: "Tenía turno con el pediatra" } });
+  const fmt = (f: Date) => f.toISOString().slice(0, 10);
+  console.log(`Cargado: nota 8 en «Unit 3 test» y una observación (felicitación) de Tomasav; faltas de Lunaav el ${fmt(reciente)} y el ${fmt(anterior)} (esta con motivo, justificada).`);
 }
 
 async function avisarDeuda() {
@@ -83,7 +112,7 @@ async function limpiar() {
   console.log("Aviso por Telegram apagado y mundo de prueba borrado.");
 }
 
-const acciones: Record<string, () => Promise<void>> = { preparar, "avisar-deuda": avisarDeuda, notas, estado, limpiar };
+const acciones: Record<string, () => Promise<void>> = { preparar, demo, "avisar-deuda": avisarDeuda, notas, estado, limpiar };
 const accion = acciones[process.argv[2] ?? ""];
 if (!accion) {
   console.error(`Uso: ${Object.keys(acciones).join(" | ")}`);

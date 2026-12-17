@@ -10,7 +10,7 @@ import type { AccionDelAgente } from "./agente.rutas";
 import { LlmNoDisponibleError, type LlmClient, type MensajeLlm } from "./agente.llm";
 import { contextoDelPedido, promptDelSistema } from "./agente.prompt";
 import type { AgenteRepository } from "./agente.repository";
-import { corregirNombres, nombresDeHerramientas, pareceSobreAlumno, problemaDeCalidad, verificarRespuesta } from "./agente.verificador";
+import { corregirNombres, corregirNombresEscritos, nombraAOtraPersona, nombresDeHerramientas, pareceSobreAlumno, problemaDeCalidad, verificarRespuesta } from "./agente.verificador";
 
 // Si un proveedor no informa el uso, se cuenta una llamada típica (prompt de ~1.400 tokens + respuesta).
 const TOKENS_SIN_MEDIR = 1_500;
@@ -163,7 +163,8 @@ export class AgenteService {
         const v = calidad ? null : verificarRespuesta(r.texto, r.respaldo, [pregunta, contexto]);
         if (!calidad && v!.ok) {
           // Solo los nombres que una herramienta devolvió en esta pregunta: nunca otra palabra.
-          return { texto: corregirNombres(r.texto, nombresDeHerramientas(r.respaldo)), modelo, acciones: r.acciones.slice(-1) };
+          const oficiales = [...nombresDeHerramientas(r.respaldo), ...ctx.alumnos.map((a) => a.nombreDePila)];
+          return { texto: corregirNombresEscritos(corregirNombres(r.texto, nombresDeHerramientas(r.respaldo)), pregunta, oficiales), modelo, acciones: r.acciones.slice(-1) };
         }
         const motivo = calidad ?? `${v!.sinRespaldo.length} dato(s) sin respaldo`;
         await this.auditar(ctx, conversacion, {
@@ -218,7 +219,11 @@ export class AgenteService {
         // Si ya se negó ("No puedo darte esa información": otra persona, un dato que no se da) no se lo fuerza a consultar: obligado a
         // llamar a una herramienta, el modelo pide una que no existe (el proveedor responde 400) o mira a un alumno que no es el
         // de la pregunta.
-        const seNego = (r.texto ?? "").includes(TEXTO_NO_PUEDO) || (r.texto ?? "").includes(INICIO_DATOS_PERSONALES);
+        // Excepción: un responsable que pregunta por cuotas, faltas, notas… y recibe "No puedo darte esa información" sin que se haya
+        // consultado nada (típico de un seguimiento como "¿por qué faltó?", sin nombre) sí se fuerza a consultar, una sola vez.
+        const propios = ctx.alumnos.map((a) => a.nombreDePila);
+        const seguimientoSinConsultar = ctx.rol === "padre" && propios.length > 0 && pareceSobreAlumno(pregunta, []) && !nombraAOtraPersona(pregunta, propios);
+        const seNego = (r.texto ?? "").includes(INICIO_DATOS_PERSONALES) || ((r.texto ?? "").includes(TEXTO_NO_PUEDO) && !seguimientoSinConsultar);
         const sinConsultar = respaldo.length === 0 && !obligoHerramienta && !seNego && disponibles.length > 0;
         if (sinConsultar && pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila))) {
           obligoHerramienta = true;

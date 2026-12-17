@@ -40,6 +40,9 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
 
 (async () => {
   await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
+  // Restos de una prueba manual con el bot (mismas cuentas de prueba): la auditoría y la conversación no deben arrastrarse.
+  await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
+  await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
   const m = await crearMundo(prisma);
   try {
     const lecturas = new LecturasConServices({
@@ -98,14 +101,38 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     await servicio.procesarActualizacion(boton(CHAT_SECRE, `ob:${P}-obs-hijo`));
     ok("…ni puede ver observaciones con un botón", ultimo(CHAT_SECRE)?.texto, TEXTOS.observacionNoDisponible);
 
+    // 3b. Un seguimiento sin nombre ("¿por qué faltó?") que el modelo contesta con una negativa se vuelve a consultar con la herramienta
+    const lunaFalta = new Date(Date.UTC(2026, 11, 10));
+    await prisma.asistencia.createMany({
+      data: [
+        { id: `${P}-as-1`, alumnoId: m.hijo2, cursoId: m.cursoId, fecha: lunaFalta, estado: "ausente", justificada: true, motivo: "Tenía turno con el pediatra" },
+        { id: `${P}-as-2`, alumnoId: m.hijo2, cursoId: m.cursoId, fecha: new Date(Date.UTC(2026, 11, 15)), estado: "ausente", justificada: false },
+      ],
+    });
+    const llm2 = new FakeLlmClient([
+      texto("No puedo darte esa información."),
+      pide("asistencias_del_alumno", '{"alumno":"a1"}'),
+      texto("Lunaav faltó el 10/12 porque Tenía turno con el pediatra."),
+    ]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm2, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService));
+    await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Por qué faltó?"));
+    ok("tras una negativa sin consultar, se lo obliga a usar una herramienta", si(llm2.pedidos[1]?.opciones?.herramientaObligatoria === true), "sí");
+    ok("…y la respuesta final trae el motivo de la ausencia", si(/pediatra/.test(ultimo(CHAT_PADRE)?.texto ?? "")), "sí");
+        // Una negativa de datos personales sigue sin forzar nada
+    const llm3 = new FakeLlmClient([texto("No doy datos personales por Telegram. Podés verlos en la app de Babylon, en Datos personales.")]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm3, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService));
+    await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Cuál es el DNI de Tomás?"));
+    ok("una negativa por datos personales no obliga a consultar", llm3.pedidos.length, 1);
+
     // 4. Auditoría: claves, nunca ids ni textos
     const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.padre, canal: "telegram", herramienta: { not: "uso_de_tokens" } } });
-    ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(","), "observaciones_del_alumno:ok");
+    ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(","), "observaciones_del_alumno:ok,asistencias_del_alumno:ok");
     ok("…sin ids ni texto de la observación", si(JSON.stringify(usos).includes(TEXTO_PRIVADO) || JSON.stringify(usos).includes(`${P}-obs`)), "no");
   } finally {
     await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
     await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
     await prisma.observacion.deleteMany({ where: { id: { startsWith: `${P}-obs` } } });
+    await prisma.asistencia.deleteMany({ where: { id: { startsWith: `${P}-as-` } } });
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
     await limpiarMundo(prisma);
     await prisma.$disconnect();

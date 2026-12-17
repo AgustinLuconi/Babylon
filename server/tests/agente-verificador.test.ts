@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { cantidadesDeHerramientas, corregirNombres, datosEnTexto, MAX_CARACTERES_DE_RESPUESTA, nombresDeHerramientas, pareceSobreAlumno, problemaDeCalidad, verificarRespuesta } from "../src/modules/agente/agente.verificador";
+import { cantidadesDeHerramientas, corregirNombres, corregirNombresEscritos, nombraAOtraPersona, datosEnTexto, MAX_CARACTERES_DE_RESPUESTA, nombresDeHerramientas, pareceSobreAlumno, problemaDeCalidad, verificarRespuesta } from "../src/modules/agente/agente.verificador";
 
 const CUOTAS = '{"alumno":"a1","cantidadVencidas":1,"cantidadPagadas":1,"totalVencido":"$25.000","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"},{"mes":"octubre 2026","estado":"pagada","monto":"$25.000","vence":"10/10","pagada":"06/10"}]}';
 const HORARIO = '{"alumno":"a2","curso":"Teens A1","nivel":"Teens A1","aula":"Aula 4","clases":["lunes 18:00 a 19:30","miércoles 18:00 a 19:30"]}';
@@ -188,4 +188,26 @@ describe("corregirNombres", () => {
     assert.deepEqual(nombresDeHerramientas(respaldo), ["Tomasav", "Lunaav", "Sofía"]);
     assert.equal(corregirNombres("Los alumnos son Lunaav P. y Tomás av P.", nombresDeHerramientas(respaldo)), "Los alumnos son Lunaav P. y Tomasav P.");
   });
+});
+
+describe("corregirNombresEscritos", () => {
+  const OFICIALES = ["Tomasav", "Lunaav"];
+  test("el nombre que escribió la persona vuelve a ser el del sistema", () => {
+    assert.equal(corregirNombresEscritos("Tomas debe dos cuotas.", "¿Cuánto debe Tomas?", OFICIALES), "Tomasav debe dos cuotas.");
+    assert.equal(corregirNombresEscritos("Luna debe $35.000 y Tomas $70.000.", "¿cuánto debe Luna y Tomas?", OFICIALES), "Lunaav debe $35.000 y Tomasav $70.000.");
+  });
+  test("con otras tildes también, y no toca el nombre ya correcto ni palabras que no son un nombre", () => {
+    assert.equal(corregirNombresEscritos("Tomás tiene una nota.", "¿Y Tomás?", ["Tomas"]), "Tomas tiene una nota.");
+    assert.equal(corregirNombresEscritos("Tomasav tiene una nota.", "¿Y Tomasav?", OFICIALES), "Tomasav tiene una nota.");
+    assert.equal(corregirNombresEscritos("Las clases son en la luna llena.", "¿y el horario?", OFICIALES), "Las clases son en la luna llena.");
+    assert.equal(corregirNombresEscritos("Hay tomate.", "¿Cuánto debe Tomas?", OFICIALES), "Hay tomate.");
+  });
+});
+
+test("nombraAOtraPersona", () => {
+  const propios = ["Tomasav", "Lunaav"];
+  assert.equal(nombraAOtraPersona("¿Por qué faltó?", propios), false);
+  assert.equal(nombraAOtraPersona("¿Por qué faltó Luna?", propios), false);
+  assert.equal(nombraAOtraPersona("¿Cuánto debe Tomás?", ["Tomas"]), false);
+  assert.equal(nombraAOtraPersona("¿Cuánto debe Martina Gómez?", propios), true);
 });

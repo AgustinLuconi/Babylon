@@ -293,6 +293,21 @@ describe("herramientas de la Fase 2b", () => {
     assert.doesNotMatch(JSON.stringify(ws), /Gripe|motivo/);
   });
 
+  test("cuotas: lo vencido (se debe) y lo pendiente (todavía no venció) vienen por separado", async () => {
+    const { datos } = await dato(PADRE, "cuotas_del_alumno", '{"alumno":"a1"}');
+    assert.equal(typeof datos.totalVencido, "string");
+    assert.equal(typeof datos.totalPendiente, "string");
+    assert.equal(datos.cantidadPendientes !== undefined, true);
+  });
+
+  test("observaciones: por Telegram el texto está en el botón de este chat; en la web, en el resumen del hijo", async () => {
+    const tg = (await dato({ ...PADRE, canal: "telegram" }, "observaciones_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.match(String(tg.nota), /botón .*abajo de este mensaje.*este mismo chat/);
+    assert.doesNotMatch(String(tg.nota), /Inicio/);
+    const web = (await dato(PADRE, "observaciones_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.match(String(web.nota), /resumen de su hijo, en Inicio/);
+  });
+
   test("evaluaciones: solo las que faltan, de la más cercana; pide solo las publicadas", async () => {
     const { datos } = await dato(PADRE, "evaluaciones_del_alumno", '{"alumno":"a1"}');
     assert.equal(datos.cantidadProximas, 1);
