@@ -12,6 +12,7 @@ import { PrismaTelegramRepository } from "../src/modules/telegram/telegram.repos
 import { TelegramService, TEXTOS } from "../src/modules/telegram/telegram.service";
 import { suscribirTelegram } from "../src/modules/telegram/telegram.suscripciones";
 import { datosDeConectar, datosDeRol, hashDelCodigo, VIGENCIA_DEL_CODIGO_MS } from "../src/modules/telegram/telegram.vinculo";
+import type { AsistenteDeTelegram } from "../src/modules/telegram/telegram.asistente";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo } from "./_mundo-avisos";
 
@@ -302,6 +303,41 @@ const conectar = async (usuarioId: string, chat: number) => {
     await prisma.codigoTelegram.updateMany({ where: { usuarioId: { in: [m.padre, m.secre, m.multi] } }, data: { venceEn: new Date(Date.now() - 3 * 86_400_000) } });
     const borrados = await servicio.limpiarCodigos();
     ok("la limpieza diaria borra los códigos vencidos hace más de un día", borrados >= 1 && (await prisma.codigoTelegram.count({ where: { usuarioId: { in: [m.padre, m.secre, m.multi] } } })) === 0, true);
+
+    // 17. El asistente por Telegram: el bot manda lo escrito al asistente y devuelve su respuesta con los botones
+    const llamadas: string[] = [];
+    const asistente: AsistenteDeTelegram = {
+      conversar: async (usuarioId, rol, texto) => {
+        llamadas.push(`conversar:${usuarioId === m.padre}:${rol}:${texto}`);
+        return { texto: "Tomás debe 1 cuota.", botones: [[{ texto: "Ver observación del 09/11 · felicitación", datos: "ob:obs-1" }]] };
+      },
+      nuevaConversacion: async (usuarioId, rol) => void llamadas.push(`nueva:${usuarioId === m.padre}:${rol}`),
+      verObservacion: async (_u, _r, id) => (id === "obs-1" ? "Observación del 09/11\n\nMuy buen trabajo." : null),
+    };
+    servicio.conectarAsistente(asistente);
+    await conectar(m.padre, CHAT_A);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "¿cuánto debe Tomás?"));
+    ok("un mensaje escrito va al asistente con la cuenta y el rol del chat", llamadas.at(-1), "conversar:true:padre:¿cuánto debe Tomás?");
+    ok("…y la respuesta vuelve al chat con sus botones", `${ultimo(CHAT_A)?.texto} ${JSON.stringify(ultimo(CHAT_A)?.botones)}`, `Tomás debe 1 cuota. ${JSON.stringify([[{ texto: "Ver observación del 09/11 · felicitación", datos: "ob:obs-1" }]])}`);
+    await servicio.procesarActualizacion(boton(CHAT_A, "ob:obs-1"));
+    ok("«Ver observación» manda el texto en un mensaje nuevo", ultimo(CHAT_A)?.texto, "Observación del 09/11\n\nMuy buen trabajo.");
+    await servicio.procesarActualizacion(boton(CHAT_A, "ob:obs-ajena"));
+    ok("una observación que no es de esa cuenta no se muestra", ultimo(CHAT_A)?.texto, TEXTOS.observacionNoDisponible);
+    await servicio.procesarActualizacion(boton(CHAT_B, "ob:obs-1"));
+    ok("un chat sin conexión no ve observaciones", ultimoEditado(CHAT_B)?.texto, TEXTOS.sinConectar);
+    const antesDeComando = llamadas.length;
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "/nueva"));
+    ok("/nueva empieza otra conversación y no le pregunta nada al modelo", `${llamadas.at(-1)} ${llamadas.length - antesDeComando} ${ultimo(CHAT_A)?.texto}`, `nueva:true:padre 1 ${TEXTOS.nueva}`);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "/ayuda"));
+    ok("un comando se contesta sin ir al asistente", `${llamadas.length - antesDeComando} ${ultimo(CHAT_A)?.texto}`, `1 ${TEXTOS.ayuda}`);
+    const sinTexto: ActualizacionTelegram = { update_id: siguiente++, message: { message_id: siguiente, date: 0, chat: { id: CHAT_A, type: "private" }, from: { id: CHAT_A, is_bot: false, first_name: "Pruebaav" } } };
+    await servicio.procesarActualizacion(sinTexto);
+    ok("un mensaje sin texto (audio, foto) dice que solo entiende texto", `${llamadas.length - antesDeComando} ${ultimo(CHAT_A)?.texto}`, `1 ${TEXTOS.soloTexto}`);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "x".repeat(601)));
+    ok("una pregunta larguísima no llega al asistente", `${llamadas.length - antesDeComando} ${ultimo(CHAT_A)?.texto}`, `1 ${TEXTOS.muyLargo}`);
+    servicio.conectarAsistente({ ...asistente, conversar: async () => { throw new Error("se cayó"); } });
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "hola"));
+    ok("si el asistente falla, el chat recibe un aviso corto y no el error", ultimo(CHAT_A)?.texto, TEXTOS.sinAsistente);
   } finally {
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
     await limpiarMundo(prisma);

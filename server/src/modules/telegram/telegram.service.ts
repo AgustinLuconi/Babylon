@@ -5,6 +5,7 @@ import type { Publicador, Rol, UnitOfWork } from "../../core/ports";
 import type { EventosCambios } from "../cambios/cambio.eventos";
 import type { ActualizacionTelegram, Boton, BotonPulsado, ClienteTelegram, MensajeTelegram } from "./telegram.api";
 import type { CuentaDelChat, EstadoTelegram, VinculoTelegram } from "./telegram.entity";
+import type { AsistenteDeTelegram } from "./telegram.asistente";
 import type { EventosTelegram, MotivoDesconexion } from "./telegram.eventos";
 import type { TelegramRepository } from "./telegram.repository";
 import {
@@ -23,6 +24,8 @@ import {
 } from "./telegram.vinculo";
 
 const DIA = 86_400_000;
+// Una consulta al asistente es corta; más que esto casi seguro es otra cosa pegada.
+const MAX_LARGO_DE_PREGUNTA = 600;
 
 // Textos del bot. Ninguno lleva datos de alumnos.
 export const TEXTOS = {
@@ -34,9 +37,14 @@ export const TEXTOS = {
   elegirRol: "Tu cuenta tiene más de un rol. ¿Con cuál querés trabajar desde acá? (Lo podés cambiar cuando quieras con /rol)",
   unSoloRol: (rol: Rol) => `Tu cuenta tiene un solo rol: ${ETIQUETA_DE_ROL[rol]}.`,
   rolElegido: (rol: Rol) => `Listo: desde acá trabajás como ${ETIQUETA_DE_ROL[rol]}. Para cambiarlo, /rol.`,
-  // Hasta la Fase T3 el bot todavía no responde consultas.
+  // Sin asistente (modelos sin configurar) el bot solo conecta y manda avisos.
   enConstruccion: "Ya quedó conectado. Pronto vas a poder recibir avisos y consultar al asistente desde acá. Comandos: /rol para cambiar de rol, /desconectar para desconectar este Telegram.",
-  ayuda: "Comandos: /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
+  ayuda: "Escribime tu consulta (por ejemplo «¿cuánto debe Tomás?» o «¿cómo le fue en el último examen?»). Comandos: /nueva para empezar una conversación nueva, /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
+  soloTexto: "Por ahora solo entiendo mensajes escritos.",
+  muyLargo: "Tu mensaje es muy largo: escribilo más corto, por favor.",
+  nueva: "Listo: empezamos una conversación nueva.",
+  observacionNoDisponible: "No pude mostrar esa observación.",
+  sinAsistente: "El asistente no está disponible en este momento.",
   confirmar: (nombre: string, roles: Rol[]) => `Vas a conectar este Telegram con la cuenta de ${nombre} (${roles.map((r) => ETIQUETA_DE_ROL[r]).join(", ")}). ¿Confirmás?`,
   conectado: (nombre: string) => `Listo: este Telegram quedó conectado con la cuenta de ${nombre}.`,
   yaConectado: (nombre: string) => `Este Telegram ya está conectado a la cuenta de ${nombre}. Si confirmás, se desconecta de esa.`,
@@ -72,7 +80,14 @@ export class TelegramService {
     private readonly unitOfWork: UnitOfWork,
     private readonly config: { usuarioDelBot?: string },
     private readonly anuncios: Publicador<EventosCambios & EventosTelegram> = sinAnuncios(),
+    // Quien contesta las consultas escritas; sin él el bot solo conecta y manda avisos.
+    private asistente: AsistenteDeTelegram | null = null,
   ) {}
+
+  // El asistente se arma después (container.ts crea el agente más abajo): se conecta una sola vez al armar el sistema.
+  conectarAsistente(asistente: AsistenteDeTelegram): void {
+    this.asistente = asistente;
+  }
 
   // ── Desde la app ────────────────────────────────────────────────────────
   async estado(usuarioId: string): Promise<EstadoTelegram> {
@@ -197,8 +212,37 @@ export class TelegramService {
       await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
       return;
     }
-    // Fase T3: acá entra el asistente con el rol `rol`.
-    await this.responder(chatId, TEXTOS.enConstruccion);
+    if (!this.asistente) {
+      await this.responder(chatId, TEXTOS.enConstruccion);
+      return;
+    }
+    if (comando?.comando === "nueva") {
+      await this.asistente.nuevaConversacion(v.usuarioId, rol);
+      await this.responder(chatId, TEXTOS.nueva);
+      return;
+    }
+    // Un comando que no conocemos, un audio, una foto: se explica qué sí se puede.
+    if (comando) {
+      await this.responder(chatId, TEXTOS.ayuda);
+      return;
+    }
+    const texto = m.text?.trim();
+    if (!texto) {
+      await this.responder(chatId, TEXTOS.soloTexto);
+      return;
+    }
+    if (texto.length > MAX_LARGO_DE_PREGUNTA) {
+      await this.responder(chatId, TEXTOS.muyLargo);
+      return;
+    }
+    try {
+      const r = await this.asistente.conversar(v.usuarioId, rol, texto, ahora);
+      await this.responder(chatId, r.texto, r.botones.length > 0 ? r.botones : undefined);
+    } catch (error) {
+      // Nunca el contenido de la pregunta ni de la respuesta: solo qué falló.
+      console.error("[telegram] el asistente falló:", error instanceof Error ? error.name : "error");
+      await this.responder(chatId, TEXTOS.sinAsistente);
+    }
   }
 
   // "/start <código>": el chat que abre el enlace queda anotado en el código (solo él puede confirmar) y se pide confirmación,
@@ -292,7 +336,7 @@ export class TelegramService {
       return;
     }
 
-    // Elegir el rol: solo un chat conectado, y solo un rol que la cuenta tiene.
+    // Lo demás exige un chat conectado a una cuenta activa.
     const v = await this.repo.vinculoDeChat(chatId);
     if (!v) return terminar(TEXTOS.sinConectar);
     const cuenta = await this.cuentaVigente(v);
@@ -300,6 +344,18 @@ export class TelegramService {
       await this.cliente.responderBoton(b.id);
       return;
     }
+
+    // «Ver observación»: un mensaje nuevo (el de la respuesta queda con sus otros botones). El servidor vuelve a comprobar que el alumno
+    // sea de esta cuenta: un botón reenviado a otra persona no le muestra nada.
+    if (boton.tipo === "observacion") {
+      await this.cliente.responderBoton(b.id);
+      const rolActual = rolEfectivo(v.rolActivo, cuenta.roles);
+      const texto = this.asistente && rolActual ? await this.asistente.verObservacion(v.usuarioId, rolActual, boton.id) : null;
+      await this.responder(chatId, texto ?? TEXTOS.observacionNoDisponible);
+      return;
+    }
+
+    // Elegir el rol: solo un rol que la cuenta tiene.
     if (!cuenta.roles.includes(boton.rol)) return terminar(TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
     await this.unitOfWork.runInTransaction(async (tx) => {
       await this.repo.actualizarVinculo(v.usuarioId, { rolActivo: boton.rol }, tx);

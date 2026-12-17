@@ -55,8 +55,12 @@ export interface NotaParaAgente {
 }
 
 export interface ObservacionParaAgente {
+  id: string;
   fecha: Date;
   categoria: string;
+  // Quién la escribió (nombre y rol). El texto está en la ficha: las herramientas del responsable no se lo dan al modelo.
+  autor: string;
+  autorRol: string;
   texto: string;
 }
 

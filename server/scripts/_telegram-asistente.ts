@@ -1,0 +1,116 @@
+// cubre: agente, telegram, observaciones
+// El asistente por Telegram de punta a punta contra la base real (mundo de prueba) con un modelo falso y un bot falso: nunca sale a la red.
+// La familia pregunta por las observaciones de su hijo: el modelo ve fecha, tipo y autor pero NO el texto; el texto llega solo con el botón
+// «Ver observación», resuelto por el servidor y solo para un hijo de esa cuenta. Otros roles no entran por ahora.
+import { PrismaClient } from "@prisma/client";
+import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
+import { container } from "../src/container";
+import { LecturasConServices } from "../src/modules/agente/agente.lecturas";
+import type { RespuestaLlm } from "../src/modules/agente/agente.llm";
+import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
+import { PrismaAgenteRepository } from "../src/modules/agente/agente.repository.prisma";
+import { AgenteService } from "../src/modules/agente/agente.service";
+import { AsistenteParaTelegram, TEXTO_SOLO_FAMILIAS } from "../src/modules/agente/agente.telegram";
+import { ClienteTelegramFalso, type ActualizacionTelegram } from "../src/modules/telegram/telegram.api";
+import { PrismaTelegramRepository } from "../src/modules/telegram/telegram.repository.prisma";
+import { TelegramService, TEXTOS } from "../src/modules/telegram/telegram.service";
+import { ok, si } from "./_check";
+import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+
+const prisma = new PrismaClient();
+const cliente = new ClienteTelegramFalso();
+const CHAT_PADRE = 990_000_000_031;
+const CHAT_SECRE = 990_000_000_032;
+const CHATS = [CHAT_PADRE, CHAT_SECRE].map(String);
+const TEXTO_PRIVADO = "Texto privado de la observación de prueba.";
+
+const texto = (t: string): RespuestaLlm => ({ texto: t, llamadas: [], modelo: "falso", fin: "texto" });
+const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => ({ texto: null, llamadas: [{ id, nombre, argumentos }], modelo: "falso", fin: "herramientas" });
+
+let siguiente = 1;
+const mensaje = (chat: number, t: string): ActualizacionTelegram => ({
+  update_id: siguiente++,
+  message: { message_id: siguiente, date: 0, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false, first_name: "Pruebaav" }, text: t },
+});
+const boton = (chat: number, datos: string): ActualizacionTelegram => ({
+  update_id: siguiente++,
+  callback_query: { id: `cb-${siguiente}`, from: { id: chat, is_bot: false, first_name: "Pruebaav" }, message: { message_id: 7, chat: { id: chat, type: "private" } }, data: datos },
+});
+const ultimo = (chat: number) => cliente.ultimoA(String(chat));
+
+(async () => {
+  await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
+  const m = await crearMundo(prisma);
+  try {
+    const lecturas = new LecturasConServices({
+      alumnoService: container.alumnoService,
+      cursoService: container.cursoService,
+      cuotaService: container.cuotaService,
+      asistenciaService: container.asistenciaService,
+      calificacionService: container.calificacionService,
+      observacionService: container.observacionService,
+      cicloService: container.cicloService,
+      configuracionService: container.configuracionService,
+      notificacionService: container.notificacionService,
+    });
+    const llm = new FakeLlmClient([pide("observaciones_del_alumno", '{"alumno":"a2"}'), texto("Tomasav tiene una observación de felicitación, escrita por Secretaría.")]);
+    const agente = new AgenteService(llm, new PrismaAgenteRepository(prisma), lecturas);
+    const servicio = new TelegramService(new PrismaTelegramRepository(prisma), cliente, new PrismaUnitOfWork(prisma), { usuarioDelBot: "PruebaBabylonBot" });
+    servicio.conectarAsistente(new AsistenteParaTelegram(agente, container.padreService, container.observacionService));
+
+    await prisma.vinculoTelegram.createMany({
+      data: [
+        { usuarioId: m.padre, chatId: String(CHAT_PADRE), nombre: "Pruebaav", creadoEn: new Date() },
+        { usuarioId: m.secre, chatId: String(CHAT_SECRE), nombre: "Pruebaav", creadoEn: new Date() },
+      ],
+    });
+    const fecha = new Date(Date.UTC(2026, 10, 9));
+    await prisma.observacion.createMany({
+      data: [
+        { id: `${P}-obs-hijo`, alumnoId: m.hijo1, emisorId: m.secre, emisorRol: "secretario", fecha, texto: TEXTO_PRIVADO, categoria: "felicitacion" },
+        { id: `${P}-obs-ajena`, alumnoId: m.alumnoAjeno, emisorId: m.secre, emisorRol: "secretario", fecha, texto: "Texto de otra familia.", categoria: "academico" },
+      ],
+    });
+
+    // 1. La familia pregunta por las observaciones
+    await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Tomás tiene observaciones?"));
+    ok("la respuesta del modelo llega al chat", ultimo(CHAT_PADRE)?.texto, "Tomasav tiene una observación de felicitación, escrita por Secretaría.");
+    ok("…con un botón «Ver observación» (el id lo puso el servidor)", JSON.stringify(ultimo(CHAT_PADRE)?.botones), JSON.stringify([[{ texto: "Ver observación del 09/11 · felicitación", datos: `ob:${P}-obs-hijo` }]]));
+    const visto = JSON.stringify(llm.pedidos);
+    ok("el texto de la observación nunca viajó al modelo", si(visto.includes(TEXTO_PRIVADO)), "no");
+    ok("…ni el id de la observación", si(visto.includes(`${P}-obs-hijo`)), "no");
+    ok("…pero sí quién la escribió y de qué tipo", si(/Secretaría/.test(visto) && /felicitación/.test(visto)), "sí");
+    ok("el modelo trabajó con el canal de Telegram (sin pantallas ni tutoriales)", si(llm.pedidos[0]!.herramientas.some((h) => h.nombre === "navegar_a" || h.nombre === "mostrar_tutorial")), "no");
+
+    // 2. El botón muestra el texto, resuelto por el servidor
+    await servicio.procesarActualizacion(boton(CHAT_PADRE, `ob:${P}-obs-hijo`));
+    ok("«Ver observación» muestra el texto con autor, fecha y tipo", ultimo(CHAT_PADRE)?.texto, `Observación del 09/11 · felicitación\nPruebaav secre · Secretaría\n\n${TEXTO_PRIVADO}`);
+    await servicio.procesarActualizacion(boton(CHAT_PADRE, `ob:${P}-obs-ajena`));
+    ok("la observación de otra familia no se muestra aunque se conozca su id", ultimo(CHAT_PADRE)?.texto, TEXTOS.observacionNoDisponible);
+    await servicio.procesarActualizacion(boton(CHAT_PADRE, "ob:no-existe"));
+    ok("una que no existe tampoco", ultimo(CHAT_PADRE)?.texto, TEXTOS.observacionNoDisponible);
+
+    // 3. Otros roles: por ahora no
+    const pedidosAntes = llm.pedidos.length;
+    await servicio.procesarActualizacion(mensaje(CHAT_SECRE, "¿cuántos alumnos hay?"));
+    ok("la secretaría no entra al asistente por Telegram todavía", ultimo(CHAT_SECRE)?.texto, TEXTO_SOLO_FAMILIAS);
+    ok("…y no se le preguntó nada al modelo", llm.pedidos.length, pedidosAntes);
+    await servicio.procesarActualizacion(boton(CHAT_SECRE, `ob:${P}-obs-hijo`));
+    ok("…ni puede ver observaciones con un botón", ultimo(CHAT_SECRE)?.texto, TEXTOS.observacionNoDisponible);
+
+    // 4. Auditoría: claves, nunca ids ni textos
+    const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.padre, canal: "telegram", herramienta: { not: "uso_de_tokens" } } });
+    ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(","), "observaciones_del_alumno:ok");
+    ok("…sin ids ni texto de la observación", si(JSON.stringify(usos).includes(TEXTO_PRIVADO) || JSON.stringify(usos).includes(`${P}-obs`)), "no");
+  } finally {
+    await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
+    await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
+    await prisma.observacion.deleteMany({ where: { id: { startsWith: `${P}-obs` } } });
+    await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
+    await limpiarMundo(prisma);
+    await prisma.$disconnect();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

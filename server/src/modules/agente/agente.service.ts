@@ -60,6 +60,7 @@ export interface RespuestaDelAgente {
 
 export interface ConversacionAbierta {
   conversacionId: string;
+  ultimoMensajeEn: Date;
   mensajes: { autor: MensajeAgente["autor"]; texto: string }[];
 }
 
@@ -100,7 +101,7 @@ export class AgenteService {
     const ctx: ContextoDelAgente = { ...quien, alumnos: await this.clavesDe(quien, conversacion) };
 
     // Límite del sistema (solo la web: WhatsApp tiene el suyo): se avisa con amabilidad, sin gastar un pedido a los modelos.
-    if (this.llm && quien.canal === "web" && this.presupuesto && !this.presupuesto.haceLugar()) {
+    if (this.llm && quien.canal !== "whatsapp" && this.presupuesto && !this.presupuesto.haceLugar()) {
       await this.auditar(ctx, conversacion, { herramienta: "limite_del_sistema", argumentos: { tokensUsados: this.presupuesto.usados() }, resultado: "denegado", detalle: null, duracionMs: 0 });
       return { conversacionId: conversacion.id, respuesta: TEXTO_MUCHAS_CONSULTAS, acciones: [] };
     }
@@ -133,7 +134,7 @@ export class AgenteService {
 
   private async abierta(c: ConversacionAgente): Promise<ConversacionAbierta> {
     const mensajes = await this.repo.ultimosMensajes(c.id, MENSAJES_QUE_SE_MUESTRAN);
-    return { conversacionId: c.id, mensajes: mensajes.map((m) => ({ autor: m.autor, texto: m.texto })) };
+    return { conversacionId: c.id, ultimoMensajeEn: c.ultimoMensajeEn, mensajes: mensajes.map((m) => ({ autor: m.autor, texto: m.texto })) };
   }
 
   private async responder(ctx: ContextoDelAgente, conversacion: ConversacionAgente, historial: MensajeAgente[], pregunta: string, gasto: GastoDeLaPregunta): Promise<{ texto: string; modelo: string | null; acciones: AccionDelAgente[] }> {
@@ -209,7 +210,7 @@ export class AgenteService {
       const tokens = r.uso ? r.uso.entrada + r.uso.salida : TOKENS_SIN_MEDIR;
       gasto.tokens += tokens;
       gasto.llamadas += 1;
-      if (ctx.canal === "web") this.presupuesto?.registrar(tokens);
+      if (ctx.canal !== "whatsapp") this.presupuesto?.registrar(tokens);
       modelo = r.modelo ?? modelo;
       eslabon = r.eslabon ?? eslabon;
       if (r.llamadas.length === 0) {

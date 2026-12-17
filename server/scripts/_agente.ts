@@ -130,7 +130,7 @@ async function borrarLoDelAgente() {
     ok("asistencia: una ausencia justificada, con su motivo en la web", /"cantidadAusentesJustificadas":1.*"motivo":"Gripe"/.test(asis!), true);
     ok("evaluaciones: solo la publicada que falta", /"cantidadProximas":1.*Pruebaav publicado/.test(evs!) && !/borrador|pasada|oculta/.test(evs!), true);
     ok("notas: solo la de la evaluación publicada", /"cantidadNotas":1.*"nota":"8"/.test(notas!) && !/"nota":"3"|oculta/.test(notas!), true);
-    ok("observaciones del instituto", /felicitación.*Muy buen trabajo/.test(obs!), true);
+    ok("observaciones del instituto: tipo y autor, sin el texto (el modelo no lo ve)", /felicitación.*Pruebaav admin · Administración/.test(obs!) && !/Muy buen trabajo/.test(obs!), true);
     ok("info_instituto responde (aunque no haya nada cargado)", /^\{/.test(info!), true);
     ok("calendario del ciclo activo", /"primerDiaDeClases":"\d\d\/\d\d"/.test(cal!), true);
     const [ajenoAsis] = await herramientas(padre, [["asistencias_del_alumno", '{"alumno":"a3"}']]);

@@ -24,7 +24,7 @@ const misAlumnos: Herramienta = {
   nombre: "mis_alumnos",
   descripcion: "Alumnos a cargo del usuario, con su curso.",
   roles: ["padre"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(ctx, _args, lecturas) {
     const propios = await lecturas.alumnosDelResponsable(ctx.padreId ?? "");
@@ -43,7 +43,7 @@ const cuotasDelAlumno: Herramienta = {
   nombre: "cuotas_del_alumno",
   descripcion: "Cuotas de un alumno: cantidades por estado, total vencido y las últimas 6 (mes, estado, monto, vencimiento, pago).",
   roles: ["padre", "admin", "secretario"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
@@ -77,7 +77,7 @@ const horarioDelAlumno: Herramienta = {
   nombre: "horario_del_alumno",
   descripcion: "Curso actual de un alumno con días, horas y aula.",
   roles: ["padre", "admin", "secretario"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
@@ -144,7 +144,7 @@ const infoInstituto: Herramienta = {
   nombre: "info_instituto",
   descripcion: "Dirección, teléfono, horario de atención y email del instituto.",
   roles: TODOS,
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(_ctx, _args, lecturas) {
     const d = await lecturas.instituto();
@@ -170,7 +170,7 @@ const calendario: Herramienta = {
   nombre: "calendario",
   descripcion: "Calendario del ciclo lectivo: primer y último día de clases, recesos y feriados que faltan.",
   roles: TODOS,
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(_ctx, _args, lecturas) {
     const c = await lecturas.calendario();
@@ -198,7 +198,7 @@ const asistenciasDelAlumno: Herramienta = {
   nombre: "asistencias_del_alumno",
   descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias.",
   roles: ["padre"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
@@ -224,8 +224,8 @@ const asistenciasDelAlumno: Herramienta = {
         ultimasAusencias: ultimas.map((f) => ({
           fecha: formatearFecha(f.fecha),
           justificada: f.justificada,
-          // El motivo (texto libre del profesor) solo en la web: por WhatsApp no se manda.
-          ...(ctx.canal === "web" && f.motivo ? { motivo: f.motivo.slice(0, 120) } : {}),
+          // El motivo (texto libre del profesor) se da en la web y en Telegram; por WhatsApp no se manda.
+          ...(ctx.canal !== "whatsapp" && f.motivo ? { motivo: f.motivo.slice(0, 120) } : {}),
         })),
       },
     };
@@ -236,7 +236,7 @@ const evaluacionesDelAlumno: Herramienta = {
   nombre: "evaluaciones_del_alumno",
   descripcion: "Próximas evaluaciones publicadas del curso de un alumno.",
   roles: ["padre"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
@@ -261,7 +261,7 @@ const notasDelAlumno: Herramienta = {
   nombre: "notas_del_alumno",
   descripcion: "Notas publicadas de un alumno en su curso actual, con el promedio.",
   roles: ["padre"],
-  canales: ["web"],
+  canales: ["web", "telegram"],
   conAlumno: true,
   admiteTodos: true,
   async ejecutar(ctx, args, lecturas) {
@@ -284,25 +284,36 @@ const notasDelAlumno: Herramienta = {
   },
 };
 
-const CATEGORIAS: Record<string, string> = { academico: "académica", comportamiento: "de comportamiento", felicitacion: "felicitación", administrativo: "administrativa" };
+export const CATEGORIAS: Record<string, string> = { academico: "académica", comportamiento: "de comportamiento", felicitacion: "felicitación", administrativo: "administrativa" };
+const AREA_DEL_AUTOR: Record<string, string> = { admin: "Administración", secretario: "Secretaría", profesor: "Docente", padre: "Familia" };
+export const etiquetaDeAutor = (nombre: string, rol: string) => `${nombre} · ${AREA_DEL_AUTOR[rol] ?? "Instituto"}`;
 
+// Observaciones para el responsable: el modelo ve fecha, tipo y quién la escribió, nunca el texto (es texto libre y puede traer cualquier
+// cosa). El texto lo muestra el servidor: en Telegram con un botón «Ver observación» por cada una (acción `observaciones`, que el modelo
+// no ve) y en la web en el resumen del alumno.
 const observacionesDelAlumno: Herramienta = {
   nombre: "observaciones_del_alumno",
-  descripcion: "Últimas observaciones que el instituto escribió sobre un alumno.",
+  descripcion: "Últimas observaciones del instituto sobre un alumno: cuántas hay, fecha, tipo y quién la escribió (el texto no se da).",
   roles: ["padre"],
-  canales: ["web"],
+  canales: ["web", "telegram"],
   conAlumno: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     await alumnoPermitido(ctx, clave, lecturas);
     const todas = (await lecturas.observaciones(clave.id, { rol: ctx.rol, padreId: ctx.padreId })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+    const ultimas = todas.slice(0, 5);
+    const telegram = ctx.canal === "telegram";
+    // callback_data admite 64 bytes: un id que no entra no lleva botón.
+    const items = ultimas.filter((o) => `ob:${o.id}`.length <= 64).map((o) => ({ id: o.id, etiqueta: `Ver observación del ${formatearFecha(o.fecha)} · ${CATEGORIAS[o.categoria] ?? "otra"}` }));
     return {
       datos: {
         alumno: clave.clave,
         nombre: clave.nombreDePila,
         cantidadObservaciones: todas.length,
-        ultimas: todas.slice(0, 5).map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", texto: o.texto.slice(0, 300) })),
+        ultimas: ultimas.map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", de: etiquetaDeAutor(o.autor, o.autorRol) })),
+        nota: telegram ? "El texto no se da por acá: el usuario lo ve con los botones «Ver observación» que van debajo de tu respuesta." : "El texto no se da por acá: el usuario lo ve en el resumen de su hijo, en Inicio.",
       },
+      ...(telegram && items.length > 0 ? { acciones: [{ type: "observaciones" as const, items }] } : {}),
     };
   },
 };

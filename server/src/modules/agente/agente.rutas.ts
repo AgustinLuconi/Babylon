@@ -69,4 +69,8 @@ export function rutaDeDestino(rol: Rol, clave: string): string | null {
 // El legajo de un alumno (solo administración y secretaría; el alumno sale de las claves de la conversación).
 export const rutaDeLegajo = (alumnoId: string): string => `/alumnos/${encodeURIComponent(alumnoId)}`;
 
-export type AccionDelAgente = { type: "navigate"; path: string } | { type: "tutorial"; id: string };
+// `observaciones` es solo de Telegram: el servidor la convierte en botones «Ver observación» (el texto no pasa por el modelo).
+export type AccionDelAgente =
+  | { type: "navigate"; path: string }
+  | { type: "tutorial"; id: string }
+  | { type: "observaciones"; items: { id: string; etiqueta: string }[] };

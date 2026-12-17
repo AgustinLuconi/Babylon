@@ -42,7 +42,7 @@ function lecturas(extra: Partial<LecturasDelAgente> = {}): LecturasDelAgente & {
       { evaluacion: "Unit 3 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 10, 10)), nota: "8" },
       { evaluacion: "Unit 2 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 9, 10)), nota: "7" },
     ],
-    observaciones: async () => [{ fecha: new Date(Date.UTC(2026, 10, 9)), categoria: "felicitacion", texto: "Muy buen trabajo en clase." }],
+    observaciones: async () => [{ id: "ob-1", fecha: new Date(Date.UTC(2026, 10, 9)), categoria: "felicitacion", autor: "Lucía Peralta", autorRol: "secretario", texto: "Muy buen trabajo en clase." }],
     cursosDelProfesor: async (profesorId) => (profesorId === "pr-1" ? [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [{ diaSemana: "miercoles", horaInicio: "17:00", horaFin: "18:30" }] }] : []),
     cursosDelCicloActivo: async () => [
       { id: "cu-kids", nombre: "Kids 2", nivel: "Kids", horarios: [] },
@@ -280,7 +280,7 @@ describe("herramientas de la Fase 2b", () => {
     assert.deepEqual((await dato(PADRE, "calendario", "{}", { calendario: async () => null })).datos, { calendario: null });
   });
 
-  test("asistencias: cantidades, y el motivo de una ausencia solo por la web", async () => {
+  test("asistencias: cantidades, y el motivo de una ausencia (no por WhatsApp)", async () => {
     const web = (await dato(PADRE, "asistencias_del_alumno", '{"alumno":"a1"}')).datos;
     assert.equal(web.cantidadClasesRegistradas, 4);
     assert.equal(web.cantidadPresentes, 1);
@@ -305,7 +305,29 @@ describe("herramientas de la Fase 2b", () => {
     assert.equal(notas.promedio, "7,5");
     assert.deepEqual(notas.ultimasNotas[0], { evaluacion: "Unit 3 test", fecha: "10/11", nota: "8" });
     const obs = (await dato(PADRE, "observaciones_del_alumno", '{"alumno":"a1"}')).datos;
-    assert.deepEqual(obs.ultimas, [{ fecha: "09/11", tipo: "felicitación", texto: "Muy buen trabajo en clase." }]);
+    // Opción B: el modelo ve fecha, tipo y autor, nunca el texto.
+    assert.deepEqual(obs.ultimas, [{ fecha: "09/11", tipo: "felicitación", de: "Lucía Peralta · Secretaría" }]);
+    assert.doesNotMatch(JSON.stringify(obs), /Muy buen trabajo/);
+  });
+
+  test("observaciones por Telegram: un botón «Ver observación» por cada una, que el modelo no ve", async () => {
+    const r = (await dato({ ...PADRE, canal: "telegram" }, "observaciones_del_alumno", '{"alumno":"a1"}')).r;
+    assert.equal(r.resultado, "ok");
+    if (r.resultado !== "ok") return;
+    assert.deepEqual(r.acciones, [{ type: "observaciones", items: [{ id: "ob-1", etiqueta: "Ver observación del 09/11 · felicitación" }] }]);
+    assert.doesNotMatch(r.contenido, /ob-1|Muy buen trabajo/);
+    // En la web no hay botones: el texto se ve en el resumen del alumno.
+    const web = (await dato(PADRE, "observaciones_del_alumno", '{"alumno":"a1"}')).r;
+    assert.ok(web.resultado === "ok" && !web.acciones);
+  });
+
+  test("por Telegram: las herramientas de la familia (con notas y observaciones), sin pantallas ni tutoriales", () => {
+    assert.deepEqual(nombres({ ...PADRE, canal: "telegram" }), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario"]);
+  });
+
+  test("el motivo de una ausencia también se da por Telegram", async () => {
+    const tg = (await dato({ ...PADRE, canal: "telegram" }, "asistencias_del_alumno", '{"alumno":"a1"}')).datos;
+    assert.match(JSON.stringify(tg), /Gripe de Sofía/);
   });
 
   test("los datos de un alumno ajeno se niegan aunque la herramienta sea nueva", async () => {

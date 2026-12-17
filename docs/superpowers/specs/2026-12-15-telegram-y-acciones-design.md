@@ -418,3 +418,41 @@ Si preferís pasos más chicos, T3 se parte en T3a (canal + consultas del respon
 5. **Profesor → institución:** no existe un chat del profesor. Opciones: (a) extender Chats a profesores (nueva conversación por profesor, bandeja compartida, vistos…: es una funcionalidad nueva, no un detalle); (b) un aviso a administración y secretaría con el texto del profesor (aparece en la campana; sin conversación); (c) dejarlo afuera por ahora. Recomiendo (b) para empezar.
 6. **Acciones de administración por Telegram:** un teléfono perdido con Telegram abierto equivale a una sesión abierta. Recomiendo permitirlas con confirmación y los mismos topes, más un máximo de acciones confirmadas por día por cuenta (por ejemplo 30) y que la franja de las acciones sea la del instituto. ¿Aceptás eso o las acciones de administración quedan solo en la web?
 7. **Montos en el chat:** los de la deuda y los cobros aparecen al tocar el botón o al preguntar (no en el aviso). ¿Bien?
+
+---
+
+## 10. Decisiones de Agustín sobre la sección 9 (2026-12-18) y fases definitivas
+
+1. **Telegram sin cifrado de extremo a extremo:** aceptado. Notas, observaciones, montos y faltas pueden ir en el chat con el bot.
+2. **Gemini se queda en la cadena siempre**, también cuando la conversación ya consultó datos de alumnos.
+3. **Observaciones:** opción **B para responsables** (el modelo ve fecha, tipo y autor; el texto lo muestra el servidor con el botón «Ver observación») y opción **A para el profesor** sobre lo que él mismo escribió (T3b).
+4. **Motivo de una ausencia:** se muestra, tanto en el botón «Ver faltas» como cuando se lo preguntan al asistente (web y Telegram; por WhatsApp sigue sin mandarse).
+5. **Profesor → institución:** opción (c), queda afuera por ahora.
+6. **Acciones de administración por Telegram:** sí, con los topes del §7 y un máximo de **30 confirmaciones por día por cuenta**.
+7. **Montos:** no van en el aviso de deuda; se ven con «Ver detalle» o preguntándole al asistente.
+
+| Fase | Contenido |
+|---|---|
+| **T3a** (hecha, falta OK) | Asistente por Telegram (canal `telegram`) **solo para responsables** + consultas del responsable en web y Telegram + botón «Ver observación» |
+| **T3b** | Consultas del profesor, administración y secretaría; botones fijos de los avisos («Ver notas», «Ver detalle», «Ver faltas», «Ver observación», «Silenciar»); aviso de observación nueva por Telegram; observaciones con texto (A) para el profesor |
+| **T4** | Motor de propuestas (Confirmar/Cancelar) + acciones del responsable y del profesor (incl. «Ya pagué» y «Avisar el motivo») |
+| **T4b — voz** (diseño a presentar al llegar) | Mensajes de voz (ver 10.2) |
+| **T5** | Acciones de administración y secretaría (máximo 30 confirmaciones por día por cuenta en Telegram) |
+| **T6** | Webhook en el VPS y prueba real de punta a punta |
+
+### 10.1 T3a: lo que se hizo y cómo funciona
+
+- **Canal `telegram`** (`CanalAgente`; la columna `canal` de la base es texto: no hubo migración). Mismo `AgenteService`, mismas herramientas, mismo verificador y mismo control de calidad que la web (tope de 1.500 caracteres). El presupuesto de tokens por minuto del sistema (16.000) ahora cuenta web **y** Telegram (WhatsApp sigue aparte).
+- **Quién pregunta:** la cuenta vinculada al chat y el rol con el que trabaja ahí (`rolEfectivo`), nunca el mensaje. `AsistenteParaTelegram` (`agente/agente.telegram.ts`) implementa el puerto `AsistenteDeTelegram` (`telegram/telegram.asistente.ts`); `container.ts` lo conecta con `telegramService.conectarAsistente(...)`: telegram/ no conoce al agente. Otros roles reciben «Por ahora el asistente por Telegram es solo para familias…» y no llegan al modelo.
+- **Conversación:** se sigue la última del chat si tuvo movimiento en las últimas 2 horas; `/nueva` empieza otra. **Límite:** 20 preguntas cada 10 minutos por cuenta (en memoria) y 600 caracteres por pregunta; un mensaje sin texto (audio, foto) responde «Por ahora solo entiendo mensajes escritos». Si el asistente falla, el chat recibe un aviso corto (nunca el error ni la pregunta en el log).
+- **Herramientas del responsable por Telegram:** `mis_alumnos`, `cuotas_del_alumno` (con montos), `horario_del_alumno`, `asistencias_del_alumno` (con motivo), `evaluaciones_del_alumno`, `notas_del_alumno`, `observaciones_del_alumno`, `info_instituto`, `calendario`. No hay `navegar_a` ni `mostrar_tutorial` (no hay pantallas): el prompt manda a decir en qué sección de la app está lo que buscan. Los datos personales siguen sin existir para el modelo («No doy datos personales por Telegram… Datos personales en la app»).
+- **Observaciones (opción B):** la herramienta devuelve cantidad, fecha, tipo y autor («Lucía Peralta · Secretaría»), y `nota`. En Telegram suma una acción `observaciones` (que el modelo **no** ve) y el servidor la convierte en un botón «Ver observación del 09/11 · felicitación» por cada una (hasta 5; `callback_data` = `ob:<id>`, solo si entra en 64 bytes). Al tocarlo, `TelegramService` comprueba la cuenta y el rol del chat, y `ObservacionService.obtenerDeMiHijo` devuelve el texto solo si el alumno es de ese responsable (si no, «No pude mostrar esa observación»); el texto sale en un mensaje nuevo, sin pasar por el modelo. En la web no hay botones: el texto se ve en el resumen del alumno.
+- **Pruebas:** `server/tests/agente-telegram.test.ts` y `agente-herramientas.test.ts` (puras), `_telegram` (sección 17, con un asistente falso), `_telegram-asistente` (punta a punta contra la base con modelo y bot falsos) y `_agente` actualizada.
+
+### 10.2 Fase de voz (T4b): pedido, el diseño se presenta al llegar a ella
+
+- **Telegram:** el usuario manda un audio, el bot lo descarga, lo transcribe con Whisper de Groq (`whisper-large-v3-turbo`, plan gratuito: **hay que verificar límites y formatos aceptados en la documentación de Groq antes de diseñar**) y sigue igual que un mensaje escrito.
+- **Web:** botón de micrófono en el panel del asistente que graba y manda el audio por el mismo camino.
+- **Siempre antes de responder:** «🎤 Entendí: «…»» con la transcripción. Las acciones siguen exigiendo Confirmar/Cancelar.
+- **Límites pedidos:** audios de hasta 1 minuto, tope por usuario por día y **el audio no se guarda** después de transcribirlo.
+- A resolver en el diseño: el audio sale a un tercero (Groq) y puede traer datos personales dichos en voz (el filtro actual solo mira texto), por lo que la transcripción pasa por el mismo `PrivacidadLlmClient` antes de seguir; formato de los audios de Telegram (OGG/Opus) y de la grabación del navegador; qué hacer con un audio vacío o ininteligible.

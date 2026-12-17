@@ -1,6 +1,6 @@
 import type { Rol } from "../../core/ports";
 
-export type CanalAgente = "web" | "whatsapp";
+export type CanalAgente = "web" | "whatsapp" | "telegram";
 
 // Un alumno tal como lo ve el modelo: una clave corta ("a1") y el nombre de pila. El id real nunca sale del servidor.
 export interface AlumnoConClave {

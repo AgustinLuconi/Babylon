@@ -129,7 +129,7 @@ function sumasPosibles(montos: number[]): Set<number> {
 
 // Las respuestas son de 1 a 3 oraciones, salvo una lista (los alumnos de un curso: 20 nombres son ~300 caracteres): lo que pasa de
 // acá es un descontrol. En la web hay lugar para listas; por WhatsApp se pide más corto.
-export const MAX_CARACTERES_DE_RESPUESTA = { web: 1500, whatsapp: 700 } as const;
+export const MAX_CARACTERES_DE_RESPUESTA = { web: 1500, whatsapp: 700, telegram: 1500 } as const;
 
 // Palabras que en español rioplatense no aparecen (ni en un nombre de curso o alumno): dos distintas delatan una respuesta en inglés.
 const PALABRAS_EN_INGLES = new Set(["the", "should", "answer", "sorry", "apology", "looks", "please", "which", "would", "could", "have", "your", "with", "this", "that", "here", "there", "because", "however", "user", "assistant"]);

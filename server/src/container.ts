@@ -90,6 +90,7 @@ import { AgenteController } from "./modules/agente/agente.controller";
 import { LecturasConServices } from "./modules/agente/agente.lecturas";
 import { PrismaAgenteRepository } from "./modules/agente/agente.repository.prisma";
 import { AgenteService } from "./modules/agente/agente.service";
+import { AsistenteParaTelegram } from "./modules/agente/agente.telegram";
 import { PresupuestoDeTokens } from "./modules/agente/agente.presupuesto";
 import { enteroDeEntorno } from "./core/middlewares/limitesDePedidos";
 
@@ -216,6 +217,8 @@ const agenteService = new AgenteService(llm, agenteRepository, new LecturasConSe
   undefined,
   { presupuesto: new PresupuestoDeTokens(enteroDeEntorno("AGENTE_TOKENS_POR_MINUTO", 16_000, 1_000, 1_000_000)) },
 );
+// El bot de Telegram contesta consultas con el mismo asistente (canal `telegram`: el mismo verificador y las mismas herramientas de lectura).
+telegramService.conectarAsistente(new AsistenteParaTelegram(agenteService, padreService, observacionService));
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -255,6 +258,8 @@ export const container = {
   asistenciaService,
   calificacionService,
   observacionService,
+  // Expuesto para verificar el asistente de Telegram contra la base.
+  padreService,
   // Expuesto para la depuración diaria de sesiones y para verificar los flujos.
   usuarioService,
   configuracionController: new ConfiguracionController(configuracionService),

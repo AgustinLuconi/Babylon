@@ -37,7 +37,7 @@ export function leerComando(texto: string | undefined): { comando: string; argum
 }
 
 // Datos de los botones (la doc: 1 a 64 bytes). "c:<id del código>:si|no" confirma o cancela la conexión; "r:<rol>" elige el rol.
-export type BotonDelBot = { tipo: "conectar"; codigoId: string; acepta: boolean } | { tipo: "rol"; rol: Rol };
+export type BotonDelBot = { tipo: "conectar"; codigoId: string; acepta: boolean } | { tipo: "rol"; rol: Rol } | { tipo: "observacion"; id: string };
 
 const ROLES: Rol[] = ["admin", "secretario", "profesor", "padre"];
 
@@ -48,6 +48,8 @@ export function leerBoton(datos: string | undefined): BotonDelBot | null {
   if (!datos) return null;
   const c = /^c:([A-Za-z0-9-]{1,40}):(si|no)$/.exec(datos);
   if (c) return { tipo: "conectar", codigoId: c[1], acepta: c[2] === "si" };
+  const o = /^ob:([A-Za-z0-9_-]{1,60})$/.exec(datos);
+  if (o) return { tipo: "observacion", id: o[1] };
   const r = /^r:([a-z]+)$/.exec(datos);
   if (r && (ROLES as string[]).includes(r[1])) return { tipo: "rol", rol: r[1] as Rol };
   return null;

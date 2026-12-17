@@ -53,9 +53,12 @@ describe("comandos y botones", () => {
     assert.deepEqual(leerBoton(datosDeConectar(id, true)), { tipo: "conectar", codigoId: id, acepta: true });
     assert.deepEqual(leerBoton(datosDeConectar(id, false)), { tipo: "conectar", codigoId: id, acepta: false });
     assert.deepEqual(leerBoton("r:profesor"), { tipo: "rol", rol: "profesor" });
+    const obs = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    assert.ok(Buffer.byteLength(`ob:${obs}`) <= 64);
+    assert.deepEqual(leerBoton(`ob:${obs}`), { tipo: "observacion", id: obs });
   });
   test("un botón inventado no se acepta", () => {
-    for (const d of ["r:root", "c:x:quizas", "c::si", "algo", "", undefined]) assert.equal(leerBoton(d), null, String(d));
+    for (const d of ["r:root", "c:x:quizas", "c::si", "ob:", "ob:con espacio", `ob:${"x".repeat(61)}`, "algo", "", undefined]) assert.equal(leerBoton(d), null, String(d));
   });
 });
 
