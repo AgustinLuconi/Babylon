@@ -2,6 +2,8 @@
 // Uso (desde server/, con `pnpm dev` andando para que el bot reciba tu /start):
 //   pnpm exec tsx scripts/telegram-prueba-real.ts preparar       crea el mundo con las cuotas vencidas de Tomasav (y borra envíos viejos de prueba)
 //   pnpm exec tsx scripts/telegram-prueba-real.ts demo           como preparar, y además: una nota publicada y una observación de Tomasav, y 2 faltas de Lunaav (una justificada) — para probar al asistente (T3a)
+//   pnpm exec tsx scripts/telegram-prueba-real.ts t3b            como demo, e imprime las cuentas de prueba (padre, profesor, secretaría) y qué probar con cada una (T3b)
+//   pnpm exec tsx scripts/telegram-prueba-real.ts t3b-avisos     con el padre ya conectado: manda de una vez los avisos de deuda, faltas, notas y observación, cada uno con sus botones
 //   pnpm exec tsx scripts/telegram-prueba-real.ts avisar-deuda   enciende el aviso de deuda por Telegram, reabre la alerta de Tomasav y manda
 //   pnpm exec tsx scripts/telegram-prueba-real.ts notas          publica una evaluación con una nota de Tomasav y manda «Hay notas nuevas»
 //   pnpm exec tsx scripts/telegram-prueba-real.ts estado         muestra conexión, alertas y envíos de la prueba (sin chat ni token)
@@ -61,6 +63,48 @@ async function demo() {
   console.log(`Cargado: nota 8 en «Unit 3 test» y una observación (felicitación) de Tomasav; faltas de Lunaav el ${fmt(reciente)} y el ${fmt(anterior)} (esta con motivo, justificada).`);
 }
 
+async function t3b() {
+  await demo();
+  console.log(`
+Cuentas de prueba (contraseña ${CLAVE}):
+  Padre       ${email("padre")}     hijos: Tomasav (curso Pruebaav Kids) y Lunaav
+  Profesor    ${email("profe")}     dicta Pruebaav Kids (el curso de Tomasav). Su curso ajeno de prueba es «Pruebaav Multi», con Ajenoav: preguntale por él y tiene que negarse.
+  Secretaría  ${email("secre")}
+Cada cuenta conecta su Telegram desde Mi cuenta → Telegram. Un mismo chat solo puede estar con una cuenta a la vez (conectar otra desconecta la anterior, el bot avisa).
+Pasos: 1) conectá el PADRE y corré t3b-avisos; 2) probá los botones; 3) conectá el PROFESOR y la SECRETARÍA (de a una) y hacé preguntas; 4) limpiar.`);
+}
+
+// Con el padre conectado: abre las alertas de deuda (Tomasav) y de faltas (Lunaav, 3 seguidas), publica una nota nueva y una observación nueva, y manda todo.
+async function t3bAvisos() {
+  if (!(await conexionDelPadre())) throw new Error("El padre de prueba todavía no conectó Telegram (Mi cuenta → Telegram).");
+  const ajenas = await prisma.vinculoTelegram.count({ where: { NOT: { usuarioId: { startsWith: P } } } });
+  if (ajenas > 0) throw new Error(`Hay ${ajenas} cuenta(s) reales conectadas a Telegram: la revisión podría avisarles. Desconectalas un rato o avisame.`);
+  const { container } = await import("../src/container");
+  const profe = `${P}-profe`;
+  await borrarEnviosDePrueba();
+  // Una tercera falta de Lunaav (la clase anterior a las dos de demo) para llegar a las 3 seguidas de la regla.
+  const previas = await prisma.asistencia.findMany({ where: { alumnoId: `${P}-hijo2`, estado: "ausente" }, select: { fecha: true }, orderBy: { fecha: "asc" } });
+  if (previas.length === 0) throw new Error("Corré primero el comando t3b.");
+  if (previas.length < 3) {
+    const d = new Date(previas[0]!.fecha);
+    do d.setUTCDate(d.getUTCDate() - 1);
+    while (d.getUTCDay() !== 2 && d.getUTCDay() !== 4);
+    await prisma.asistencia.create({ data: { id: `${P}-asis-3`, alumnoId: `${P}-hijo2`, cursoId: `${P}-curso`, fecha: d, estado: "ausente", justificada: false } });
+  }
+  await prisma.alertaAutomatica.updateMany({ where: { alumnoId: { in: [`${P}-hijo1`, `${P}-hijo2`] }, resueltaEn: null }, data: { resueltaEn: new Date(), motivoCierre: "ya-no-corresponde" } });
+  await container.automatizacionService.actualizar(REGLA, { activa: true, avisarPorTelegram: true });
+  await container.automatizacionService.actualizar("inasistencias_seguidas", { activa: true, avisarPorTelegram: true });
+  await container.automatizacionService.evaluarTodas();
+  const hoy = new Date();
+  const ev = await container.calificacionService.crearEvaluacion({ cursoId: `${P}-curso`, nombre: "Pruebaav · Unit 4 test", tipo: "examen", fecha: new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate())), periodo: "noviembre" } as never, profe);
+  await container.calificacionService.publicarEvaluacion(ev.id, profe);
+  await container.calificacionService.cargarCalificaciones(ev.id, { notas: [{ alumnoId: `${P}-hijo1`, nota: "9" }, { alumnoId: `${P}-hijo2`, nota: "7" }] } as never, profe);
+  await container.observacionService.crearObservacion({ alumnoId: `${P}-hijo1`, categoria: "academico", texto: "Tomás terminó el trabajo práctico antes que el resto y lo explicó muy bien." }, profe, "profesor");
+  const enviados = await container.avisosTelegramService.enviarPendientes();
+  console.log(`Envíos hechos ahora: ${enviados}. Mirá tu Telegram: cada aviso trae sus botones (notas, detalle, faltas, observación, silenciar).`);
+  await estado();
+}
+
 async function avisarDeuda() {
   if (!(await conexionDelPadre())) throw new Error("El padre de prueba todavía no conectó Telegram (Mi cuenta → Telegram).");
   const ajenas = await prisma.vinculoTelegram.count({ where: { NOT: { usuarioId: { startsWith: P } } } });
@@ -112,7 +156,7 @@ async function limpiar() {
   console.log("Aviso por Telegram apagado y mundo de prueba borrado.");
 }
 
-const acciones: Record<string, () => Promise<void>> = { preparar, demo, "avisar-deuda": avisarDeuda, notas, estado, limpiar };
+const acciones: Record<string, () => Promise<void>> = { preparar, demo, t3b, "t3b-avisos": t3bAvisos, "avisar-deuda": avisarDeuda, notas, estado, limpiar };
 const accion = acciones[process.argv[2] ?? ""];
 if (!accion) {
   console.error(`Uso: ${Object.keys(acciones).join(" | ")}`);
