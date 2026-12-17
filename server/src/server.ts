@@ -3,6 +3,7 @@
 // Express 4; el paquete además dejó de funcionar en Express 5, porque
 // parcheaba un archivo interno — express/lib/router/layer — que cambió de
 // lugar en la v5).
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import express from "express";
 import cors from "cors";
 import { config } from "./core/config";
@@ -37,6 +38,10 @@ import { iniciarTelegram } from "./modules/telegram/telegram.scheduler";
 import { agenteRoutes } from "./modules/agente/agente.routes";
 import { iniciarLimpiezaDelAgente } from "./modules/agente/agente.scheduler";
 import { whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.webhook.routes";
+
+// Node prueba IPv6 e IPv4 a la vez y da solo 250 ms a cada intento: con una conexión lenta (Telegram tarda ~2 s en conectar desde
+// esta red) todos los intentos se cortan y fetch falla con ETIMEDOUT aunque la red ande. Se le da más margen.
+setDefaultAutoSelectFamilyAttemptTimeout(5000);
 
 const app = express();
 

@@ -106,8 +106,10 @@ export class ClienteTelegramHttp implements ClienteTelegram {
         signal: senal ? AbortSignal.any([senal, AbortSignal.timeout(esperaMs)]) : AbortSignal.timeout(esperaMs),
       });
     } catch (error) {
+      // "fetch failed" no dice nada: el código de la causa (ETIMEDOUT, ENOTFOUND…) sí. Nunca lleva la dirección ni el token.
       const nombre = error instanceof Error ? error.name : "error";
-      return { ok: false, motivo: `${metodo}: sin respuesta (${nombre})` };
+      const causa = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
+      return { ok: false, motivo: `${metodo}: sin respuesta (${nombre}${typeof causa === "string" ? ` ${causa}` : ""})` };
     }
     let datos: RespuestaApi<T>;
     try {
