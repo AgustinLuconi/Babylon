@@ -130,6 +130,9 @@ export interface Herramienta {
   canales: CanalAgente[];
   // Lleva el argumento `alumno` (una de las claves del contexto). Sin claves en el contexto, la herramienta no se ofrece.
   conAlumno: boolean;
+  // Para el personal se ofrece `consultar_alumno` (que las usa por dentro): ofrecerle además cada una duplicaría ~700 tokens en cada
+  // pedido. Un responsable sí las usa de a una.
+  soloParaResponsables?: boolean;
   // Un responsable con más de un alumno puede pedir `alumno: "todos"`: la herramienta corre para cada uno y devuelve una entrada por
   // alumno (así "¿cuánto debo?" nunca mira solo a uno de los hijos).
   admiteTodos?: boolean;
@@ -154,7 +157,7 @@ export interface ResultadoDeEjecucion {
 // Las que corresponden a este rol y canal, y que se pueden usar con lo que hay en el contexto. Solo esas se le mandan al
 // modelo: una que no está acá, si el modelo la pide igual, se rechaza (`denegado`).
 export function herramientasDisponibles(catalogo: Herramienta[], ctx: ContextoDelAgente): Herramienta[] {
-  return catalogo.filter((h) => h.roles.includes(ctx.rol) && h.canales.includes(ctx.canal) && (!h.conAlumno || ctx.alumnos.length > 0));
+  return catalogo.filter((h) => h.roles.includes(ctx.rol) && h.canales.includes(ctx.canal) && (!h.conAlumno || ctx.alumnos.length > 0) && !(h.soloParaResponsables && ctx.rol !== "padre"));
 }
 
 export function definicionParaElModelo(h: Herramienta, ctx: ContextoDelAgente): HerramientaLlm {

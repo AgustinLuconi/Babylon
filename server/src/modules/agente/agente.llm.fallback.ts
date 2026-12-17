@@ -7,7 +7,9 @@ export interface OpcionesFallback {
   maxEnfriamientoMs?: number;
   ahora?: () => number;
   // Para dejar registro de cada cambio de proveedor sin atar esto a un logger.
-  alCambiar?: (proveedor: string, motivo: MotivoLlm) => void;
+  alCambiar?: (proveedor: string, motivo: MotivoLlm, detalle: string) => void;
+  // Un eslabón que ni se intenta (en espera o con la respuesta descartada en esta pregunta).
+  alSaltear?: (proveedor: string, porque: string) => void;
 }
 
 // Prueba los clientes en orden. Ante un error transitorio (límite, error del servidor, tiempo agotado, red) enfría ese cliente
@@ -36,8 +38,15 @@ export class FallbackLlmClient implements LlmClient {
     let ultimo: LlmNoDisponibleError | null = null;
     for (const cliente of this.clientes) {
       // Un eslabón salteado (el verificador descartó lo que inventó en esta pregunta) no se enfría: en la próxima vale.
-      if (opciones?.saltear?.has(cliente.nombre)) continue;
-      if ((this.enfriadoHasta.get(cliente) ?? 0) > this.ahora()) continue;
+      if (opciones?.saltear?.has(cliente.nombre)) {
+        this.opciones.alSaltear?.(cliente.nombre, "su respuesta ya se descartó en esta pregunta");
+        continue;
+      }
+      const hasta = this.enfriadoHasta.get(cliente) ?? 0;
+      if (hasta > this.ahora()) {
+        this.opciones.alSaltear?.(cliente.nombre, `en espera ${Math.ceil((hasta - this.ahora()) / 1000)} s más`);
+        continue;
+      }
       try {
         const respuesta = await cliente.chat(mensajes, herramientas, opciones);
         this.enfriadoHasta.delete(cliente);
@@ -46,14 +55,14 @@ export class FallbackLlmClient implements LlmClient {
         // Un pedido que un proveedor rechaza (400: p. ej. el modelo pidió una herramienta que no existe) puede salir bien con otro
         // modelo: se prueba el siguiente sin enfriar a este (la próxima pregunta es otra). Las credenciales rotas sí se propagan.
         if (error instanceof LlmNoDisponibleError && error.motivo === "pedido") {
-          this.opciones.alCambiar?.(cliente.nombre, error.motivo);
+          this.opciones.alCambiar?.(cliente.nombre, error.motivo, error.message);
           ultimo = error;
           continue;
         }
         if (!esTransitorio(error)) throw error;
         const espera = Math.min(error.esperarMs ?? this.enfriamientoMs, this.maxEnfriamientoMs);
         this.enfriadoHasta.set(cliente, this.ahora() + espera);
-        this.opciones.alCambiar?.(cliente.nombre, error.motivo);
+        this.opciones.alCambiar?.(cliente.nombre, error.motivo, error.message);
         ultimo = error;
       }
     }

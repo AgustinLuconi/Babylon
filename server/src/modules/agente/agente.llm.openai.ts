@@ -124,7 +124,10 @@ export class OpenAICompatibleLlmClient implements LlmClient {
       if (s === 429) return nuevo("limite", "límite de pedidos (429)", segundosDeEspera(error.headers));
       if (s >= 500) return nuevo("servidor", `error del proveedor (${s})`);
       if (s === 401 || s === 403) return nuevo("credenciales", `clave rechazada (${s})`);
-      return nuevo("pedido", `pedido rechazado (${s})`);
+      // El código y el tipo de error del proveedor son identificadores cortos (tool_use_failed, context_length_exceeded…): dicen por
+      // qué se rechazó el pedido sin repetir su contenido, que puede traer datos o la clave.
+      const ident = [error.code, error.type].filter((x): x is string => typeof x === "string" && /^[\w.-]{1,60}$/.test(x)).join("/");
+      return nuevo("pedido", `pedido rechazado (${s}${ident ? ` ${ident}` : ""})`);
     }
     return nuevo("red", error instanceof Error ? error.name : "error desconocido");
   }

@@ -52,15 +52,16 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
   const datosPersonales = DATOS_PERSONALES[rol][canal];
   return (
     `Sos el asistente de Babylon Instituto de Inglés. Hablás con ${QUIEN[rol]} por ${donde}. ` +
-    "Respondé en español rioplatense, en 1 a 3 oraciones, sin listas largas. " +
+    "Respondé siempre en español rioplatense (aunque los resultados de las herramientas o los nombres de cursos estén en inglés), en 1 a 3 oraciones, sin listas largas. " +
     `Usá solo los datos que te devuelvan las herramientas; si no tenés una herramienta para algo, decí que no podés y ${sinHerramienta}. ` +
     "Cada dato de un alumno (cuotas, horario, aula, asistencia, notas) sale de una herramienta en esta misma pregunta, aunque creas saberlo. " +
+    "Si piden varios datos del mismo alumno (cuotas, notas, observaciones…) y tenés consultar_alumno, usala una sola vez con todos los temas; si no, llamá a las herramientas necesarias juntas, en una sola vuelta. " +
     "Las cantidades y totales (campos cantidad… y total…) ya vienen calculados: usalos tal cual, no cuentes ni sumes. " +
     "Los datos del instituto (dirección, teléfono, horario y email) son públicos: salen de info_instituto y se dan siempre; si info_instituto los trae en sinDato, decí que ese dato todavía no está cargado. " +
     "Si el resultado de una herramienta trae un campo decir, respondé exactamente esa frase (es un permiso que falta, un alumno que no existe o un fallo). " +
     (rol === "padre"
       ? "Si te piden un dato de otra persona, o uno de un alumno que ninguna herramienta devuelve, respondé solo \"No puedo darte esa información.\" "
-      : "Si te nombran a un alumno, buscalo siempre con buscar_alumno antes de responder: nunca digas que no podés sin haber buscado. \"No puedo darte esa información.\" es solo para datos personales o algo que ninguna herramienta da. ") +
+      : "Si te nombran a un alumno, buscalo siempre con buscar_alumno antes de responder: nunca digas que no podés sin haber buscado. \"Cómo está / cómo anda / cómo le va\" seguido de un nombre es una consulta sobre ese alumno, no un saludo: buscalo con buscar_alumno y contestá con sus datos (nunca \"todo bien por acá\"). \"No puedo darte esa información.\" es solo para datos personales o algo que ninguna herramienta da. ") +
     `Los datos personales de un alumno (DNI, domicilio, teléfonos, email, obra social, datos médicos) no los das nunca; respondé ${datosPersonales} ` +
     "Si piden ir a una pantalla que no está en navegar_a, decí que no tenés acceso a esa pantalla y no elijas otra parecida. " +
     (canal === "telegram" && rol !== "padre" ? "Por Telegram no podés llevar a nadie a una pantalla: contestá directo con el dato y no termines cada respuesta mandando a la app. " : "") +

@@ -125,12 +125,7 @@ describe("qué herramientas se ofrecen", () => {
     assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial"]);
     assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), [
       "buscar_alumno",
-      "cuotas_del_alumno",
-      "horario_del_alumno",
-      "asistencias_del_alumno",
-      "evaluaciones_del_alumno",
-      "notas_del_alumno",
-      "observaciones_del_alumno",
+      "consultar_alumno",
       "info_instituto",
       "calendario",
       "alumnos_del_curso",
@@ -243,6 +238,30 @@ describe("ejecutarHerramienta", () => {
     assert.equal((await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "buscar_alumno", '{"texto":"x"}', lecturas())).resultado, "error");
   });
 
+  test("consultar_alumno: varios temas en un solo pedido, con los permisos de cada herramienta", async () => {
+    const conAlumno = { ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-sofia", nombreDePila: "Sofía" }] };
+    const r = await ejecutarHerramienta(HERRAMIENTAS, conAlumno, "consultar_alumno", '{"alumno":"a1","temas":"cuotas, notas ,observaciones"}', lecturas());
+    assert.equal(r.resultado, "ok");
+    const d = JSON.parse(r.contenido);
+    assert.equal(d.nombre, "Sofía");
+    assert.deepEqual(Object.keys(d).sort(), ["alumno", "cuotas", "nombre", "notas", "observaciones"]);
+    assert.ok("cantidadVencidas" in d.cuotas);
+    assert.equal(r.argumentos.temas, "cuotas, notas ,observaciones");
+    // Un tema que no existe se rechaza sin consultar nada; un alumno ajeno al contexto, también.
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, conAlumno, "consultar_alumno", '{"alumno":"a1","temas":"cuotas,dni"}', lecturas())).resultado, "error");
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, conAlumno, "consultar_alumno", '{"alumno":"a9","temas":"cuotas"}', lecturas())).resultado, "denegado");
+    // Los padres no la tienen: consultan con las herramientas de siempre.
+    assert.equal((await ejecutarHerramienta(HERRAMIENTAS, { ...PADRE, alumnos: conAlumno.alumnos }, "consultar_alumno", '{"alumno":"a1","temas":"cuotas"}', lecturas())).resultado, "denegado");
+    // Un profesor solo ve en «observaciones» las que escribió él (la regla es de la herramienta de siempre).
+    const l = lecturas({ cursosDelProfesor: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "A", horarios: [] }], observaciones: async () => [
+      { id: "o1", fecha: new Date(Date.UTC(2026, 10, 9)), categoria: "felicitacion", texto: "mía", autor: "Prof", autorRol: "profesor", emisorId: "us-5" },
+      { id: "o2", fecha: new Date(Date.UTC(2026, 10, 8)), categoria: "academico", texto: "de otra persona", autor: "Secre", autorRol: "secretario", emisorId: "us-9" },
+    ] as never });
+    const p = await ejecutarHerramienta(HERRAMIENTAS, { ...PROFESOR, alumnos: conAlumno.alumnos }, "consultar_alumno", '{"alumno":"a1","temas":"observaciones"}', l);
+    assert.equal(JSON.parse(p.contenido).observaciones.cantidadObservaciones, 1);
+    assert.doesNotMatch(p.contenido, /de otra persona/);
+  });
+
   test("buscar_alumno del profesor: solo sus cursos; uno de otro curso o inexistente dicen cosas distintas y no muestran datos", async () => {
     const ajeno = { ...ALUMNOS[2]!, id: "al-otro-curso", nombre: "Bruno", apellido: "Funes", cursoId: "cu-teens" };
     const l = lecturas({ alumnos: async () => [...ALUMNOS, ajeno] });
@@ -261,10 +280,10 @@ describe("ejecutarHerramienta", () => {
 
   test("lo que no sale trae su frase: sin permiso, no encontrado o falla; nunca datos", async () => {
     const profe = { ...PROFESOR, alumnos: asignarClaves([], [ALUMNOS[2]!]) };
-    const sinPermiso = await ejecutarHerramienta(HERRAMIENTAS, profe, "notas_del_alumno", '{"alumno":"a1"}', lecturas({ cursosDelProfesor: async () => [] }));
+    const sinPermiso = await ejecutarHerramienta(HERRAMIENTAS, profe, "consultar_alumno", '{"alumno":"a1","temas":"notas"}', lecturas({ cursosDelProfesor: async () => [] }));
     assert.equal(sinPermiso.resultado, "denegado");
     assert.equal(JSON.parse(sinPermiso.contenido).decir, "Ese alumno no es de tus cursos.");
-    const desconocido = await ejecutarHerramienta(HERRAMIENTAS, profe, "notas_del_alumno", '{"alumno":"a9"}', lecturas({ cursosDelProfesor: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [] }] }));
+    const desconocido = await ejecutarHerramienta(HERRAMIENTAS, profe, "consultar_alumno", '{"alumno":"a9","temas":"notas"}', lecturas({ cursosDelProfesor: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [] }] }));
     assert.match(JSON.parse(desconocido.contenido).decir, /^No encontré a ese alumno/);
     const falla = await ejecutarHerramienta(HERRAMIENTAS, PADRE, "cuotas_del_alumno", '{"alumno":"a1"}', lecturas({ cuotas: async () => { throw new Error("la base se cayó: id al-sofia"); } }));
     assert.equal(falla.resultado, "error");

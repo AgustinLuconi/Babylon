@@ -64,7 +64,11 @@ function clienteSegun(e: EntornoLlm): LlmClient | null {
               ...opcionesDeProveedor(c.proveedor, c.model),
             }),
         ),
-        { alCambiar: (proveedor, motivo) => console.warn(`[agente] ${proveedor} no disponible (${motivo}): se prueba el siguiente`) },
+        {
+          // Cada intento queda en el registro con su motivo (el detalle ya es el mensaje propio, sin datos ni clave).
+          alCambiar: (proveedor, motivo, detalle) => console.warn(`[agente] ${proveedor} no disponible (${motivo}) → ${detalle}: se prueba el siguiente`),
+          alSaltear: (proveedor, porque) => console.warn(`[agente] ${proveedor} salteado: ${porque}`),
+        },
       );
   }
 }

@@ -46,6 +46,7 @@ const misAlumnos: Herramienta = {
 
 const cuotasDelAlumno: Herramienta = {
   nombre: "cuotas_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Cuotas de un alumno: cantidades por estado, total vencido (lo que se debe), total pendiente (todavía no venció) y las últimas 6 (mes, estado, monto, vencimiento, pago).",
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
@@ -82,6 +83,7 @@ const cuotasDelAlumno: Herramienta = {
 
 const horarioDelAlumno: Herramienta = {
   nombre: "horario_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Curso actual de un alumno con días, horas y aula.",
   roles: ["padre", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
@@ -211,6 +213,7 @@ const calendario: Herramienta = {
 
 const asistenciasDelAlumno: Herramienta = {
   nombre: "asistencias_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias con su fecha, si fue justificada y el motivo (por qué faltó).",
   roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
@@ -249,6 +252,7 @@ const asistenciasDelAlumno: Herramienta = {
 
 const evaluacionesDelAlumno: Herramienta = {
   nombre: "evaluaciones_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Próximas evaluaciones publicadas del curso de un alumno.",
   roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
@@ -274,6 +278,7 @@ const evaluacionesDelAlumno: Herramienta = {
 
 const notasDelAlumno: Herramienta = {
   nombre: "notas_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Notas publicadas de un alumno en su curso actual, con el promedio.",
   roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "telegram"],
@@ -308,6 +313,7 @@ export const etiquetaDeAutor = (nombre: string, rol: string) => `${nombre} · ${
 // no ve) y en la web en el resumen del alumno.
 const observacionesDelAlumno: Herramienta = {
   nombre: "observaciones_del_alumno",
+  soloParaResponsables: true,
   descripcion: "Observaciones sobre un alumno: cuántas hay, fecha, tipo y quién la escribió. A una familia no se le da el texto; al personal sí (un profesor, solo de las suyas).",
   roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "telegram"],
@@ -348,9 +354,54 @@ const observacionesDelAlumno: Herramienta = {
   },
 };
 
+// Varios temas de un mismo alumno en un solo pedido (solo el personal). Los modelos chicos piden las herramientas de a una, y cada
+// vuelta vuelve a mandar el prompt y todas las definiciones (~1.700 tokens): «cuotas, notas y observaciones de X» eran 5 llamadas y
+// pasaban el cupo de Groq. Con esta, buscar + consultar + responder son 3. Cada tema es la misma herramienta de siempre (mismos
+// permisos y mismas reglas: un profesor solo ve las observaciones que escribió), así que no hay un camino nuevo a los datos.
+const TEMAS: Record<string, Herramienta> = {
+  cuotas: cuotasDelAlumno,
+  notas: notasDelAlumno,
+  observaciones: observacionesDelAlumno,
+  asistencia: asistenciasDelAlumno,
+  evaluaciones: evaluacionesDelAlumno,
+  horario: horarioDelAlumno,
+};
+const consultarAlumno: Herramienta = {
+  nombre: "consultar_alumno",
+  descripcion: "Varios datos de un alumno juntos. temas: lista separada por comas con cuotas, notas, observaciones, asistencia, evaluaciones y/o horario.",
+  roles: ["admin", "secretario", "profesor"],
+  canales: ["web", "telegram"],
+  conAlumno: true,
+  parametros: { temas: { type: "string", description: "Ej.: cuotas,notas,observaciones" } },
+  validar(args) {
+    const lista = String(args.temas ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+    if (lista.length === 0 || lista.length > 6) return "Indicá de 1 a 6 temas.";
+    const raro = lista.find((t) => !TEMAS[t]);
+    return raro ? `Tema desconocido: ${raro.slice(0, 20)}.` : null;
+  },
+  async ejecutar(ctx, args, lecturas) {
+    const clave = args.alumno!;
+    const temas = [...new Set(String(args.temas).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+    const datos: Record<string, unknown> = { alumno: clave.clave, nombre: clave.nombreDePila };
+    for (const tema of temas) {
+      const h = TEMAS[tema]!;
+      // Un tema que este rol o canal no tiene no se consulta: se dice, no se esquiva el permiso de la herramienta.
+      if (!h.roles.includes(ctx.rol) || !h.canales.includes(ctx.canal)) {
+        datos[tema] = { error: "Ese tema no está disponible para vos." };
+        continue;
+      }
+      const r = await h.ejecutar(ctx, args, lecturas);
+      const { alumno: _a, nombre: _n, ...resto } = (r.datos ?? {}) as Record<string, unknown>;
+      datos[tema] = resto;
+    }
+    return { datos };
+  },
+};
+
 export const HERRAMIENTAS: Herramienta[] = [
   misAlumnos,
   buscarAlumno,
+  consultarAlumno,
   cuotasDelAlumno,
   horarioDelAlumno,
   asistenciasDelAlumno,

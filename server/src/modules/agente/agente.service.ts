@@ -21,6 +21,9 @@ export const TEXTO_MUCHAS_CONSULTAS = "Hay muchas consultas en este momento, pro
 export const TEXTO_NO_DISPONIBLE = "El asistente no está disponible en este momento.";
 // Un dato personal (DNI, domicilio, teléfono, email, datos médicos): lo único que de verdad no se da.
 const PIDE_DATOS_PERSONALES = /\b(dni|documento|domicilio|direcci[oó]n|tel[eé]fono|celular|e-?mail|obra social|m[eé]dic)/i;
+// «cómo está / cómo anda / cómo le va» + un nombre: es una consulta sobre esa persona, no un saludo. (Con y sin tildes, en cualquier
+// mayúscula; la palabra que sigue no puede ser un artículo ni «vos/usted».)
+const PREGUNTA_COMO_ESTA = /(?<![\p{L}])c[oó]mo\s+(?:est[aá]|anda|le\s+va(?:\s+a)?|viene|va)\s+(?!(?:el|la|los|las|vos|usted|todo|todos|todo)(?![\p{L}]))\p{L}{3,}/iu;
 export const TEXTO_NO_PUDE = "No pude responder ahora, probá de nuevo.";
 export const TEXTO_NO_PUEDO = "No puedo darte esa información.";
 export const HERRAMIENTA_VERIFICADOR = "verificador_de_respuesta";
@@ -86,7 +89,9 @@ export class AgenteService {
     private readonly catalogo: Herramienta[] = HERRAMIENTAS,
     opciones: OpcionesDelAgente = {},
   ) {
-    this.maxVueltas = opciones.maxVueltas ?? 4;
+    // Buscar al alumno + una herramienta por tema pedido (cuotas, notas y observaciones = 3) + la respuesta: con 4 vueltas un modelo que
+    // pide las herramientas de a una se quedaba sin lugar para contestar.
+    this.maxVueltas = opciones.maxVueltas ?? 6;
     this.tiempoTotalMs = opciones.tiempoTotalMs ?? 25_000;
     // Las respuestas son de 1 a 3 oraciones. Los modelos que razonan antes de contestar (gpt-oss) tienen un piso propio.
     this.maxTokens = opciones.maxTokens ?? 300;
@@ -178,7 +183,8 @@ export class AgenteService {
           detalle: motivo,
           duracionMs: 0,
         });
-        console.warn(`[agente] respuesta descartada de ${eslabon}: ${motivo}`);
+        // En el registro local también va cuál fue el dato sin respaldo (un monto, una cantidad, una fecha: nunca un dato personal).
+        console.warn(`[agente] respuesta descartada de ${eslabon}: ${motivo}${v && !v.ok ? ` [${v.sinRespaldo.map((d) => `${d.tipo} ${d.valor}`).join(", ")}]` : ""}`);
         if (saltear.has(eslabon)) break; // un cliente que no informa su eslabón: no hay a quién más preguntarle
         saltear.add(eslabon);
       }
@@ -231,7 +237,9 @@ export class AgenteService {
         const personalQueSeRindio = ctx.rol !== "padre" && (r.texto ?? "").includes(TEXTO_NO_PUEDO) && !PIDE_DATOS_PERSONALES.test(pregunta);
         const seNego = (r.texto ?? "").includes(INICIO_DATOS_PERSONALES) || ((r.texto ?? "").includes(TEXTO_NO_PUEDO) && !seguimientoSinConsultar && !personalQueSeRindio);
         const sinConsultar = respaldo.length === 0 && !obligoHerramienta && !seNego && disponibles.length > 0;
-        if (sinConsultar && (personalQueSeRindio || pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila)))) {
+        // Para el personal «¿cómo está Tomás?» no es un saludo: nombra a un alumno y se busca, conteste lo que conteste el modelo.
+        const preguntaPorUnNombre = ctx.rol !== "padre" && PREGUNTA_COMO_ESTA.test(pregunta) && !PIDE_DATOS_PERSONALES.test(pregunta);
+        if (sinConsultar && (personalQueSeRindio || preguntaPorUnNombre || pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila)))) {
           obligoHerramienta = true;
           continue;
         }

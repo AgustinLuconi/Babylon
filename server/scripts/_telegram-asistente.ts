@@ -98,7 +98,7 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     // 3. Secretaría por Telegram: consulta como en la web (busca al alumno y ve el texto de la observación, sin botones: es del personal)
     const llmStaff = new FakeLlmClient([
       pide("buscar_alumno", '{"texto":"Tomasav"}'),
-      pide("observaciones_del_alumno", '{"alumno":"a1"}', "ll2"),
+      pide("consultar_alumno", '{"alumno":"a1","temas":"observaciones"}', "ll2"),
       texto("Tomasav tiene una observación de felicitación: Pruebaav secre · Secretaría."),
     ]);
     servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmStaff, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
@@ -157,7 +157,7 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
 
     // 4. Auditoría: claves, nunca ids ni textos
     const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.padre, canal: "telegram", herramienta: { not: "uso_de_tokens" } } });
-    ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(","), "observaciones_del_alumno:ok,asistencias_del_alumno:ok");
+    ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).sort().join(","), "asistencias_del_alumno:ok,observaciones_del_alumno:ok");
     ok("…sin ids ni texto de la observación", si(JSON.stringify(usos).includes(TEXTO_PRIVADO) || JSON.stringify(usos).includes(`${P}-obs`)), "no");
   } finally {
     await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`, `${P}-profe`] } } });

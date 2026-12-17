@@ -157,7 +157,7 @@ describe("AgenteService.conversar", () => {
     const { servicio } = armar(llm);
     const r = await servicio.conversar(PADRE, { mensaje: "hola" });
     assert.equal(r.respuesta, TEXTO_NO_PUDE);
-    assert.equal(llm.pedidos.length, 4);
+    assert.equal(llm.pedidos.length, 6);
   });
 
   test("proveedores caídos: el texto de no disponible", async () => {
@@ -192,16 +192,16 @@ describe("AgenteService.conversar", () => {
   test("instituto: busca, usa la clave en la misma pregunta y la conserva para la siguiente", async () => {
     const llm = new FakeLlmClient([
       pide("buscar_alumno", '{"texto":"lucia gomez"}'),
-      pide("cuotas_del_alumno", '{"alumno":"a1"}', "ll2"),
+      pide("consultar_alumno", '{"alumno":"a1","temas":"cuotas"}', "ll2"),
       texto("Lucía G. debe noviembre."),
-      pide("horario_del_alumno", '{"alumno":"a1"}', "ll3"),
+      pide("consultar_alumno", '{"alumno":"a1","temas":"horario"}', "ll3"),
       texto("Cursa los martes."),
     ]);
     const { repo, servicio } = armar(llm);
     const { conversacionId } = await servicio.conversar(SECRETARIA, { mensaje: "¿Lucía Gómez debe algo?" });
     // Primera vuelta: solo buscar; después de encontrarla, también las que llevan alumno.
     assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial"]);
-    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo", "mostrar_tutorial"]);
+    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo", "mostrar_tutorial"]);
     assert.deepEqual(repo.conversaciones.get(conversacionId)!.claves, [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }]);
 
     const r = await servicio.conversar(SECRETARIA, { conversacionId, mensaje: "¿Y qué días cursa?" });
@@ -214,7 +214,7 @@ describe("AgenteService.conversar", () => {
       { rol: "asistente", texto: "Lucía G. debe noviembre." },
       { rol: "usuario", texto: "¿Y qué días cursa?" },
     ]);
-    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado]), [["buscar_alumno", "ok"], ["cuotas_del_alumno", "ok"], ["horario_del_alumno", "ok"]]);
+    assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado]), [["buscar_alumno", "ok"], ["consultar_alumno", "ok"], ["consultar_alumno", "ok"]]);
   });
 
   test("un responsable nunca recibe claves de otros alumnos aunque la conversación las tuviera", async () => {
@@ -539,6 +539,23 @@ describe("AgenteService: el personal que se rinde antes de buscar", () => {
     const llm2 = new FakeLlmClient([texto(TEXTO_NO_PUEDO), texto(TEXTO_NO_PUEDO)]);
     assert.equal((await armarCon(L, llm2).servicio.conversar(PROFESOR, { mensaje: "como esta sofia?" })).respuesta, TEXTO_NO_PUEDO);
     assert.equal(llm2.pedidos.length, 2);
+  });
+
+  test("«cómo está/anda/le va» + un nombre se busca al alumno aunque el modelo lo conteste como saludo (sin importar mayúsculas ni tildes)", async () => {
+    for (const mensaje of ["Como esta tomas?", "cómo está Tomás", "COMO ANDA sofia", "y como le va a Sofía?", "como le va sofia"]) {
+      const llm = new FakeLlmClient([texto("Todo bien por acá, ¿y vos?"), pide("buscar_alumno", '{"texto":"sofia"}'), texto("Sofía está en Kids 2.")]);
+      const r = await armarCon(L, llm).servicio.conversar(PROFESOR, { mensaje });
+      assert.equal(r.respuesta, "Sofía está en Kids 2.", mensaje);
+      assert.equal(llm.pedidos[1]!.opciones?.herramientaObligatoria, true, mensaje);
+    }
+    // Un saludo de verdad no busca a nadie.
+    for (const mensaje of ["Hola, cómo estás?", "como esta todo hoy?", "cómo andás vos"]) {
+      const llm = new FakeLlmClient([texto("Todo bien por acá.")]);
+      const r = await armarCon(L, llm).servicio.conversar(PROFESOR, { mensaje });
+      assert.equal(r.respuesta, "Todo bien por acá.", mensaje);
+      assert.equal(llm.pedidos.length, 1, mensaje);
+    }
+    assert.match(promptDelSistema("profesor", "telegram"), /no un saludo/);
   });
 
   test("un dato personal sí se niega sin forzar nada", async () => {
