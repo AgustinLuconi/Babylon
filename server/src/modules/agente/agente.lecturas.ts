@@ -97,7 +97,7 @@ export class LecturasConServices implements LecturasDelAgente {
   }
 
   async observaciones(alumnoId: string, solicitante: Solicitante) {
-    return (await this.s.observacionService.listarPorAlumno(alumnoId, solicitante)).map((o) => ({ id: o.id, fecha: o.fecha, categoria: o.categoria, autor: o.emisorNombre, autorRol: o.emisorRol, texto: o.texto }));
+    return (await this.s.observacionService.listarPorAlumno(alumnoId, solicitante)).map((o) => ({ id: o.id, fecha: o.fecha, categoria: o.categoria, autor: o.emisorNombre, autorRol: o.emisorRol, emisorId: o.emisorId, texto: o.texto }));
   }
 
   private async cicloActivoId(): Promise<string | null> {

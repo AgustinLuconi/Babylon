@@ -218,7 +218,8 @@ const agenteService = new AgenteService(llm, agenteRepository, new LecturasConSe
   { presupuesto: new PresupuestoDeTokens(enteroDeEntorno("AGENTE_TOKENS_POR_MINUTO", 16_000, 1_000, 1_000_000)) },
 );
 // El bot de Telegram contesta consultas con el mismo asistente (canal `telegram`: el mismo verificador y las mismas herramientas de lectura).
-telegramService.conectarAsistente(new AsistenteParaTelegram(agenteService, padreService, observacionService));
+telegramService.conectarAsistente(new AsistenteParaTelegram(agenteService, padreService, observacionService, profesorService));
+telegramService.conectarAvisos(avisosTelegramService);
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -260,6 +261,7 @@ export const container = {
   observacionService,
   // Expuesto para verificar el asistente de Telegram contra la base.
   padreService,
+  profesorService,
   // Expuesto para la depuración diaria de sesiones y para verificar los flujos.
   usuarioService,
   configuracionController: new ConfiguracionController(configuracionService),

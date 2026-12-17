@@ -2,6 +2,8 @@ import type { EnvioTelegram, EstadoDeEnvio, TipoDeAviso } from "./telegram.aviso
 
 // Buzón de salida de los avisos y preferencias de cada cuenta. Todos los métodos aceptan el `tx` de la transacción en curso.
 export interface AvisosTelegramRepository {
+  // Un envío por su id (para los botones del aviso); null si no existe.
+  envioPorId(id: string, tx?: unknown): Promise<EnvioTelegram | null>;
   // Guarda el envío si no existe uno con esa clave; devuelve si lo creó (nunca aborta la transacción).
   crearSiNoExiste(envio: EnvioTelegram, tx?: unknown): Promise<boolean>;
   // Cuándo se creó el último aviso (enviado o por enviar) de ese tipo para ese alumno; null si nunca hubo.

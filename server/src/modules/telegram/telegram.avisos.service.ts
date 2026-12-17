@@ -9,12 +9,23 @@ import type { ConfiguracionRepository } from "../configuraciones/configuracion.r
 import type { ClienteTelegram } from "./telegram.api";
 import type { FranjaHoraria } from "../whatsapp/whatsapp.entity";
 import type { AjustesDeAvisosInput } from "./telegram.ajustes.schema";
-import { TIPO_DE_REGLA, TIPOS_DE_AVISO, type EnvioTelegram, type TipoDeAviso } from "./telegram.avisos.entity";
+import type { Rol } from "../../core/ports";
+import { ETIQUETA_DE_AVISO, TIPO_DE_REGLA, TIPOS_DE_AVISO, type AccionDeBotonDeAviso, type BotonesDeAvisos, type EnvioTelegram, type TipoDeAviso } from "./telegram.avisos.entity";
 import type { AvisosTelegramRepository } from "./telegram.avisos.repository";
 import {
   avisoRepetido,
+  botonesDelAviso,
   claveDeAlerta,
+  claveDeObservacion,
+  dd_mm_de,
+  observacionDeLaClave,
+  textoDeDeuda,
+  textoDeFaltas,
+  textoDeNotas,
+  textoDeObservacion,
+  textoDeSilenciado,
   claveDeNotas,
+  AREA_DEL_AUTOR,
   dentroDeLaFranja,
   esperaDeReintentoMs,
   proximoMomentoPermitido,
@@ -54,7 +65,7 @@ export interface PreferenciaDeAviso {
 // Avisos a las familias por Telegram. Se encolan dentro de la transacción que abre la alerta (o publica las notas) y un
 // enviador aparte los manda, fuera de cualquier transacción y de a un mensaje por familia y tipo. Solo le llegan a un responsable
 // con cuenta activa y Telegram conectado que no apagó ese tipo de aviso; nada es retroactivo.
-export class AvisosTelegramService {
+export class AvisosTelegramService implements BotonesDeAvisos {
   constructor(
     private readonly repo: AvisosTelegramRepository,
     private readonly destinos: DestinosDeTelegram,
@@ -117,6 +128,14 @@ export class AvisosTelegramService {
     for (const alumnoId of await this.destinos.alumnosConNotaPublicada(evaluacionId, alumnoIds, tx)) {
       await this.encolar({ clave: claveDeNotas(evaluacionId, alumnoId), tipo: "notas", alertaId: null, evaluacionId, alumnoId, cursoId: null, nivel: 0, ahora }, tx);
     }
+  }
+
+  // «Observación nueva»: al crearse, a la familia del alumno (nunca el texto: se lee con el botón). Sin interruptor de administración.
+  async encolarObservacion(observacionId: string, tx: unknown, ahora: Date = new Date()): Promise<void> {
+    if (this.cliente.modo !== "conectado") return;
+    const o = await this.destinos.observacionDe(observacionId, tx);
+    if (!o) return;
+    await this.encolar({ clave: claveDeObservacion(observacionId), tipo: "observaciones", alertaId: null, evaluacionId: null, alumnoId: o.alumnoId, cursoId: null, nivel: 0, ahora }, tx);
   }
 
   private async encolar(a: { clave: string; tipo: TipoDeAviso; alertaId: string | null; evaluacionId: string | null; alumnoId: string; cursoId: string | null; nivel: number; ahora: Date }, tx: unknown): Promise<void> {
@@ -220,7 +239,19 @@ export class AvisosTelegramService {
       }
       responsable = destino.responsable;
       const meses = lider.tipo === "deuda" ? nombresDeMeses(await this.destinos.mesesVencidos(envio.alumnoId)) : [];
-      salen.push({ envio, aviso: { alumno: destino.alumno, propio: destino.propio, curso: destino.curso, nivel, meses } });
+      let autor: string | undefined;
+      let fecha: string | undefined;
+      if (envio.tipo === "observaciones") {
+        const obsId = observacionDeLaClave(envio.clave);
+        const obs = obsId ? await this.destinos.observacionDe(obsId) : null;
+        if (!obs || obs.alumnoId !== envio.alumnoId) {
+          await omitir([envio], "La observación ya no existe");
+          continue;
+        }
+        autor = AREA_DEL_AUTOR[obs.autorRol] ?? "el instituto";
+        fecha = dd_mm_de(obs.fecha);
+      }
+      salen.push({ envio, aviso: { alumno: destino.alumno, propio: destino.propio, curso: destino.curso, nivel, meses, autor, fecha } });
     }
     if (salen.length === 0) return false;
 
@@ -237,7 +268,12 @@ export class AvisosTelegramService {
       chatId: conexion.chatId,
       // Siempre en el mismo orden (por nombre), así el mensaje no depende de cuál se guardó primero.
       texto: textoDelAviso(lider.tipo, responsable, salen.map((s) => s.aviso).sort((a, b) => a.alumno.localeCompare(b.alumno, "es"))),
-      ...(url && { botones: [[{ texto: "Ver en la app", url }]] }),
+      botones: botonesDelAviso(
+        lider.tipo,
+        // En el mismo orden que el texto: por nombre (y por fecha dentro de un alumno).
+        [...salen].sort((a, b) => a.aviso.alumno.localeCompare(b.aviso.alumno, "es") || (a.aviso.fecha ?? "").localeCompare(b.aviso.fecha ?? "")).map((s) => ({ envioId: s.envio.id, alumno: s.aviso.alumno, propio: s.aviso.propio, fecha: s.aviso.fecha })),
+        url,
+      ),
     });
     if (r.ok) {
       await this.repo.marcar([ids[0]], { estado: "enviado", enviadoEn: ahora, detalle: null });
@@ -258,6 +294,39 @@ export class AvisosTelegramService {
     }
     await this.repo.reprogramar(ids, new Date(ahora.getTime() + Math.max(esperaDeReintentoMs(intentos), r.esperarMs ?? 0)), r.motivo.slice(0, 200));
     return false;
+  }
+
+  // ── Botones fijos bajo el aviso (lectura, sin modelo) ───────────────────
+  // Solo el responsable al que se mandó el aviso, y solo mientras siga siéndolo y trabaje como responsable. Con los datos de hoy.
+  async responder(usuarioId: string, rol: Rol, accion: AccionDeBotonDeAviso, envioId: string): Promise<string | null> {
+    if (rol !== "padre") return null;
+    const envio = await this.repo.envioPorId(envioId);
+    if (!envio || envio.usuarioId !== usuarioId || envio.estado !== "enviado") return null;
+    const destino = await this.destinos.destinoDe(envio.alumnoId, null);
+    if (!destino || destino.usuarioId !== usuarioId) return null;
+    const conexion = await this.destinos.conexionDe(usuarioId);
+    if (!conexion || !conexion.cuentaActiva || !conexion.esResponsable) return null;
+    const coincide: Record<AccionDeBotonDeAviso, TipoDeAviso | null> = { notas: "notas", deuda: "deuda", faltas: "faltas", observacion: "observaciones", silenciar: null };
+    if (coincide[accion] !== null && coincide[accion] !== envio.tipo) return null;
+    if (accion === "silenciar") {
+      await this.fijarPreferencia(usuarioId, envio.tipo, false);
+      return textoDeSilenciado(ETIQUETA_DE_AVISO[envio.tipo]);
+    }
+    if (accion === "notas") {
+      const n = envio.evaluacionId ? await this.destinos.notaDeLaEvaluacion(envio.evaluacionId, envio.alumnoId) : null;
+      return n ? textoDeNotas(destino.alumno, n) : null;
+    }
+    if (accion === "deuda") {
+      const cuotas = await this.destinos.cuotasVencidas(envio.alumnoId);
+      return cuotas.length > 0 ? textoDeDeuda(destino.alumno, cuotas) : `${destino.alumno} no tiene cuotas vencidas en este momento.`;
+    }
+    if (accion === "faltas") {
+      const faltas = await this.destinos.ausenciasRecientes(envio.alumnoId, 5);
+      return faltas.length > 0 ? textoDeFaltas(destino.alumno, faltas) : null;
+    }
+    const obsId = observacionDeLaClave(envio.clave);
+    const obs = obsId ? await this.destinos.observacionDe(obsId) : null;
+    return obs && obs.alumnoId === envio.alumnoId ? textoDeObservacion(obs) : null;
   }
 
   limpiar(ahora: Date = new Date()): Promise<number> {

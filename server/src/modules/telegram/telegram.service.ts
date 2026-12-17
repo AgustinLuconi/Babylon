@@ -6,6 +6,7 @@ import type { EventosCambios } from "../cambios/cambio.eventos";
 import type { ActualizacionTelegram, Boton, BotonPulsado, ClienteTelegram, MensajeTelegram } from "./telegram.api";
 import type { CuentaDelChat, EstadoTelegram, VinculoTelegram } from "./telegram.entity";
 import type { AsistenteDeTelegram } from "./telegram.asistente";
+import type { BotonesDeAvisos } from "./telegram.avisos.entity";
 import type { EventosTelegram, MotivoDesconexion } from "./telegram.eventos";
 import type { TelegramRepository } from "./telegram.repository";
 import {
@@ -44,6 +45,7 @@ export const TEXTOS = {
   muyLargo: "Tu mensaje es muy largo: escribilo más corto, por favor.",
   nueva: "Listo: empezamos una conversación nueva.",
   observacionNoDisponible: "No pude mostrar esa observación.",
+  avisoNoDisponible: "No pude mostrar eso: el aviso ya no corresponde. Probá desde la app de Babylon.",
   sinAsistente: "El asistente no está disponible en este momento.",
   confirmar: (nombre: string, roles: Rol[]) => `Vas a conectar este Telegram con la cuenta de ${nombre} (${roles.map((r) => ETIQUETA_DE_ROL[r]).join(", ")}). ¿Confirmás?`,
   conectado: (nombre: string) => `Listo: este Telegram quedó conectado con la cuenta de ${nombre}.`,
@@ -85,6 +87,12 @@ export class TelegramService {
   ) {}
 
   // El asistente se arma después (container.ts crea el agente más abajo): se conecta una sola vez al armar el sistema.
+  // Quien resuelve los botones fijos de los avisos (los avisos se arman aparte: container.ts los conecta).
+  private avisos: BotonesDeAvisos | null = null;
+  conectarAvisos(avisos: BotonesDeAvisos): void {
+    this.avisos = avisos;
+  }
+
   conectarAsistente(asistente: AsistenteDeTelegram): void {
     this.asistente = asistente;
   }
@@ -352,6 +360,15 @@ export class TelegramService {
       const rolActual = rolEfectivo(v.rolActivo, cuenta.roles);
       const texto = this.asistente && rolActual ? await this.asistente.verObservacion(v.usuarioId, rolActual, boton.id) : null;
       await this.responder(chatId, texto ?? TEXTOS.observacionNoDisponible);
+      return;
+    }
+
+    // Botones fijos de un aviso: de lectura, un mensaje nuevo. El aviso tiene que ser de esta cuenta (un botón reenviado a otra persona no muestra nada).
+    if (boton.tipo === "aviso") {
+      await this.cliente.responderBoton(b.id);
+      const rolActual = rolEfectivo(v.rolActivo, cuenta.roles);
+      const texto = this.avisos && rolActual ? await this.avisos.responder(v.usuarioId, rolActual, boton.accion, boton.envioId) : null;
+      await this.responder(chatId, texto ?? TEXTOS.avisoNoDisponible);
       return;
     }
 

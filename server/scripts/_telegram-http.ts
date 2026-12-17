@@ -106,7 +106,7 @@ async function main() {
 
     // 8. Preferencias de avisos (de cada cuenta) y el aviso por Telegram de una regla (solo administrador)
     const pref = await pedir("GET", "/api/telegram/preferencias", padre);
-    ok("preferencias: 200 con los tres tipos, todos activos", [pref.status, pref.d.map((p: any) => `${p.tipo}:${p.activa}`).sort().join(",")], [200, "deuda:true,faltas:true,notas:true"]);
+    ok("preferencias: 200 con los cuatro tipos, todos activos", [pref.status, pref.d.map((p: any) => `${p.tipo}:${p.activa}`).sort().join(",")], [200, "deuda:true,faltas:true,notas:true,observaciones:true"]);
     ok("apagar «notas» (204)", (await pedir("PATCH", "/api/telegram/preferencias/notas", padre, { activa: false })).status, 204);
     ok("…queda apagada solo para esa cuenta", [(await pedir("GET", "/api/telegram/preferencias", padre)).d.find((p: any) => p.tipo === "notas").activa, (await pedir("GET", "/api/telegram/preferencias", admin)).d.find((p: any) => p.tipo === "notas").activa], [false, true]);
     ok("un tipo inexistente es 400", (await pedir("PATCH", "/api/telegram/preferencias/otro", padre, { activa: true })).status, 400);

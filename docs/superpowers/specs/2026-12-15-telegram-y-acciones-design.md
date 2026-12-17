@@ -434,7 +434,7 @@ Si preferís pasos más chicos, T3 se parte en T3a (canal + consultas del respon
 | Fase | Contenido |
 |---|---|
 | **T3a** (hecha, falta OK) | Asistente por Telegram (canal `telegram`) **solo para responsables** + consultas del responsable en web y Telegram + botón «Ver observación» |
-| **T3b** | Consultas del profesor, administración y secretaría; botones fijos de los avisos («Ver notas», «Ver detalle», «Ver faltas», «Ver observación», «Silenciar»); aviso de observación nueva por Telegram; observaciones con texto (A) para el profesor |
+| **T3b** (hecha 2026-12-18, falta OK) | Consultas del profesor, administración y secretaría; botones fijos de los avisos («Ver notas», «Ver detalle», «Ver faltas», «Ver observación», «Silenciar»); aviso de observación nueva por Telegram; observaciones con texto (A) para el profesor |
 | **T4** | Motor de propuestas (Confirmar/Cancelar) + acciones del responsable y del profesor (incl. «Ya pagué» y «Avisar el motivo») |
 | **T4b — voz** (diseño a presentar al llegar) | Mensajes de voz (ver 10.2) |
 | **T5** | Acciones de administración y secretaría (máximo 30 confirmaciones por día por cuenta en Telegram) |

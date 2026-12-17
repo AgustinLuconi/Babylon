@@ -106,8 +106,18 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     const msj = aChat(CHAT_PADRE);
     ok("el mensaje va al chat del responsable, uno solo", msj.length, 1);
     ok("…con los dos hermanos, solo nombres de pila y cantidades", msj[0]?.texto, `${HOLA}\n\nLunaav tiene 1 cuota vencida y Tomasav tiene 2 cuotas vencidas. ${PAGO}\n\n${PIE_DEUDA}`);
-    ok("…y el botón «Ver en la app» a la pantalla de cuotas", JSON.stringify(msj[0]?.botones), JSON.stringify([[{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/cuotas" }]]));
     const despues = await envios();
+    const idDe = (alumnoId: string) => despues.find((e) => e.alumnoId === alumnoId)!.id;
+    ok(
+      "…con un «Ver detalle» por hermano, «Silenciar este tipo» y el botón «Ver en la app» a las cuotas",
+      JSON.stringify(msj[0]?.botones),
+      JSON.stringify([
+        [{ texto: "Ver detalle de Lunaav", datos: `b:d:${idDe(m.hijo2)}` }],
+        [{ texto: "Ver detalle de Tomasav", datos: `b:d:${idDe(m.hijo1)}` }],
+        [{ texto: "Silenciar este tipo", datos: `b:s:${despues[0]?.id}` }],
+        [{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/cuotas" }],
+      ]),
+    );
     ok("los dos avisos quedan enviados, el segundo agrupado con el primero", `${despues.map((e) => e.estado).join(",")} ${despues[1]?.agrupadoCon === despues[0]?.id}`, "enviado,enviado true");
     ok("no vuelve a mandarse", await avisos.enviarPendientes(AHORA), 0);
     ok("otra familia no recibió nada", aChat(CHAT_AJENO).length, 0);
@@ -146,9 +156,9 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
 
     // 9. Preferencias de la cuenta
     await limpiarEnvios();
-    ok("por defecto recibe los tres tipos", JSON.stringify(await avisos.preferencias(m.padre)), JSON.stringify([{ tipo: "deuda", activa: true }, { tipo: "faltas", activa: true }, { tipo: "notas", activa: true }]));
+    ok("por defecto recibe los cuatro tipos", JSON.stringify(await avisos.preferencias(m.padre)), JSON.stringify([{ tipo: "deuda", activa: true }, { tipo: "faltas", activa: true }, { tipo: "notas", activa: true }, { tipo: "observaciones", activa: true }]));
     await avisos.fijarPreferencia(m.padre, "faltas", false);
-    ok("apagar un tipo queda guardado", JSON.stringify((await avisos.preferencias(m.padre)).map((p) => p.activa)), "[true,false,true]");
+    ok("apagar un tipo queda guardado", JSON.stringify((await avisos.preferencias(m.padre)).map((p) => p.activa)), "[true,false,true,true]");
     await abrirAlerta("inasistencias_seguidas", m.hijo2, m.cursoId, 3);
     ok("con las faltas apagadas no se guarda el aviso", (await envios()).length, 0);
     await abrirAlerta("deuda_cuotas", m.hijo2, m.cursoId, 2);
@@ -157,7 +167,7 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     ok("apagar el tipo antes de que salga lo omite", `${await avisos.enviarPendientes(AHORA)} ${(await envios())[0]?.estado}`, "0 omitido");
     await avisos.fijarPreferencia(m.padre, "faltas", true);
     await avisos.fijarPreferencia(m.padre, "deuda", true);
-    ok("volver a encender lo deja como estaba", JSON.stringify((await avisos.preferencias(m.padre)).map((p) => p.activa)), "[true,true,true]");
+    ok("volver a encender lo deja como estaba", JSON.stringify((await avisos.preferencias(m.padre)).map((p) => p.activa)), "[true,true,true,true]");
 
     // 10. Nada retroactivo ni para quien no puede recibirlo
     await limpiarEnvios();
@@ -250,7 +260,12 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     await avisos.enviarPendientes(AHORA);
     ok("el aviso de notas no lleva la nota, solo el nombre", aChat(CHAT_PADRE)[0]?.texto, `${HOLA}\n\nYa están publicadas notas nuevas de Tomasav en la app de Babylon.`);
     ok("…y cada familia recibe el suyo", aChat(CHAT_AJENO)[0]?.texto, `${HOLA}\n\nYa están publicadas notas nuevas de Ajenoav en la app de Babylon.`);
-    ok("…con el botón a las notas", JSON.stringify(aChat(CHAT_PADRE)[0]?.botones), JSON.stringify([[{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/calificaciones" }]]));
+    const envioNotas = (await envios({ alumnoId: m.hijo1, tipo: "notas" }))[0]!;
+    ok(
+      "…con «Ver notas», «Silenciar este tipo» y el botón a la app",
+      JSON.stringify(aChat(CHAT_PADRE)[0]?.botones),
+      JSON.stringify([[{ texto: "Ver notas", datos: `b:n:${envioNotas.id}` }], [{ texto: "Silenciar este tipo", datos: `b:s:${envioNotas.id}` }], [{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/calificaciones" }]]),
+    );
     // Una nota cargada después en una evaluación ya publicada avisa solo por ese alumno
     await prisma.calificacion.create({ data: { id: `${P}-cal-p3`, evaluacionId: `${P}-ev-p`, alumnoId: m.hijo2, nota: "7" } });
     await uow.runInTransaction((tx) => tablero.publicar("calificaciones.cargadas", { evaluacionId: `${P}-ev-p`, alumnoIds: [m.hijo2] }, tx));
@@ -258,6 +273,62 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     await avisos.fijarPreferencia(m.padre, "notas", false);
     await prisma.calificacion.create({ data: { id: `${P}-cal-p4`, evaluacionId: `${P}-ev-p`, alumnoId: m.hijo1, nota: "5", observacion: "otra" } }).catch(() => undefined);
     ok("la preferencia de notas apagada se respeta", (await avisos.preferencias(m.padre))[2]?.activa, false);
+
+    // 17b. Los botones fijos de los avisos: de lectura, con los datos de hoy y solo para la cuenta a la que se mandó el aviso
+    await avisos.fijarPreferencia(m.padre, "notas", true);
+    const respuesta = (usuario: string, rol: "padre" | "profesor" | "admin", accion: Parameters<typeof avisos.responder>[2], envioId: string) => avisos.responder(usuario, rol, accion, envioId);
+    const notas = await respuesta(m.padre, "padre", "notas", envioNotas.id);
+    ok("«Ver notas»: la evaluación, la fecha, la nota y el promedio", notas, "Notas de Tomasav\n\nPruebaav examen (03/01): 9\nPromedio en el curso: 9");
+    ok("otra familia no ve nada con ese mismo botón", await respuesta(m.ajeno, "padre", "notas", envioNotas.id), null);
+    ok("una cuenta que trabaja con otro rol tampoco", await respuesta(m.padre, "profesor", "notas", envioNotas.id), null);
+    ok("un botón de otro tipo no sirve para este aviso", await respuesta(m.padre, "padre", "deuda", envioNotas.id), null);
+    ok("un aviso que no existe: nada", await respuesta(m.padre, "padre", "notas", "no-existe"), null);
+    // Deuda: mes, vencimiento y monto de hoy
+    await limpiarEnvios();
+    await prisma.cuota.createMany({
+      data: [
+        { id: `${P}-cu-1`, alumnoId: m.hijo1, mes: 10, anio: 2029, montoBase: 35000, descuento: 0, montoFinal: 35000, vencimiento: new Date("2029-10-10T00:00:00Z"), estado: "vencida" },
+        { id: `${P}-cu-2`, alumnoId: m.hijo1, mes: 11, anio: 2029, montoBase: 35000, descuento: 0, montoFinal: 35000, vencimiento: new Date("2029-11-10T00:00:00Z"), estado: "vencida" },
+      ],
+    });
+    await config("deuda_cuotas", true);
+    await abrirAlerta("deuda_cuotas", m.hijo1, m.cursoId, 2);
+    await avisos.enviarPendientes(AHORA);
+    const envioDeuda = (await envios({ tipo: "deuda" }))[0]!;
+    ok("«Ver detalle»: cada cuota con su vencimiento y monto, el total y los medios de pago", await respuesta(m.padre, "padre", "deuda", envioDeuda.id), `Cuotas vencidas de Tomasav\n\n• octubre: $35.000 (venció el 10/10)\n• noviembre: $35.000 (venció el 10/11)\n\nTotal: $70.000\n\n${PAGO}`);
+    // Faltas: fechas, justificada y motivo
+    await prisma.asistencia.createMany({
+      data: [
+        { id: `${P}-as-1`, alumnoId: m.hijo1, cursoId: m.cursoId, fecha: new Date("2030-01-02T00:00:00Z"), estado: "ausente", justificada: false },
+        { id: `${P}-as-2`, alumnoId: m.hijo1, cursoId: m.cursoId, fecha: new Date("2029-12-28T00:00:00Z"), estado: "ausente", justificada: true, motivo: "Turno médico" },
+      ],
+    });
+    await prisma.envioTelegram.create({ data: { id: `${P}-env-f`, clave: `${P}-clave-f`, tipo: "faltas", usuarioId: m.padre, alumnoId: m.hijo1, nivel: 2, estado: "enviado", proximoIntentoEn: AHORA, creadoEn: AHORA, enviadoEn: AHORA } });
+    ok("«Ver faltas»: las últimas, con el motivo de la justificada", await respuesta(m.padre, "padre", "faltas", `${P}-env-f`), "Últimas faltas de Tomasav\n\n• 02/01 — sin justificar\n• 28/12 — justificada: Turno médico");
+    // Observación nueva: el aviso no lleva el texto; el botón sí
+    await limpiarEnvios();
+    await prisma.observacion.create({ data: { id: `${P}-obs-t`, alumnoId: m.hijo1, emisorId: m.secre, emisorRol: "secretario", fecha: new Date("2030-01-03T00:00:00Z"), texto: "Texto reservado de la observación.", categoria: "felicitacion" } });
+    await uow.runInTransaction((tx) => tablero.publicar("observacion.creada", { observacionId: `${P}-obs-t` }, tx));
+    ok("una observación nueva guarda un aviso para la familia", (await envios({ tipo: "observaciones" })).length, 1);
+    await prisma.envioTelegram.updateMany({ data: { creadoEn: ABIERTA, proximoIntentoEn: ABIERTA } });
+    await avisos.enviarPendientes(AHORA);
+    const avisoObs = aChat(CHAT_PADRE)[0];
+    ok("el aviso dice que hay una observación nueva y de quién, sin el texto", avisoObs?.texto, `${HOLA}\n\nTe avisamos que Tomasav tiene una observación nueva de Secretaría. Podés leerla con el botón de abajo.`);
+    const envioObs = (await envios({ tipo: "observaciones" }))[0]!;
+    ok("…con «Ver observación del 03/01», «Silenciar este tipo» y el botón a la app", JSON.stringify(avisoObs?.botones), JSON.stringify([[{ texto: "Ver observación del 03/01", datos: `b:o:${envioObs.id}` }], [{ texto: "Silenciar este tipo", datos: `b:s:${envioObs.id}` }], [{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos" }]]));
+    ok("«Ver observación»: autor, fecha, tipo y texto", await respuesta(m.padre, "padre", "observacion", envioObs.id), "Observación del 03/01 · felicitación\nPruebaav secre · Secretaría\n\nTexto reservado de la observación.");
+    ok("la otra familia no la ve", await respuesta(m.ajeno, "padre", "observacion", envioObs.id), null);
+    // Silenciar
+    ok("«Silenciar este tipo» apaga ese aviso y lo dice", await respuesta(m.padre, "padre", "silenciar", envioObs.id), "Listo: no te mando más avisos de «Observaciones nuevas». Podés volver a activarlos en Mi cuenta → Telegram, en la app.");
+    ok("…la preferencia queda apagada", (await avisos.preferencias(m.padre)).find((p) => p.tipo === "observaciones")?.activa, false);
+    await uow.runInTransaction((tx) => tablero.publicar("observacion.creada", { observacionId: `${P}-obs-t` }, tx));
+    ok("…y una observación nueva ya no avisa", (await envios({ tipo: "observaciones", estado: "pendiente" })).length, 0);
+    await avisos.fijarPreferencia(m.padre, "observaciones", true);
+    await prisma.observacion.deleteMany({ where: { id: `${P}-obs-t` } });
+    await prisma.cuota.deleteMany({ where: { id: { startsWith: `${P}-cu-` } } });
+    await prisma.asistencia.deleteMany({ where: { id: { startsWith: `${P}-as-` } } });
+    await limpiarEnvios();
+    await avisos.fijarPreferencia(m.padre, "notas", false);
 
     // 18. Ajustes que edita el administrador: días entre avisos y franja (y la opción solo de desarrollo que ignora la franja)
     const DIAS200 = 200 * 24 * HORA;

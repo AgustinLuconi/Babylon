@@ -61,6 +61,8 @@ export interface ObservacionParaAgente {
   // Quién la escribió (nombre y rol). El texto está en la ficha: las herramientas del responsable no se lo dan al modelo.
   autor: string;
   autorRol: string;
+  // La cuenta que la escribió (un profesor solo recibe el texto de las suyas).
+  emisorId: string;
   texto: string;
 }
 

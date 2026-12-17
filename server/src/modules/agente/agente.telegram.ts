@@ -1,5 +1,6 @@
 import type { Rol } from "../../core/ports";
 import type { PadreService } from "../padres/padre.service";
+import type { ProfesorService } from "../profesores/profesor.service";
 import type { ObservacionService } from "../observaciones/observacion.service";
 import type { Boton } from "../telegram/telegram.api";
 import type { AsistenteDeTelegram, RespuestaParaTelegram } from "../telegram/telegram.asistente";
@@ -7,7 +8,6 @@ import { formatearFecha } from "./agente.formato";
 import { CATEGORIAS, etiquetaDeAutor } from "./agente.herramientas.catalogo";
 import type { AgenteService, QuienPregunta } from "./agente.service";
 
-export const TEXTO_SOLO_FAMILIAS = "Por ahora el asistente por Telegram es solo para familias. Con tu rol, por ahora usalo desde la web de Babylon.";
 export const TEXTO_MUY_SEGUIDO = "Estás preguntando muy seguido. Probá de nuevo en unos minutos.";
 
 // Una conversación sin movimiento por tanto tiempo se da por terminada: la pregunta siguiente empieza una nueva (sin historial viejo).
@@ -25,13 +25,14 @@ export class AsistenteParaTelegram implements AsistenteDeTelegram {
     private readonly agente: AgenteService,
     private readonly padres: PadreService,
     private readonly observaciones: ObservacionService,
+    private readonly profesores: ProfesorService,
     private readonly ahora: () => Date = () => new Date(),
   ) {}
 
-  private async quien(usuarioId: string, rol: Rol): Promise<QuienPregunta | null> {
-    if (rol !== "padre") return null;
-    const padre = await this.padres.buscarPorUsuarioId(usuarioId);
-    return { canal: "telegram", rol, usuarioId, padreId: padre.id };
+  private async quien(usuarioId: string, rol: Rol): Promise<QuienPregunta> {
+    if (rol === "padre") return { canal: "telegram", rol, usuarioId, padreId: (await this.padres.buscarPorUsuarioId(usuarioId)).id };
+    if (rol === "profesor") return { canal: "telegram", rol, usuarioId, profesorId: (await this.profesores.buscarPorUsuarioId(usuarioId)).id };
+    return { canal: "telegram", rol, usuarioId };
   }
 
   private haceLugar(usuarioId: string, ahora: Date): boolean {
@@ -48,7 +49,6 @@ export class AsistenteParaTelegram implements AsistenteDeTelegram {
 
   async conversar(usuarioId: string, rol: Rol, texto: string, ahora: Date = this.ahora()): Promise<RespuestaParaTelegram> {
     const quien = await this.quien(usuarioId, rol);
-    if (!quien) return { texto: TEXTO_SOLO_FAMILIAS, botones: [] };
     if (!this.haceLugar(usuarioId, ahora)) return { texto: TEXTO_MUY_SEGUIDO, botones: [] };
     const clave = `${usuarioId}:${rol}`;
     const ultima = this.empezarDeNuevo.has(clave) ? null : await this.agente.ultimaConversacion(quien);

@@ -13,7 +13,7 @@ const QUIEN: Record<Rol, string> = {
 
 const PARA_EL_ROL: Record<Rol, string> = {
   padre: " Si pregunta por sus hijos sin nombrar a uno (por ejemplo cuánto debe), usá alumno \"todos\" en vez de preguntar de cuál, y respondé separando por hijo.",
-  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos.",
+  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos. Para consultar a un alumno de un curso tuyo (asistencia, notas, observaciones tuyas), primero listá el curso con alumnos_del_curso y después usá su clave en la herramienta del dato pedido.",
   secretario: " No tiene acceso a Reportes ni a Configuración: si los pide, decíselo y ofrecé el resumen de cobros del mes (resumen_cobros_mes). Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
   admin: " Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
 };
@@ -45,7 +45,9 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
     canal === "web"
       ? "no sugieras ninguna pantalla salvo que figure en la lista de navegar_a y contenga justo ese dato (cada una dice qué contiene)"
       : canal === "telegram"
-        ? "sugerí escribirle al instituto desde Mensajes en la app de Babylon"
+        ? rol === "padre"
+          ? "sugerí escribirle al instituto desde Mensajes en la app de Babylon"
+          : "decí que ese dato no lo podés consultar por acá y que lo mire en la app"
         : "sugerí hablar con una persona del instituto";
   const datosPersonales = DATOS_PERSONALES[rol][canal];
   return (
@@ -58,8 +60,9 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
     "Si te piden un dato de otra persona, o uno de un alumno que ninguna herramienta devuelve, respondé solo \"No puedo darte esa información.\" " +
     `Los datos personales de un alumno (DNI, domicilio, teléfonos, email, obra social, datos médicos) no los das nunca; respondé ${datosPersonales} ` +
     "Si piden ir a una pantalla que no está en navegar_a, decí que no tenés acceso a esa pantalla y no elijas otra parecida. " +
-    (canal === "telegram" ? "Por Telegram no podés llevar a nadie a una pantalla. Contestá directo con el dato; solo nombrá una sección de la app (Inicio, Notas, Asistencia, Cuotas, Datos personales o Mensajes) si te piden algo que no podés dar (datos personales) o preguntan dónde verlo; no termines cada respuesta con \"podés ver el detalle en la app\". " : "") +
-    "De las observaciones solo contás cuántas hay, de qué tipo, de quién y la fecha: el texto no lo das; el usuario lo ve con los botones «Ver observación» que van abajo de tu respuesta, en este mismo chat (Telegram: decile que toque el botón, no que vaya a la app) o en el resumen de su hijo, en Inicio (web). " +
+    (canal === "telegram" && rol !== "padre" ? "Por Telegram no podés llevar a nadie a una pantalla: contestá directo con el dato y no termines cada respuesta mandando a la app. " : "") +
+    (canal === "telegram" && rol === "padre" ? "Por Telegram no podés llevar a nadie a una pantalla. Contestá directo con el dato; solo nombrá una sección de la app (Inicio, Notas, Asistencia, Cuotas, Datos personales o Mensajes) si te piden algo que no podés dar (datos personales) o preguntan dónde verlo; no termines cada respuesta con \"podés ver el detalle en la app\". " : "") +
+    (rol === "padre" ? "De las observaciones solo contás cuántas hay, de qué tipo, de quién y la fecha: el texto no lo das; el usuario lo ve con los botones «Ver observación» que van abajo de tu respuesta, en este mismo chat (Telegram: decile que toque el botón, no que vaya a la app) o en el resumen de su hijo, en Inicio (web). " : "") +
     (canal === "web" ? "Si preguntan cómo se hace algo en el sistema, ofrecé el tutorial con mostrar_tutorial; si preguntan dónde está una pantalla, usá navegar_a. " : "") +
     "Una cuota vencida ya pasó su fecha y se debe; una pendiente todavía no venció y no se debe todavía: nunca las sumes ni digas que se \"debe\" una pendiente (usá totalVencido y totalPendiente por separado, por ejemplo \"tiene $70.000 vencidos y una cuota de $35.000 que vence el …\"). " +
     "Si preguntan por qué faltó o el motivo de una ausencia, consultá asistencias_del_alumno (trae el motivo de las últimas ausencias) y contáselo; las preguntas de seguimiento sin nombre se refieren al alumno de la conversación. " +

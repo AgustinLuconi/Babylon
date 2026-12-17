@@ -1,12 +1,14 @@
+import type { Rol } from "../../core/ports";
 // Avisos por Telegram a las familias: deuda de cuotas, faltas seguidas y «hay notas nuevas». Sin datos que no hagan falta:
 // nombre de pila, cantidades y a qué pantalla de la app ir (nunca montos, notas, motivos ni datos personales).
-export type TipoDeAviso = "deuda" | "faltas" | "notas";
-export const TIPOS_DE_AVISO: readonly TipoDeAviso[] = ["deuda", "faltas", "notas"];
+export type TipoDeAviso = "deuda" | "faltas" | "notas" | "observaciones";
+export const TIPOS_DE_AVISO: readonly TipoDeAviso[] = ["deuda", "faltas", "notas", "observaciones"];
 
 export const ETIQUETA_DE_AVISO: Record<TipoDeAviso, string> = {
   deuda: "Cuotas vencidas",
   faltas: "Faltas seguidas",
   notas: "Notas nuevas",
+  observaciones: "Observaciones nuevas",
 };
 
 // Las reglas de automatizaciones que le avisan a la familia, y el tipo de aviso de cada una.
@@ -54,4 +56,14 @@ export interface ConexionDeAviso {
   bloqueado: boolean;
   cuentaActiva: boolean;
   esResponsable: boolean;
+}
+
+// Los botones fijos bajo un aviso («b:<acción>:<id del envío>»): ver las notas, el detalle de la deuda, las faltas o la observación del
+// aviso, y silenciar ese tipo. Son de lectura: los resuelve el servidor desde la base, sin modelo.
+export type AccionDeBotonDeAviso = "notas" | "deuda" | "faltas" | "observacion" | "silenciar";
+
+// Lo que Telegram necesita de los avisos para responder esos botones (lo implementa AvisosTelegramService; telegram.service no lo importa).
+export interface BotonesDeAvisos {
+  // El texto de respuesta, o null si el aviso no es de esa cuenta, ya no corresponde o la cuenta no trabaja como responsable.
+  responder(usuarioId: string, rol: Rol, accion: AccionDeBotonDeAviso, envioId: string): Promise<string | null>;
 }

@@ -13,6 +13,11 @@ export class PrismaAvisosTelegramRepository implements AvisosTelegramRepository 
     return (tx as Prisma.TransactionClient | undefined) ?? this.prisma;
   }
 
+  async envioPorId(id: string, tx?: unknown): Promise<EnvioTelegram | null> {
+    const f = await this.db(tx).envioTelegram.findUnique({ where: { id } });
+    return f ? aEnvio(f) : null;
+  }
+
   async crearSiNoExiste(envio: EnvioTelegram, tx?: unknown): Promise<boolean> {
     const { count } = await this.db(tx).envioTelegram.createMany({ data: [envio], skipDuplicates: true });
     return count === 1;

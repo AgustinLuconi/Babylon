@@ -14,7 +14,7 @@ const misCursos: Herramienta = {
   nombre: "mis_cursos",
   descripcion: "Cursos del profesor en el ciclo activo, con nivel, aula y horarios.",
   roles: ["profesor"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(ctx, _args, lecturas) {
     if (!ctx.profesorId) throw new AuthorizationError("Falta la ficha del profesor");
@@ -27,7 +27,7 @@ const alumnosDelCurso: Herramienta = {
   nombre: "alumnos_del_curso",
   descripcion: "Alumnos activos de un curso (nombre y letra del apellido). Pasá el nombre del curso.",
   roles: ["profesor", "admin", "secretario"],
-  canales: ["web"],
+  canales: ["web", "telegram"],
   conAlumno: false,
   parametros: { curso: { type: "string", description: "Nombre del curso, por ejemplo Kids 2" } },
   validar(args) {
@@ -48,15 +48,16 @@ const alumnosDelCurso: Herramienta = {
     const curso = coinciden[0]!;
     const alumnos = (await lecturas.alumnosDelCurso(curso.id, esProfesor ? ctx.profesorId : undefined)).sort((a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`));
     const listados = alumnos.slice(0, MAX_ALUMNOS_LISTADOS);
-    // Administración y secretaría reciben una clave por alumno para seguir con cuotas y horarios; el profesor, solo la lista.
-    const conClave = esProfesor ? ctx.alumnos : asignarClaves(ctx.alumnos, listados);
+    // Cada alumno listado recibe una clave para seguir con sus datos (cuotas y horario solo administración y secretaría; asistencia,
+    // notas y observaciones también el profesor, de sus alumnos).
+    const conClave = asignarClaves(ctx.alumnos, listados);
     return {
-      ...(esProfesor ? {} : { alumnos: conClave }),
+      alumnos: conClave,
       datos: {
         curso: curso.nombre,
         cantidadAlumnos: alumnos.length,
         alumnos: listados.map((a) => ({
-          ...(esProfesor ? {} : { alumno: conClave.find((c) => c.id === a.id)!.clave }),
+          alumno: conClave.find((c) => c.id === a.id)!.clave,
           nombre: nombreCorto(a.nombre, a.apellido),
         })),
         ...(alumnos.length > listados.length ? { hayMas: true } : {}),
@@ -69,7 +70,7 @@ const asistenciaPendiente: Herramienta = {
   nombre: "asistencia_pendiente",
   descripcion: "Clases de los últimos días en las que el profesor todavía no tomó asistencia.",
   roles: ["profesor"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(ctx, _args, lecturas) {
     if (!ctx.usuarioId) throw new AuthorizationError("Falta la cuenta del profesor");
@@ -82,7 +83,7 @@ const resumenCobrosDelMes: Herramienta = {
   nombre: "resumen_cobros_mes",
   descripcion: "Totales de cuotas del mes actual (cobrado, pendiente, vencido) y deuda vencida y cuántos alumnos deben. Sin nombres.",
   roles: ["admin", "secretario"],
-  canales: ["web", "whatsapp"],
+  canales: ["web", "whatsapp", "telegram"],
   conAlumno: false,
   async ejecutar(_ctx, _args, lecturas) {
     const { mes, anio } = fechaHoraEnArgentina(lecturas.ahora());

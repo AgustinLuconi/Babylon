@@ -21,5 +21,6 @@ export function suscribirAvisosTelegram(tablero: TableroDeAnuncios<EventosDelSis
   tablero.alPublicarse("alertas.abiertas", ({ alertas }, tx) => avisos.encolarAlertas(alertas, tx));
   tablero.alPublicarse("alertas.avisoConfigurado", ({ regla }, tx) => avisos.alCambiarElAviso(regla, tx));
   tablero.alPublicarse("evaluacion.publicada", ({ evaluacionId }, tx) => avisos.encolarNotas(evaluacionId, null, tx));
+  tablero.alPublicarse("observacion.creada", ({ observacionId }, tx) => avisos.encolarObservacion(observacionId, tx));
   tablero.alPublicarse("calificaciones.cargadas", ({ evaluacionId, alumnoIds }, tx) => avisos.encolarNotas(evaluacionId, alumnoIds, tx));
 }

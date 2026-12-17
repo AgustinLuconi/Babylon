@@ -144,7 +144,7 @@ async function borrarLoDelAgente() {
       ["alumnos_del_curso", '{"curso":"Pruebaav Multi"}'],
     ]);
     ok("mis_cursos: su curso con las clases del horario", /Pruebaav Kids.*martes 14:00 a 15:00.*jueves 14:00 a 15:00/.test(cursos!), true);
-    ok("alumnos_del_curso: dos alumnos, sin claves", /"cantidadAlumnos":2/.test(nomina!) && !/"alumno":/.test(nomina!), true);
+    ok("alumnos_del_curso: dos alumnos, cada uno con su clave", /"cantidadAlumnos":2/.test(nomina!) && (nomina!.match(/"alumno":"a\d+"/g) ?? []).length === 2, true);
     ok("el curso de otro profesor no se encuentra y no se nombra a sus alumnos", /No encontré ese curso/.test(otro!) && !/Ajenoav/.test(otro!), true);
 
     // Secretaría: la nómina trae claves para seguir con cuotas; el resumen de cobros no trae nombres.

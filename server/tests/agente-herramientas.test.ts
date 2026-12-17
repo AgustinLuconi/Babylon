@@ -127,6 +127,10 @@ describe("qué herramientas se ofrecen", () => {
       "buscar_alumno",
       "cuotas_del_alumno",
       "horario_del_alumno",
+      "asistencias_del_alumno",
+      "evaluaciones_del_alumno",
+      "notas_del_alumno",
+      "observaciones_del_alumno",
       "info_instituto",
       "calendario",
       "alumnos_del_curso",
@@ -358,8 +362,8 @@ describe("herramientas de la Fase 2b", () => {
     assert.deepEqual(cursos.cursos, [{ curso: "Kids 2", nivel: "Kids", aula: "Aula 2", clases: ["miércoles 17:00 a 18:30"] }]);
     const alumnos = await dato(PROFESOR, "alumnos_del_curso", '{"curso":"kids 2"}');
     assert.equal(alumnos.datos.cantidadAlumnos, 3);
-    assert.deepEqual(alumnos.datos.alumnos[0], { nombre: "Lucía G." });
-    assert.ok(alumnos.r.resultado === "ok" && !alumnos.r.alumnos, "el profesor no recibe claves");
+    assert.deepEqual(alumnos.datos.alumnos[0], { alumno: "a1", nombre: "Lucía G." });
+    assert.ok(alumnos.r.resultado === "ok" && alumnos.r.alumnos?.length === 3, "el profesor recibe una clave por alumno de su curso (para asistencia, notas y sus observaciones)");
     const ajeno = (await dato(PROFESOR, "alumnos_del_curso", '{"curso":"Teens A1"}')).datos;
     assert.equal(ajeno.error, "No encontré ese curso.");
     assert.deepEqual(ajeno.cursosDisponibles, ["Kids 2"]);

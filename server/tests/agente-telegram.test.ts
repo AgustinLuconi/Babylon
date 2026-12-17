@@ -1,10 +1,11 @@
 // cubre: agente, telegram
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { AsistenteParaTelegram, TEXTO_MUY_SEGUIDO, TEXTO_SOLO_FAMILIAS } from "../src/modules/agente/agente.telegram";
+import { AsistenteParaTelegram, TEXTO_MUY_SEGUIDO } from "../src/modules/agente/agente.telegram";
 import type { AgenteService } from "../src/modules/agente/agente.service";
 import type { ObservacionService } from "../src/modules/observaciones/observacion.service";
 import type { PadreService } from "../src/modules/padres/padre.service";
+import type { ProfesorService } from "../src/modules/profesores/profesor.service";
 
 // El asistente visto desde Telegram, con el agente y los services reemplazados: lo que se prueba es lo que decide este adaptador.
 const AHORA = new Date("2030-01-03T15:00:00Z");
@@ -23,7 +24,8 @@ function armar(opciones: { ultima?: { conversacionId: string; ultimoMensajeEn: D
     obtenerDeMiHijo: async (id: string, padreId: string) =>
       id === "ob-1" && padreId === "pa-1" ? { id, fecha: new Date(Date.UTC(2030, 0, 2)), categoria: "felicitacion", emisorNombre: "Lucía Peralta", emisorRol: "secretario", texto: "Muy buen trabajo." } : null,
   } as unknown as ObservacionService;
-  return { asistente: new AsistenteParaTelegram(agente, padres, observaciones, () => AHORA), pedidos };
+  const profesores = { buscarPorUsuarioId: async () => ({ id: "pr-1" }) } as unknown as ProfesorService;
+  return { asistente: new AsistenteParaTelegram(agente, padres, observaciones, profesores, () => AHORA), pedidos };
 }
 
 describe("AsistenteParaTelegram", () => {
@@ -33,10 +35,14 @@ describe("AsistenteParaTelegram", () => {
     assert.equal(r.texto, "Respuesta");
     assert.deepEqual(pedidos[0].quien, { canal: "telegram", rol: "padre", usuarioId: "u-1", padreId: "pa-1" });
   });
-  test("por ahora solo familias: otro rol no llega al modelo", async () => {
+  test("el profesor, la administración y la secretaría también consultan: quién pregunta sale de su cuenta", async () => {
     const { asistente, pedidos } = armar();
-    for (const rol of ["admin", "secretario", "profesor"] as const) assert.equal((await asistente.conversar("u-1", rol, "hola")).texto, TEXTO_SOLO_FAMILIAS);
-    assert.equal(pedidos.length, 0);
+    for (const rol of ["admin", "secretario", "profesor"] as const) assert.equal((await asistente.conversar("u-1", rol, "hola")).texto, "Respuesta");
+    assert.deepEqual(pedidos.map((p) => p.quien), [
+      { canal: "telegram", rol: "admin", usuarioId: "u-1" },
+      { canal: "telegram", rol: "secretario", usuarioId: "u-1" },
+      { canal: "telegram", rol: "profesor", usuarioId: "u-1", profesorId: "pr-1" },
+    ]);
   });
   test("sigue la conversación si es de hace menos de 2 horas; si no, empieza una nueva", async () => {
     const reciente = armar({ ultima: { conversacionId: "c-9", ultimoMensajeEn: new Date(AHORA.getTime() - 3_600_000) } });

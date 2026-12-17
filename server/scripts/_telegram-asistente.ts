@@ -10,7 +10,7 @@ import type { RespuestaLlm } from "../src/modules/agente/agente.llm";
 import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
 import { PrismaAgenteRepository } from "../src/modules/agente/agente.repository.prisma";
 import { AgenteService } from "../src/modules/agente/agente.service";
-import { AsistenteParaTelegram, TEXTO_SOLO_FAMILIAS } from "../src/modules/agente/agente.telegram";
+import { AsistenteParaTelegram } from "../src/modules/agente/agente.telegram";
 import { ClienteTelegramFalso, type ActualizacionTelegram } from "../src/modules/telegram/telegram.api";
 import { PrismaTelegramRepository } from "../src/modules/telegram/telegram.repository.prisma";
 import { TelegramService, TEXTOS } from "../src/modules/telegram/telegram.service";
@@ -59,7 +59,7 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     const llm = new FakeLlmClient([pide("observaciones_del_alumno", '{"alumno":"a2"}'), texto("Tomasav tiene una observación de felicitación, escrita por Secretaría.")]);
     const agente = new AgenteService(llm, new PrismaAgenteRepository(prisma), lecturas);
     const servicio = new TelegramService(new PrismaTelegramRepository(prisma), cliente, new PrismaUnitOfWork(prisma), { usuarioDelBot: "PruebaBabylonBot" });
-    servicio.conectarAsistente(new AsistenteParaTelegram(agente, container.padreService, container.observacionService));
+    servicio.conectarAsistente(new AsistenteParaTelegram(agente, container.padreService, container.observacionService, container.profesorService));
 
     await prisma.vinculoTelegram.createMany({
       data: [
@@ -93,13 +93,19 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     await servicio.procesarActualizacion(boton(CHAT_PADRE, "ob:no-existe"));
     ok("una que no existe tampoco", ultimo(CHAT_PADRE)?.texto, TEXTOS.observacionNoDisponible);
 
-    // 3. Otros roles: por ahora no
-    const pedidosAntes = llm.pedidos.length;
-    await servicio.procesarActualizacion(mensaje(CHAT_SECRE, "¿cuántos alumnos hay?"));
-    ok("la secretaría no entra al asistente por Telegram todavía", ultimo(CHAT_SECRE)?.texto, TEXTO_SOLO_FAMILIAS);
-    ok("…y no se le preguntó nada al modelo", llm.pedidos.length, pedidosAntes);
+    // 3. Secretaría por Telegram: consulta como en la web (busca al alumno y ve el texto de la observación, sin botones: es del personal)
+    const llmStaff = new FakeLlmClient([
+      pide("buscar_alumno", '{"texto":"Tomasav"}'),
+      pide("observaciones_del_alumno", '{"alumno":"a1"}', "ll2"),
+      texto("Tomasav tiene una observación de felicitación: Pruebaav secre · Secretaría."),
+    ]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmStaff, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
+    await servicio.procesarActualizacion(mensaje(CHAT_SECRE, "¿Qué observaciones tiene Tomasav?"));
+    ok("la secretaría entra al asistente por Telegram", si(/felicitación/.test(ultimo(CHAT_SECRE)?.texto ?? "")), "sí");
+    ok("…sin botones (el texto de la observación lo recibió la herramienta)", JSON.stringify(ultimo(CHAT_SECRE)?.botones ?? []), "[]");
+    ok("…y el modelo sí recibió el texto de la observación (es del personal)", si(JSON.stringify(llmStaff.pedidos).includes(TEXTO_PRIVADO)), "sí");
     await servicio.procesarActualizacion(boton(CHAT_SECRE, `ob:${P}-obs-hijo`));
-    ok("…ni puede ver observaciones con un botón", ultimo(CHAT_SECRE)?.texto, TEXTOS.observacionNoDisponible);
+    ok("el botón «Ver observación» de las familias no le sirve a la secretaría", ultimo(CHAT_SECRE)?.texto, TEXTOS.observacionNoDisponible);
 
     // 3b. Un seguimiento sin nombre ("¿por qué faltó?") que el modelo contesta con una negativa se vuelve a consultar con la herramienta
     const lunaFalta = new Date(Date.UTC(2026, 11, 10));
@@ -114,13 +120,13 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
       pide("asistencias_del_alumno", '{"alumno":"a1"}'),
       texto("Lunaav faltó el 10/12 porque Tenía turno con el pediatra."),
     ]);
-    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm2, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService));
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm2, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
     await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Por qué faltó?"));
     ok("tras una negativa sin consultar, se lo obliga a usar una herramienta", si(llm2.pedidos[1]?.opciones?.herramientaObligatoria === true), "sí");
     ok("…y la respuesta final trae el motivo de la ausencia", si(/pediatra/.test(ultimo(CHAT_PADRE)?.texto ?? "")), "sí");
         // Una negativa de datos personales sigue sin forzar nada
     const llm3 = new FakeLlmClient([texto("No doy datos personales por Telegram. Podés verlos en la app de Babylon, en Datos personales.")]);
-    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm3, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService));
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm3, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
     await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Cuál es el DNI de Tomás?"));
     ok("una negativa por datos personales no obliga a consultar", llm3.pedidos.length, 1);
 

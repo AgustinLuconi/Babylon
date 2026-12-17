@@ -17,6 +17,11 @@ export async function alumnoPermitido(ctx: ContextoDelAgente, clave: AlumnoConCl
   const alumno = await lecturas.alumno(clave.id);
   if (!alumno) throw new Error("alumno inexistente");
   if (ctx.rol === "padre" && alumno.padreId !== ctx.padreId) throw new AuthorizationError("Un padre solo puede ver los datos de sus propios hijos");
+  // Un profesor solo llega a los alumnos de sus cursos (el service de asistencia o notas no lo comprueba: se hace acá).
+  if (ctx.rol === "profesor") {
+    const suyos = ctx.profesorId ? (await lecturas.cursosDelProfesor(ctx.profesorId)).map((c) => c.id) : [];
+    if (!alumno.cursoId || !suyos.includes(alumno.cursoId)) throw new AuthorizationError("Un profesor solo puede ver a los alumnos de sus cursos");
+  }
   return alumno;
 }
 
@@ -106,7 +111,7 @@ const buscarAlumno: Herramienta = {
   nombre: "buscar_alumno",
   descripcion: "Busca alumnos por nombre o apellido (hasta 5). Devuelve la clave para usar en las otras herramientas.",
   roles: ["admin", "secretario"],
-  canales: ["web"],
+  canales: ["web", "telegram"],
   conAlumno: false,
   parametros: { texto: { type: "string", description: "Nombre y/o apellido" } },
   validar(args) {
@@ -199,7 +204,7 @@ const calendario: Herramienta = {
 const asistenciasDelAlumno: Herramienta = {
   nombre: "asistencias_del_alumno",
   descripcion: "Asistencia de un alumno en su curso actual: cantidades de presentes, tardes y ausencias, y las últimas ausencias con su fecha, si fue justificada y el motivo (por qué faltó).",
-  roles: ["padre"],
+  roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
@@ -237,7 +242,7 @@ const asistenciasDelAlumno: Herramienta = {
 const evaluacionesDelAlumno: Herramienta = {
   nombre: "evaluaciones_del_alumno",
   descripcion: "Próximas evaluaciones publicadas del curso de un alumno.",
-  roles: ["padre"],
+  roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "whatsapp", "telegram"],
   conAlumno: true,
   admiteTodos: true,
@@ -262,7 +267,7 @@ const evaluacionesDelAlumno: Herramienta = {
 const notasDelAlumno: Herramienta = {
   nombre: "notas_del_alumno",
   descripcion: "Notas publicadas de un alumno en su curso actual, con el promedio.",
-  roles: ["padre"],
+  roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "telegram"],
   conAlumno: true,
   admiteTodos: true,
@@ -290,19 +295,32 @@ export const CATEGORIAS: Record<string, string> = { academico: "académica", com
 const AREA_DEL_AUTOR: Record<string, string> = { admin: "Administración", secretario: "Secretaría", profesor: "Docente", padre: "Familia" };
 export const etiquetaDeAutor = (nombre: string, rol: string) => `${nombre} · ${AREA_DEL_AUTOR[rol] ?? "Instituto"}`;
 
-// Observaciones para el responsable: el modelo ve fecha, tipo y quién la escribió, nunca el texto (es texto libre y puede traer cualquier
+// Observaciones: para el responsable, el modelo ve fecha, tipo y quién la escribió, nunca el texto (es texto libre y puede traer cualquier
 // cosa). El texto lo muestra el servidor: en Telegram con un botón «Ver observación» por cada una (acción `observaciones`, que el modelo
 // no ve) y en la web en el resumen del alumno.
 const observacionesDelAlumno: Herramienta = {
   nombre: "observaciones_del_alumno",
-  descripcion: "Últimas observaciones del instituto sobre un alumno: cuántas hay, fecha, tipo y quién la escribió (el texto no se da).",
-  roles: ["padre"],
+  descripcion: "Observaciones sobre un alumno: cuántas hay, fecha, tipo y quién la escribió. A una familia no se le da el texto; al personal sí (un profesor, solo de las suyas).",
+  roles: ["padre", "profesor", "admin", "secretario"],
   canales: ["web", "telegram"],
   conAlumno: true,
   async ejecutar(ctx, args, lecturas) {
     const clave = args.alumno!;
     await alumnoPermitido(ctx, clave, lecturas);
     const todas = (await lecturas.observaciones(clave.id, { rol: ctx.rol, padreId: ctx.padreId })).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+    if (ctx.rol !== "padre") {
+      // El personal ve el texto (lo mismo que en la app); un profesor, solo las observaciones que él escribió.
+      const visibles = ctx.rol === "profesor" ? todas.filter((o) => o.emisorId === ctx.usuarioId) : todas;
+      return {
+        datos: {
+          alumno: clave.clave,
+          nombre: clave.nombreDePila,
+          cantidadObservaciones: visibles.length,
+          ultimas: visibles.slice(0, 5).map((o) => ({ fecha: formatearFecha(o.fecha), tipo: CATEGORIAS[o.categoria] ?? "otra", de: etiquetaDeAutor(o.autor, o.autorRol), texto: o.texto.slice(0, 400) })),
+          ...(ctx.rol === "profesor" ? { nota: "Solo figuran las observaciones que escribiste vos." } : {}),
+        },
+      };
+    }
     const ultimas = todas.slice(0, 5);
     const telegram = ctx.canal === "telegram";
     // callback_data admite 64 bytes: un id que no entra no lleva botón.
