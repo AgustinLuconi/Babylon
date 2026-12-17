@@ -320,3 +320,101 @@ Con el token real se hace una sola prueba manual por fase, a un chat de prueba (
 - `TELEGRAM_URL_APP` opcional para el botón «Ver en la app»; el botón «Consultar al asistente» se difiere a T3.
 - El enviador corre cada minuto desde `server.ts`; no hay envío inmediato al confirmar.
 - `telegram.avisos.reglas.ts` importa las reglas puras de `whatsapp.reglas`: si algún día se borra WhatsApp, hay que moverlas.
+
+---
+
+## 9. Ampliación pedida el 2026-12-18 (PROPUESTA, falta el OK de Agustín; no se implementó nada)
+
+### 9.1 Criterio nuevo (cambia lo escrito en §6)
+
+- **Pueden pasar por el modelo** (y por Telegram): notas publicadas con su evaluación, observaciones, asistencia y faltas, cuotas con montos, horarios,
+  calendario, evaluaciones, promedios, nombres de pila y apellido de los alumnos **de quien pregunta**.
+- **Nunca pasan por el modelo ni por el chat:** DNI, domicilio, teléfonos, email, observaciones médicas (la pantalla «Datos personales»). El asistente
+  lleva a la pantalla (web) o dice dónde verlos (Telegram). `PrivacidadLlmClient` sigue tapando DNI, celulares y emails que se cuelen en un texto.
+- **Reemplaza** la tabla «No se manda nunca» del §6 (que dejaba notas, observaciones y motivos de ausencia solo en la web). Riesgos que quedan **a
+  decidir** (ver 9.7): Telegram (en un chat con un bot) no tiene cifrado de extremo a extremo; los proveedores gratuitos pueden guardar o usar lo que reciben (Gemini
+  gratuito lo declara); un texto libre (una observación) puede traer datos que ningún filtro reconoce.
+
+### 9.2 Consultas — herramientas por rol (web y Telegram; salvo lo marcado)
+
+Para no quemar los 8.000 tokens/min de cada modelo de Groq, las herramientas se agrupan por tema con un parámetro (`consultar_alumno(tema)`) en vez de
+una por dato: unas 6 por rol, no 15. El verificador de respuestas acepta, además de `cantidad…`, los campos `nota`, `promedio` y `porcentaje` calculados por la herramienta.
+
+| Rol | Puede preguntar | Herramientas |
+|---|---|---|
+| Responsable | De cada hijo **y del conjunto** («todos»): notas publicadas (con evaluación, tipo, fecha y promedio) y notas de cierre publicadas; observaciones (autor, fecha, categoría, texto); asistencia, faltas y clases sin dictar; cuotas (mes, estado, vencimiento, monto); horarios y aula; evaluaciones próximas; calendario del ciclo; historial de cursos; qué documentación falta (solo «falta/está», nunca el contenido); últimos mensajes del instituto en el chat; datos del instituto | `mis_alumnos`, `consultar_alumno(tema)`, `calendario`, `info_instituto`, `mensajes_del_instituto`; (web) `navegar_a`, `mostrar_tutorial` |
+| Profesor | De **sus** cursos: nómina; notas por evaluación y por alumno; promedios y **comparaciones** («¿quién tiene mejor promedio en Teens A1?», calculadas por el servidor, nunca por el modelo); asistencia por clase y por alumno, porcentajes, rachas, asistencia pendiente; observaciones que ve en la app; evaluaciones (próximas, sin notas, publicadas/borrador); notas de cierre (estado); horarios; calendario | `mis_cursos`, `consultar_curso(tema)`, `consultar_alumno(tema)`, `asistencia_pendiente`, `calendario`, `info_instituto` |
+| Administración | Lo que ve en la app: alumnos (nombre, curso, estado; el resto al legajo), cuotas y deudores, pagos del día/mes y resumen de cobros, asistencia, notas, promedios, observaciones, evaluaciones, cursos, horarios, profesores, documentación pendiente, alumnos con datos incompletos, alertas de automatizaciones, resumen de chats (cuántas conversaciones sin leer y de quién; **no** el contenido), reportes y valor de la cuota | `buscar_alumno`, `consultar_alumno(tema)`, `consultar_curso(tema)`, `consultar_instituto(tema)` (cobros, deudores, reportes, pendientes, alertas), `calendario`, `info_instituto` |
+| Secretaría | Igual que administración **sin** Reportes, Configuración, lista de profesores ni niveles | las mismas, con el `tema` recortado |
+
+Nunca: datos de otra familia, de un curso ajeno (profesor), ni nada que la API no le dejaría leer a esa cuenta (las herramientas siguen llamando a los
+services, que revalidan). Las respuestas largas se acortan y mandan a la app («son 18 alumnos: te los muestro en Cuotas»); límite de caracteres de Telegram a definir (hoy 700 para WhatsApp, 1.500 para la web).
+
+### 9.3 Botones fijos bajo cada aviso de Telegram (sin modelo: los resuelve el servidor desde la base)
+
+Solo para responsables. `callback_data` = `b:<tipo>:<id corto>` (límite de 64 bytes); al tocar, el servidor vuelve a comprobar que la cuenta del chat es responsable de
+ese alumno (una familia nunca ve otro alumno aunque reenvíe el mensaje) y **edita o responde** con el dato.
+
+| Aviso | Botones | Qué responde |
+|---|---|---|
+| Notas nuevas | **Ver notas** · Ver en la app | Las notas de esa evaluación: evaluación, fecha, nota y promedio del alumno |
+| Deuda | **Ver detalle** · **Ya pagué** · Ver en la app | Cuotas vencidas: mes, vencimiento y monto. «Ya pagué» propone (con Confirmar/Cancelar) un mensaje fijo al instituto: «Aviso que ya pagué las cuotas de {mes}. Si no las ven acreditadas, avísenme.» |
+| Faltas | **Ver faltas** · **Avisar el motivo** · Ver en la app | Fechas de las últimas faltas y si están justificadas (**sin** el texto del motivo). «Avisar el motivo»: el bot pide «escribí el motivo», toma **tu próximo mensaje tal cual**, arma «Motivo de las faltas de {alumno}: …» y lo propone con Confirmar/Cancelar (sin pasar por el modelo) |
+| Observación nueva (**aviso nuevo de Telegram**, hoy solo existe en la campana) | **Ver observación** · Ver en la app | Autor, fecha, categoría y texto |
+| Todos | **Silenciar este tipo** | Apaga esa preferencia (`PreferenciaTelegram`); se vuelve a encender en Mi cuenta |
+| Todos (opcional) | **Preguntarle al asistente** | Abre la conversación con el asistente sobre ese alumno |
+
+Un botón de un mensaje viejo sigue funcionando (es de lectura) pero con los datos de hoy y los permisos de hoy. Los botones que mandan algo («Ya pagué», «Avisar el motivo») pasan por una propuesta (9.4).
+
+### 9.4 Acciones: siempre propuesta → Confirmar/Cancelar → caso de uso real con los permisos de la cuenta → auditoría
+
+Mecanismo del §7 generalizado: `PropuestaDeAccion` con un registro de tipos (`resolver` los ids en el servidor, `resumen` que arma el servidor, `reverificar` al confirmar, `ejecutar` = el service de siempre). Vence a los 5 min, una pendiente por cuenta, una sola ejecución,
+se confirma solo desde el canal donde se propuso y con la misma cuenta. **Lo que se confirma es lo que se ejecuta:** el servidor guarda el texto o los ids mostrados y ejecuta eso, no lo que el modelo diga después. Lo que la persona dicta (un motivo, una observación, un mensaje) se envía **textual**; el modelo solo ordena o redacta el borrador y la persona lo ve entero antes de confirmar.
+
+| Rol | Acción | Caso de uso | Riesgo | Cuidados propios |
+|---|---|---|---|---|
+| Responsable | Mensaje a la institución (Mensajes) | `ChatService.enviarMensaje` | Bajo | Texto completo en la propuesta; tope de 5 por hora por la vía del asistente |
+| Profesor | Cargar notas de una evaluación | `CalificacionService.cargarCalificaciones` | Medio | Evaluación entre las suyas; nombres contra la nómina; muestra «antes → después». **Si la evaluación ya está publicada, avisa que la familia recibe el aviso en el momento.** Publicar la evaluación queda en la app |
+| Profesor | Cargar asistencia de una clase | `registrarAsistenciaMasiva` | Medio | Dice «ausentes: …, tarde: …, el resto presente» y la propuesta lista **todos**; una ausencia justificada exige motivo; rechaza día sin clases, clase sin dictar y fecha futura; si ya había asistencia, lo marca como «reemplaza» |
+| Profesor | Escribir una observación | `ObservacionService.crearObservacion` | Medio | Texto textual; avisa «la familia la verá y recibirá un aviso»; categoría de la lista (o personalizada de ese curso) |
+| Profesor | Marcar «sin clases» (extra, opcional) | `marcarSinClases` | Bajo | Solo un día con clases y sin asistencia guardada |
+| Profesor | **Mensaje a la institución** | **no existe hoy** | — | **El profesor no tiene chat** (el módulo de chats es solo familia ↔ instituto). Hay que decidir (9.7, punto 5) |
+| Administración / secretaría | Registrar cobro | `CuotaService.registrarPago` | Medio | Ya diseñado en §7: montos del sistema, hasta 10 alumnos y 24 cuotas |
+| Administración / secretaría | Escribir una observación | `crearObservacion` | Bajo | Igual que arriba |
+| Administración / secretaría | Mensaje a una familia (Chats) | `ChatService.enviarMensaje` | Medio | Texto textual; sale como mensaje del instituto |
+| Administración / secretaría | Inscribir un alumno con responsable **existente** | `AlumnoService.inscribirAlumno` | Medio | Solo nombre, apellido, curso (del ciclo activo) y responsable elegido por nombre; avisa si ya hay un alumno parecido; crea la cuota del mes y puede cambiar el descuento por hermanos (lo dice en el resumen) |
+| Administración / secretaría | Responsable **nuevo**, DNI, domicilio, celular | — | — | **Datos personales: no pasan por el modelo** → el asistente abre «Inscribir alumno» con lo no personal ya cargado y se completa en la app |
+| Administración | **Crear cuenta** | `UsuarioService.crearCuenta` | Medio-alto | **Asistida, no ejecutada** (9.5) |
+
+**Solo en la app** (riesgo alto o dato personal; el asistente solo puede explicar o llevar a la pantalla): desactivar o reactivar cuentas, cambiar roles, contraseñas y emails; editar datos personales de un alumno o responsable; dar de baja o reactivar un alumno; cambiar de responsable (recalcula descuentos y avisa a dos familias); crear o editar cursos y reasignar profesor; **publicar** evaluaciones o notas de cierre (avisa a las familias); cargar notas de cierre; pasar de año; bloquear/desbloquear/activar ciclos; calendario y pausas; **toda la Configuración** (valor y día de vencimiento de la cuota, datos del instituto); niveles; automatizaciones; WhatsApp y Telegram; autorización de imagen (acto de la familia); borrar cualquier cosa; anular un cobro (no existe).
+
+### 9.5 Crear usuarios sin mandar contraseñas por el chat
+
+La contraseña **nunca** pasa por el chat ni por el modelo, y el email de la cuenta tampoco (es un dato de contacto). Propuesta:
+
+1. El asistente (web o Telegram) identifica la ficha sin cuenta **por nombre** (la lista «Sin cuenta» ya existe) o el rol a crear.
+2. Responde «Te dejo el formulario listo» y abre `/usuarios?pestana=sin-cuenta&crear=<fichaId>` (solo ids, nada personal): `CrearCuentaModal` aparece con el email de la ficha ya cargado y **la contraseña la escribe el administrador en la app** (campo con ojito, como hoy).
+3. En Telegram es un botón con enlace (necesita `TELEGRAM_URL_APP` https y que el administrador tenga sesión; sin eso, el texto dice «entrá a Usuarios → Sin cuenta»).
+
+Alternativas que **no** recomiendo: (a) que el servidor genere una contraseña temporal y la muestre por el chat (queda guardada en Telegram y en el historial); (b) un enlace de un solo uso para que la persona elija su contraseña (cambia la decisión de que «el sistema no envía correos y nadie cambia su propia contraseña»).
+
+### 9.6 Fases propuestas (cada una termina con resumen y OK tuyo)
+
+| Fase | Contenido |
+|---|---|
+| **T3** | Asistente por Telegram (canal `telegram`, elección de rol, límites) · consultas nuevas por rol en web y Telegram (9.2) · botones fijos de lectura (9.3: Ver notas, Ver detalle, Ver faltas, Ver observación, Silenciar) + aviso de observación nueva por Telegram · actualización de las reglas de datos (§6) con lo que apruebes en 9.7 |
+| **T4** | Motor de propuestas (tabla, vencimiento, confirmar/cancelar en la web y en Telegram, auditoría) · acciones del responsable (mensaje a la institución, «Ya pagué», «Avisar el motivo») y del profesor (notas, asistencia, observación, sin clases y, según 9.7-5, mensaje a la institución) |
+| **T5** | Acciones de administración y secretaría: cobro, observación, mensaje a una familia, inscribir con responsable existente, asistente de «crear cuenta» e «inscribir» que abren el formulario cargado |
+| **T6** | Webhook en el VPS (el T4 de antes) y prueba real de punta a punta |
+
+Si preferís pasos más chicos, T3 se parte en T3a (canal + consultas del responsable) y T3b (profesor, administración y botones).
+
+### 9.7 Decisiones que necesito de Agustín
+
+1. **Telegram sin cifrado de extremo a extremo:** ¿se aceptan notas, observaciones, montos y faltas en el chat con el bot? (Antes estaba prohibido.)
+2. **Proveedores gratuitos:** con datos de menores (notas, observaciones) recomiendo **sacar Gemini gratuito de la cadena** cuando la conversación ya usó esas herramientas (queda Groq y OpenRouter con ZDR) o, directamente, dejarlo solo para preguntas sin datos de alumnos. ¿Lo aplico?
+3. **Observaciones:** ¿el texto pasa por el modelo (A, como pediste) o solo fecha, autor y categoría por el modelo y el texto por un botón/pantalla (B, más seguro porque es texto libre que puede traer cualquier cosa)? Recomiendo B para responsables y A para el profesor sobre lo que él mismo escribió.
+4. **Motivo de una ausencia:** ¿se muestra el texto del motivo (puede ser médico)? Recomiendo solo «justificada: sí/no» y el motivo en la app.
+5. **Profesor → institución:** no existe un chat del profesor. Opciones: (a) extender Chats a profesores (nueva conversación por profesor, bandeja compartida, vistos…: es una funcionalidad nueva, no un detalle); (b) un aviso a administración y secretaría con el texto del profesor (aparece en la campana; sin conversación); (c) dejarlo afuera por ahora. Recomiendo (b) para empezar.
+6. **Acciones de administración por Telegram:** un teléfono perdido con Telegram abierto equivale a una sesión abierta. Recomiendo permitirlas con confirmación y los mismos topes, más un máximo de acciones confirmadas por día por cuenta (por ejemplo 30) y que la franja de las acciones sea la del instituto. ¿Aceptás eso o las acciones de administración quedan solo en la web?
+7. **Montos en el chat:** los de la deuda y los cobros aparecen al tocar el botón o al preguntar (no en el aviso). ¿Bien?
