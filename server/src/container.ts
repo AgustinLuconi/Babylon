@@ -79,7 +79,10 @@ import { leerEntornoTelegram } from "./modules/telegram/telegram.entorno";
 import { elegirClienteTelegram } from "./modules/telegram/telegram.api";
 import { PrismaTelegramRepository } from "./modules/telegram/telegram.repository.prisma";
 import { TelegramService } from "./modules/telegram/telegram.service";
-import { suscribirTelegram } from "./modules/telegram/telegram.suscripciones";
+import { suscribirAvisosTelegram, suscribirTelegram } from "./modules/telegram/telegram.suscripciones";
+import { AvisosTelegramService } from "./modules/telegram/telegram.avisos.service";
+import { PrismaAvisosTelegramRepository } from "./modules/telegram/telegram.avisos.repository.prisma";
+import { PrismaDestinosDeTelegram } from "./modules/telegram/telegram.destinos.prisma";
 import { TelegramController } from "./modules/telegram/telegram.controller";
 import { leerEntornoLlm } from "./modules/agente/agente.entorno";
 import { elegirLlmClient } from "./modules/agente/agente.llm.elegir";
@@ -193,6 +196,8 @@ const entornoTelegram = leerEntornoTelegram();
 const clienteTelegram = elegirClienteTelegram(entornoTelegram);
 const telegramService = new TelegramService(new PrismaTelegramRepository(prisma), clienteTelegram, unitOfWork, { usuarioDelBot: entornoTelegram.usuarioDelBot }, tablero);
 suscribirTelegram(tablero, telegramService);
+const avisosTelegramService = new AvisosTelegramService(new PrismaAvisosTelegramRepository(prisma), new PrismaDestinosDeTelegram(prisma), automatizacionRepository, clienteTelegram, unitOfWork, { urlApp: entornoTelegram.urlApp }, tablero);
+suscribirAvisosTelegram(tablero, avisosTelegramService);
 // Asistente de IA: el cliente de modelos sale del entorno (LLM_*). `null` = sin proveedor: el agente responde su texto fijo.
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
 const llm = elegirLlmClient(leerEntornoLlm());
@@ -271,9 +276,10 @@ export const container = {
   notificacionController: new NotificacionController(notificacionService),
   automatizacionController: new AutomatizacionController(automatizacionService),
   whatsappController: new WhatsappController(whatsappService),
-  telegramController: new TelegramController(telegramService),
+  telegramController: new TelegramController(telegramService, avisosTelegramService),
   // Expuestos para server.ts (recepción de mensajes del bot) y para las pruebas.
   telegramService,
+  avisosTelegramService,
   clienteTelegram,
   entornoTelegram,
   agenteController: new AgenteController(agenteService, padreService, profesorService),

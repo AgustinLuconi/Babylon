@@ -95,6 +95,8 @@ export interface ConfigDeRegla {
   diasEntreAvisos: number;
   recordarCadaDias: number | null;
   maximoDeRecordatorios: number;
+  // Aviso por Telegram a la familia (ver el módulo telegram, avisos): solo un interruptor.
+  avisarPorTelegram: boolean;
 }
 
 export interface AlertaAutomatica {

@@ -83,7 +83,7 @@ app.listen(config.PORT, "0.0.0.0", () => {
   iniciarAvisosPeriodicos(container.notificacionService);
   iniciarAutomatizaciones(container.automatizacionService);
   iniciarWhatsapp(container.whatsappService);
-  iniciarTelegram(container.entornoTelegram, container.clienteTelegram, container.telegramService);
+  iniciarTelegram(container.entornoTelegram, container.clienteTelegram, container.telegramService, container.avisosTelegramService);
   iniciarLimpiezaDelAgente(container.agenteRepository);
   container.activarEnvioInmediato();
 });

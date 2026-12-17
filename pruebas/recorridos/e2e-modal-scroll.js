@@ -36,7 +36,8 @@ const overflow = (p) => p.evaluate(() => `${getComputedStyle(document.documentEl
 async function probar(b, viewport, etiqueta) {
   const p = await entrar(b, viewport);
   await p.goto(`${BASE}/cursos-todos`);
-  await p.waitForTimeout(1200);
+  // La página solo tiene desplazamiento cuando ya cargaron las filas: se espera por el alto de la página, no por un tiempo fijo.
+  await p.waitForFunction(() => document.documentElement.scrollHeight > window.innerHeight + 400, null, { timeout: 15000 });
   await p.evaluate((y) => window.scrollTo(0, y), viewport.isMobile ? 220 : 100);
   await espera(300);
   const y0 = await scrollY(p);

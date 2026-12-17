@@ -21,3 +21,15 @@ export interface ConexionTelegram {
   desde: string;
   bloqueado: boolean;
 }
+
+// GET /api/telegram/preferencias: qué avisos a la familia por Telegram recibe la cuenta (todos, salvo los que apagó).
+export type TipoDeAviso = "deuda" | "faltas" | "notas";
+export interface PreferenciaDeAviso {
+  tipo: TipoDeAviso;
+  activa: boolean;
+}
+export const ETIQUETA_DE_AVISO: Record<TipoDeAviso, { titulo: string; detalle: string }> = {
+  deuda: { titulo: "Cuotas vencidas", detalle: "Te avisamos cuando un alumno a tu cargo tiene cuotas vencidas." },
+  faltas: { titulo: "Faltas seguidas", detalle: "Te avisamos cuando un alumno a tu cargo falta a varias clases seguidas." },
+  notas: { titulo: "Notas nuevas", detalle: "Te avisamos cuando se publican notas nuevas. La nota se ve solo en la app." },
+};

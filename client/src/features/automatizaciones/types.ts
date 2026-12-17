@@ -24,6 +24,7 @@ export interface ReglaConEstado {
   diasEntreAvisos: number;
   recordarCadaDias: number | null;
   maximoDeRecordatorios: number;
+  avisarPorTelegram: boolean;
 }
 
 export interface AlertaDelHistorial {
@@ -53,6 +54,7 @@ export interface ActualizarAutomatizacionInput {
   diasEntreAvisos?: number;
   recordarCadaDias?: number | null;
   maximoDeRecordatorios?: number;
+  avisarPorTelegram?: boolean;
 }
 
 export const MOTIVO_LABELS: Record<MotivoCierre, string> = {

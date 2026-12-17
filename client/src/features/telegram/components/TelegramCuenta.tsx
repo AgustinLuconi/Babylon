@@ -8,6 +8,8 @@ import { Panel } from "@/core/components/ui/panel";
 import { ApiError } from "@/core/lib/apiClient";
 import { formatFechaHora } from "@/core/lib/utils";
 import { ROL_LABELS } from "@/features/auth/types";
+import { useSessionStore } from "@/core/store/sessionStore";
+import { PreferenciasDeAvisos } from "./PreferenciasDeAvisos";
 import { useDesconectarTelegram, useEstadoTelegram, usePedirEnlaceTelegram } from "../hooks/useTelegram";
 import { enlaceParaTelegramWeb } from "../enlaces";
 import type { EnlaceDeConexion } from "../types";
@@ -27,6 +29,7 @@ export function TelegramCuenta() {
   const [enlace, setEnlace] = useState<EnlaceDeConexion | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const conexion = estado?.conexion ?? null;
+  const esResponsable = useSessionStore((s) => s.usuario?.rol) === "padre";
 
   // El enlace deja de mostrarse al vencer o cuando la conexión ya se hizo.
   useEffect(() => {
@@ -161,6 +164,7 @@ export function TelegramCuenta() {
                 Bloqueaste el bot en Telegram: no te va a llegar nada hasta que lo desbloquees.
               </p>
             )}
+            {esResponsable && <PreferenciasDeAvisos />}
             <Button variant="danger" size="sm" data-telegram-desconectar disabled={desconectar.isPending} onClick={() => setConfirmando(true)}>
               Desconectar
             </Button>

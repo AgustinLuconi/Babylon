@@ -162,6 +162,8 @@ model Usuario {
   notificacionesDesactivadas NotificacionDesactivada[]
   telegram                   VinculoTelegram?
   codigosTelegram            CodigoTelegram[]
+  preferenciasTelegram       PreferenciaTelegram[]
+  enviosTelegram             EnvioTelegram[]
 }
 
 model Padre {
@@ -589,6 +591,8 @@ model Automatizacion {
   diasEntreAvisos       Int       @default(7)
   recordarCadaDias      Int?
   maximoDeRecordatorios Int       @default(3)
+  // Aviso por Telegram a la familia (solo deuda e inasistencias; ver el módulo telegram, avisos). Nace apagado.
+  avisarPorTelegram     Boolean   @default(false)
 }
 
 // Buzón de salida de WhatsApp: un mensaje por alerta y número (0 = aviso inicial, 1… = recordatorios). Se crea en la misma
@@ -785,4 +789,46 @@ model CodigoTelegram {
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId])
+}
+
+// Telegram, avisos: un tipo de aviso que una cuenta eligió NO recibir (que exista la fila = no recibir, como NotificacionDesactivada).
+model PreferenciaTelegram {
+  usuarioId String
+  // "deuda" | "faltas" | "notas"
+  tipo      String
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, tipo])
+}
+
+// Telegram, avisos: buzón de salida. Un aviso por alerta (o por evaluación y alumno, en «notas nuevas») y destinatario; se crea en
+// la misma transacción que abre la alerta o publica las notas, y un enviador aparte lo manda. `alertaId`, `evaluacionId` y
+// `alumnoId` son texto sin FK: el historial sobrevive a un borrado.
+model EnvioTelegram {
+  id               String    @id
+  // "alerta:<alertaId>" | "notas:<evaluacionId>:<alumnoId>": una sola vez por clave.
+  clave            String    @unique
+  // "deuda" | "faltas" | "notas"
+  tipo             String
+  alertaId         String?
+  evaluacionId     String?
+  usuarioId        String
+  alumnoId         String
+  // Cuotas vencidas o clases seguidas al abrirse la alerta (al mandar se usa el valor de ese momento).
+  nivel            Int       @default(0)
+  // "pendiente" | "enviado" | "omitido" | "error"
+  estado           String
+  intentos         Int       @default(0)
+  proximoIntentoEn DateTime
+  creadoEn         DateTime
+  enviadoEn        DateTime?
+  detalle          String?
+  // Si salió junto con otros avisos de la misma familia en un solo mensaje: el id del primero.
+  agrupadoCon      String?
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([estado, proximoIntentoEn])
+  @@index([usuarioId, tipo, estado])
 }

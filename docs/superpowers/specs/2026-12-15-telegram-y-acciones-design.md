@@ -311,3 +311,12 @@ Con el token real se hace una sola prueba manual por fase, a un chat de prueba (
 
 
 **Cambio de cuenta y aviso de desconexión (2026-12-16, tras la prueba real).** Un chat sigue conectado a una sola cuenta, pero si abre el enlace de otra, el bot avisa antes de confirmar a cuál cuenta está conectado y que se va a desconectar de esa; la cuenta anterior queda desconectada con su señal en vivo. El aviso de desconexión al chat sale después de confirmar; si el envío falla se anota el motivo en el log (no en silencio).
+
+### T2 — decisiones tomadas al implementarla (2026-12-17)
+
+- Sin recordatorios en T2 (queda para después si hace falta).
+- Valores fijos en código en vez de configurables: 7 días entre avisos, franja 9–20, vigencia de 3 días.
+- Un solo interruptor de administración por regla (`avisarPorTelegram`); el aviso de notas solo tiene la preferencia de cada responsable.
+- `TELEGRAM_URL_APP` opcional para el botón «Ver en la app»; el botón «Consultar al asistente» se difiere a T3.
+- El enviador corre cada minuto desde `server.ts`; no hay envío inmediato al confirmar.
+- `telegram.avisos.reglas.ts` importa las reglas puras de `whatsapp.reglas`: si algún día se borra WhatsApp, hay que moverlas.

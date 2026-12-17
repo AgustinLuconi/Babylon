@@ -103,6 +103,23 @@ async function main() {
     ok("desactivar la cuenta (200)", des.status, 200);
     ok("…la desconecta de Telegram", await prisma.vinculoTelegram.findUnique({ where: { usuarioId: m.secre } }), null);
     await pedir("PATCH", `/api/auth/usuarios/${m.secre}/estado`, admin, { estado: "activo" });
+
+    // 8. Preferencias de avisos (de cada cuenta) y el aviso por Telegram de una regla (solo administrador)
+    const pref = await pedir("GET", "/api/telegram/preferencias", padre);
+    ok("preferencias: 200 con los tres tipos, todos activos", [pref.status, pref.d.map((p: any) => `${p.tipo}:${p.activa}`).sort().join(",")], [200, "deuda:true,faltas:true,notas:true"]);
+    ok("apagar «notas» (204)", (await pedir("PATCH", "/api/telegram/preferencias/notas", padre, { activa: false })).status, 204);
+    ok("…queda apagada solo para esa cuenta", [(await pedir("GET", "/api/telegram/preferencias", padre)).d.find((p: any) => p.tipo === "notas").activa, (await pedir("GET", "/api/telegram/preferencias", admin)).d.find((p: any) => p.tipo === "notas").activa], [false, true]);
+    ok("un tipo inexistente es 400", (await pedir("PATCH", "/api/telegram/preferencias/otro", padre, { activa: true })).status, 400);
+    ok("un campo de más es 400", (await pedir("PATCH", "/api/telegram/preferencias/notas", padre, { activa: true, x: 1 })).status, 400);
+    ok("sin sesión es 401", (await pedir("GET", "/api/telegram/preferencias", null)).status, 401);
+    await pedir("PATCH", "/api/telegram/preferencias/notas", padre, { activa: true });
+    const antes = (await pedir("GET", "/api/automatizaciones", admin)).d.find((r: any) => r.id === "deuda_cuotas").avisarPorTelegram;
+    ok("la regla de deuda trae avisarPorTelegram (booleano)", typeof antes, "boolean");
+    ok("el padre no puede cambiar la regla (403)", (await pedir("PATCH", "/api/automatizaciones/deuda_cuotas", padre, { avisarPorTelegram: true })).status, 403);
+    const cambio = await pedir("PATCH", "/api/automatizaciones/deuda_cuotas", admin, { avisarPorTelegram: !antes });
+    ok("el administrador cambia el aviso por Telegram (200)", [cambio.status, cambio.d.avisarPorTelegram], [200, !antes]);
+    await pedir("PATCH", "/api/automatizaciones/deuda_cuotas", admin, { avisarPorTelegram: antes });
+    ok("…y lo deja como estaba", (await pedir("GET", "/api/automatizaciones", admin)).d.find((r: any) => r.id === "deuda_cuotas").avisarPorTelegram, antes);
   } finally {
     for (const o of Object.values(oyentes)) o.cerrar();
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });

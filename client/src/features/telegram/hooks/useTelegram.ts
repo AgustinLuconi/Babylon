@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { telegramService } from "../telegramService";
+import type { TipoDeAviso } from "../types";
 
 // La señal en vivo `telegram` (conectar desde el bot, bloquearlo, desconectar) vuelve a pedir todo lo que empieza con ["telegram"].
 export function useEstadoTelegram() {
@@ -28,5 +29,17 @@ export function useDesconectarCuentaTelegram() {
   return useMutation({
     mutationFn: telegramService.desconectarCuenta,
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["telegram"] }),
+  });
+}
+
+export function usePreferenciasTelegram(habilitado: boolean) {
+  return useQuery({ queryKey: ["telegram", "preferencias"], queryFn: telegramService.preferencias, enabled: habilitado });
+}
+
+export function useFijarPreferenciaTelegram() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tipo, activa }: { tipo: TipoDeAviso; activa: boolean }) => telegramService.fijarPreferencia(tipo, activa),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["telegram", "preferencias"] }),
   });
 }

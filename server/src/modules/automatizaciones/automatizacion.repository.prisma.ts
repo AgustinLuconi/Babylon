@@ -13,6 +13,7 @@ const aConfig = (f: { regla: string } & Omit<ConfigDeRegla, "regla">): ConfigDeR
   diasEntreAvisos: f.diasEntreAvisos,
   recordarCadaDias: f.recordarCadaDias,
   maximoDeRecordatorios: f.maximoDeRecordatorios,
+  avisarPorTelegram: f.avisarPorTelegram,
 });
 
 export class PrismaAutomatizacionRepository implements AutomatizacionRepository {

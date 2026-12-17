@@ -7,6 +7,7 @@ import { formatFechaHora } from "@/core/lib/utils";
 import { useSinGuardar } from "@/core/sinGuardar/sinGuardar";
 import { useActualizarAutomatizacion } from "../hooks/useActualizarAutomatizacion";
 import type { ReglaConEstado } from "../types";
+import { AvisoPorTelegram } from "@/features/telegram/components/AvisoPorTelegram";
 import { AvisoPorWhatsapp } from "@/features/whatsapp/components/AvisoPorWhatsapp";
 import { useEstadoWhatsapp } from "@/features/whatsapp/hooks/useEstadoWhatsapp";
 import { HistorialDeAlertas } from "./HistorialDeAlertas";
@@ -69,6 +70,7 @@ export function TarjetaDeRegla({ regla }: { regla: ReglaConEstado }) {
         )}
         {cambio && !valido && <p className="text-[12px] text-destructive">El número tiene que ser entero y estar entre {regla.umbralMinimo} y {regla.umbralMaximo}.</p>}
         {regla.avisaFamilia && <AvisoPorWhatsapp regla={regla} estado={estadoWhatsapp} />}
+        {regla.avisaFamilia && <AvisoPorTelegram regla={regla} />}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
           <span>

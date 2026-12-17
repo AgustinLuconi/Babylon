@@ -1,5 +1,6 @@
 import type { TableroDeAnuncios } from "../../core/eventos";
 import type { EventosDelSistema } from "../../eventos";
+import type { AvisosTelegramService } from "./telegram.avisos.service";
 import type { TelegramService } from "./telegram.service";
 
 export function suscribirTelegram(tablero: TableroDeAnuncios<EventosDelSistema>, servicio: TelegramService): void {
@@ -12,4 +13,13 @@ export function suscribirTelegram(tablero: TableroDeAnuncios<EventosDelSistema>,
   tablero.alConfirmarse("telegram.desconectado", ({ chatId, motivo }) => {
     void servicio.avisarDesconexion(chatId, motivo).catch(() => undefined);
   });
+}
+
+// Los avisos a las familias se guardan en la misma transacción que los provoca (una alerta que se abre, notas que se publican);
+// `automatizaciones/` y `calificaciones/` no saben que esto existe.
+export function suscribirAvisosTelegram(tablero: TableroDeAnuncios<EventosDelSistema>, avisos: AvisosTelegramService): void {
+  tablero.alPublicarse("alertas.abiertas", ({ alertas }, tx) => avisos.encolarAlertas(alertas, tx));
+  tablero.alPublicarse("alertas.avisoConfigurado", ({ regla }, tx) => avisos.alCambiarElAviso(regla, tx));
+  tablero.alPublicarse("evaluacion.publicada", ({ evaluacionId }, tx) => avisos.encolarNotas(evaluacionId, null, tx));
+  tablero.alPublicarse("calificaciones.cargadas", ({ evaluacionId, alumnoIds }, tx) => avisos.encolarNotas(evaluacionId, alumnoIds, tx));
 }
