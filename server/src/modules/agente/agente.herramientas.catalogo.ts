@@ -109,8 +109,8 @@ const horarioDelAlumno: Herramienta = {
 
 const buscarAlumno: Herramienta = {
   nombre: "buscar_alumno",
-  descripcion: "Busca alumnos por nombre o apellido (hasta 5). Devuelve la clave para usar en las otras herramientas.",
-  roles: ["admin", "secretario"],
+  descripcion: "Busca alumnos por nombre o apellido (hasta 5). Devuelve la clave para usar en las otras herramientas. Un profesor busca solo entre los alumnos de sus cursos.",
+  roles: ["admin", "secretario", "profesor"],
   canales: ["web", "telegram"],
   conAlumno: false,
   parametros: { texto: { type: "string", description: "Nombre y/o apellido" } },
@@ -120,10 +120,18 @@ const buscarAlumno: Herramienta = {
   },
   async ejecutar(ctx, args, lecturas) {
     const palabras = normalizar(String(args.texto)).split(/\s+/).filter(Boolean);
-    const coinciden = (await lecturas.alumnos()).filter((a) => {
+    const todos = (await lecturas.alumnos()).filter((a) => {
       const completo = normalizar(`${a.nombre} ${a.apellido}`);
       return palabras.every((p) => completo.includes(p));
     });
+    // Un profesor solo llega a los alumnos de sus cursos: los demás no se le muestran, ni siquiera sus nombres.
+    let coinciden = todos;
+    if (ctx.rol === "profesor") {
+      const suyos = new Set(ctx.profesorId ? (await lecturas.cursosDelProfesor(ctx.profesorId)).map((c) => c.id) : []);
+      coinciden = todos.filter((a) => a.cursoId && suyos.has(a.cursoId));
+      if (coinciden.length === 0 && todos.length > 0) return { datos: { encontrados: [], decir: "Ese alumno no es de tus cursos." } };
+    }
+    if (coinciden.length === 0) return { datos: { encontrados: [], decir: "No encontré un alumno con ese nombre." } };
     // Primero los activos; el resto, por nombre.
     coinciden.sort((a, b) => Number(b.estado === "activo") - Number(a.estado === "activo") || `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`));
     const elegidos = coinciden.slice(0, 5);

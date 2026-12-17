@@ -111,8 +111,8 @@ const conectar = async (usuarioId: string, chat: number) => {
     const v1 = await vinculo(m.padre);
     ok("Conectar crea la conexión con ese chat", v1?.chatId, String(CHAT_A));
     ok("…con el nombre de Telegram de la persona", v1?.nombre, "Pruebaav");
-    ok("el mensaje de confirmación cambia a «conectado» sin botones", `${ultimoEditado(CHAT_A)?.texto}|${ultimoEditado(CHAT_A)?.botones ?? "sin"}`, `${TEXTOS.conectado("Pruebaav padre")}|sin`);
-    ok("una cuenta de un solo rol no tiene que elegir rol", ultimo(CHAT_A)?.texto, TEXTOS.enConstruccion);
+    ok("el mensaje de confirmación cambia a «conectado» sin botones", `${ultimoEditado(CHAT_A)?.texto}|${ultimoEditado(CHAT_A)?.botones ?? "sin"}`, `${TEXTOS.conectado("Pruebaav padre")}\n\n${TEXTOS.quePodesSinAsistente}|sin`);
+    ok("una cuenta de un solo rol no tiene que elegir rol ni recibe un segundo mensaje de «pronto»", /Pronto vas a poder/.test(ultimo(CHAT_A)?.texto ?? ""), false);
     ok("se publica datos.cambiaron telegram/alta de esa cuenta", JSON.stringify(cambios), JSON.stringify([{ accion: "alta", usuarioIds: [m.padre] }]));
     ok("el código queda usado", (await prisma.codigoTelegram.findUniqueOrThrow({ where: { id: id2 } })).usadoEn !== null, true);
     await servicio.procesarActualizacion(boton(CHAT_A, datosDeConectar(id2, true)));
@@ -145,8 +145,8 @@ const conectar = async (usuarioId: string, chat: number) => {
 
     // 9. Cuenta con dos roles: elige el rol, lo recuerda y lo cambia con /rol
     await conectar(m.multi, CHAT_C);
-    const pedido = ultimo(CHAT_C);
-    ok("una cuenta con dos roles tiene que elegir", pedido?.texto, TEXTOS.elegirRol);
+    const pedido = ultimoEditado(CHAT_C);
+    ok("una cuenta con dos roles tiene que elegir (en el mismo mensaje de «conectado»)", pedido?.texto?.endsWith(TEXTOS.elegirRol), true);
     ok("…con un botón por rol", pedido?.botones?.map((f) => f[0].texto).join(","), "Administrador,Profesor");
     await servicio.procesarActualizacion(mensaje(CHAT_C, "hola"));
     ok("sin rol elegido, cualquier mensaje vuelve a preguntar", ultimo(CHAT_C)?.texto, TEXTOS.elegirRol);
@@ -201,7 +201,7 @@ const conectar = async (usuarioId: string, chat: number) => {
     ok("al confirmar, la cuenta anterior queda desconectada", await vinculo(m.secre), null);
     ok("…y la nueva conectada", (await vinculo(m.padre))?.chatId, String(CHAT_B));
     ok("…se registra la baja de la anterior y el alta de la nueva", JSON.stringify(cambios), JSON.stringify([{ accion: "baja", usuarioIds: [m.secre] }, { accion: "alta", usuarioIds: [m.padre] }]));
-    ok("…y el chat se entera de que se desconectó de la anterior", ultimoEditado(CHAT_B)?.texto?.endsWith(TEXTOS.sedesconectoDe([nombreSecre])), true);
+    ok("…y el chat se entera de que se desconectó de la anterior", ultimoEditado(CHAT_B)?.texto?.includes(TEXTOS.sedesconectoDe([nombreSecre])), true);
     ok("el chat que se queda con la cuenta nueva no recibe el aviso de «reemplazada»", cliente.enviados.filter((e) => e.chatId === String(CHAT_B)).some((e) => e.texto === TEXTOS.desconectado.reemplazada), false);
     await conectar(m.secre, CHAT_B);
     await esperar(200);

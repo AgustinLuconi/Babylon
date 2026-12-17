@@ -39,7 +39,10 @@ export const TEXTOS = {
   unSoloRol: (rol: Rol) => `Tu cuenta tiene un solo rol: ${ETIQUETA_DE_ROL[rol]}.`,
   rolElegido: (rol: Rol) => `Listo: desde acá trabajás como ${ETIQUETA_DE_ROL[rol]}. Para cambiarlo, /rol.`,
   // Sin asistente (modelos sin configurar) el bot solo conecta y manda avisos.
-  enConstruccion: "Ya quedó conectado. Pronto vas a poder recibir avisos y consultar al asistente desde acá. Comandos: /rol para cambiar de rol, /desconectar para desconectar este Telegram.",
+  enConstruccion: "El asistente no está disponible en este momento, pero seguís recibiendo los avisos de Babylon por acá. Comandos: /rol para cambiar de rol, /desconectar para desconectar este Telegram.",
+  // Lo que se agrega al «conectado» (en el mismo mensaje) cuando la cuenta tiene un solo rol.
+  quePodes: "Desde acá vas a recibir los avisos de Babylon y podés escribirme tus consultas (por ejemplo «¿cuánto debe Tomás?»). Comandos: /nueva para empezar una conversación nueva, /desconectar para desconectar este Telegram.",
+  quePodesSinAsistente: "Desde acá vas a recibir los avisos de Babylon. Comandos: /desconectar para desconectar este Telegram.",
   ayuda: "Escribime tu consulta (por ejemplo «¿cuánto debe Tomás?» o «¿cómo le fue en el último examen?»). Comandos: /nueva para empezar una conversación nueva, /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
   soloTexto: "Por ahora solo entiendo mensajes escritos.",
   muyLargo: "Tu mensaje es muy largo: escribilo más corto, por favor.",
@@ -338,10 +341,10 @@ export class TelegramService {
         return { ...cuenta, cuentasDejadas };
       });
       if (!resultado) return terminar(TEXTOS.enlaceNoSirve);
-      await terminar(TEXTOS.conectado(resultado.nombre) + (resultado.cuentasDejadas.length ? `\n${TEXTOS.sedesconectoDe(resultado.cuentasDejadas)}` : ""));
-      if (resultado.roles.length > 1) await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(resultado.roles));
-      else await this.responder(chatId, TEXTOS.enConstruccion);
-      return;
+      // Un solo mensaje: lo conectado, de qué cuenta se desconectó (si hubo) y qué se puede hacer (o la pregunta del rol, con sus botones).
+      const base = TEXTOS.conectado(resultado.nombre) + (resultado.cuentasDejadas.length ? `\n${TEXTOS.sedesconectoDe(resultado.cuentasDejadas)}` : "");
+      if (resultado.roles.length > 1) return terminar(`${base}\n\n${TEXTOS.elegirRol}`, this.botonesDeRol(resultado.roles));
+      return terminar(`${base}\n\n${this.asistente ? TEXTOS.quePodes : TEXTOS.quePodesSinAsistente}`);
     }
 
     // Lo demás exige un chat conectado a una cuenta activa.

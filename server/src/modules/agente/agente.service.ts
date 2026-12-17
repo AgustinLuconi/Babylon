@@ -19,7 +19,9 @@ interface GastoDeLaPregunta { tokens: number; llamadas: number }
 const INICIO_DATOS_PERSONALES = "no doy datos personales";
 export const TEXTO_MUCHAS_CONSULTAS = "Hay muchas consultas en este momento, probá de nuevo en un minuto.";
 export const TEXTO_NO_DISPONIBLE = "El asistente no está disponible en este momento.";
-export const TEXTO_NO_PUDE = "No pude resolverlo, probá de otra forma.";
+// Un dato personal (DNI, domicilio, teléfono, email, datos médicos): lo único que de verdad no se da.
+const PIDE_DATOS_PERSONALES = /\b(dni|documento|domicilio|direcci[oó]n|tel[eé]fono|celular|e-?mail|obra social|m[eé]dic)/i;
+export const TEXTO_NO_PUDE = "No pude responder ahora, probá de nuevo.";
 export const TEXTO_NO_PUEDO = "No puedo darte esa información.";
 export const HERRAMIENTA_VERIFICADOR = "verificador_de_respuesta";
 // Lo mismo para el control de calidad del texto (respuesta descontrolada, en inglés, repetida o demasiado larga) y para cuando se
@@ -190,7 +192,7 @@ export class AgenteService {
         // Si ya se descartó alguna respuesta, el asistente sí está: no pudo responder sin inventar.
         if (saltear.size > 0) return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
         // Todos rechazaron el pedido (no fue una caída ni un límite): lo más probable es que pidió algo que no se puede darle.
-        if (error.motivo === "pedido") return { texto: TEXTO_NO_PUEDO, modelo: null, acciones: [] };
+        if (error.motivo === "pedido") return { texto: TEXTO_NO_PUDE, modelo: null, acciones: [] };
         return { texto: TEXTO_NO_DISPONIBLE, modelo: null, acciones: [] };
       }
       throw error;
@@ -223,9 +225,13 @@ export class AgenteService {
         // consultado nada (típico de un seguimiento como "¿por qué faltó?", sin nombre) sí se fuerza a consultar, una sola vez.
         const propios = ctx.alumnos.map((a) => a.nombreDePila);
         const seguimientoSinConsultar = ctx.rol === "padre" && propios.length > 0 && pareceSobreAlumno(pregunta, []) && !nombraAOtraPersona(pregunta, propios);
-        const seNego = (r.texto ?? "").includes(INICIO_DATOS_PERSONALES) || ((r.texto ?? "").includes(TEXTO_NO_PUEDO) && !seguimientoSinConsultar);
+        // El personal (profesor, administración, secretaría) no tiene a sus alumnos en el contexto: un "No puedo darte esa información"
+        // sin haber buscado nada es casi siempre un modelo que se rindió antes de buscar al alumno nombrado. Se fuerza una consulta, una vez,
+        // salvo que pida un dato personal (que de verdad no se da).
+        const personalQueSeRindio = ctx.rol !== "padre" && (r.texto ?? "").includes(TEXTO_NO_PUEDO) && !PIDE_DATOS_PERSONALES.test(pregunta);
+        const seNego = (r.texto ?? "").includes(INICIO_DATOS_PERSONALES) || ((r.texto ?? "").includes(TEXTO_NO_PUEDO) && !seguimientoSinConsultar && !personalQueSeRindio);
         const sinConsultar = respaldo.length === 0 && !obligoHerramienta && !seNego && disponibles.length > 0;
-        if (sinConsultar && pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila))) {
+        if (sinConsultar && (personalQueSeRindio || pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila)))) {
           obligoHerramienta = true;
           continue;
         }

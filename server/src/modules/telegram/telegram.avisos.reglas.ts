@@ -91,7 +91,9 @@ export function textoDelAviso(tipo: TipoDeAviso, responsable: string, avisos: Av
     const porAlumno = new Map<string, AvisoDelMensaje[]>();
     for (const a of avisos) porAlumno.set(a.alumno, [...(porAlumno.get(a.alumno) ?? []), a]);
     const partes = [...porAlumno.entries()].map(([alumno, lista]) => {
-      const de = lista.length === 1 && lista[0].autor ? ` de ${lista[0].autor}` : "";
+      // "Docente" es la etiqueta del área; dicho a una persona: "su profesor/a" (o "tu profesor/a" si estudia ella misma).
+      const quien = lista[0].autor === AREA_DEL_AUTOR.profesor ? (lista[0].propio ? "tu profesor/a" : "su profesor/a") : lista[0].autor;
+      const de = lista.length === 1 && quien ? ` de ${quien}` : "";
       const obs = lista.length === 1 ? `una observación nueva${de}` : `${lista.length} observaciones nuevas`;
       return lista[0].propio ? `tenés ${obs}` : `${alumno} tiene ${obs}`;
     });

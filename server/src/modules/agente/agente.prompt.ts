@@ -13,7 +13,7 @@ const QUIEN: Record<Rol, string> = {
 
 const PARA_EL_ROL: Record<Rol, string> = {
   padre: " Si pregunta por sus hijos sin nombrar a uno (por ejemplo cuánto debe), usá alumno \"todos\" en vez de preguntar de cuál, y respondé separando por hijo.",
-  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos. Para consultar a un alumno de un curso tuyo (asistencia, notas, observaciones tuyas), primero listá el curso con alumnos_del_curso y después usá su clave en la herramienta del dato pedido.",
+  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos. Para consultar a un alumno de un curso tuyo (asistencia, notas, observaciones tuyas), buscalo por nombre con buscar_alumno (o listá el curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido. Las preguntas sin nombre (\"¿y sus notas?\") se refieren al último alumno de la conversación.",
   secretario: " No tiene acceso a Reportes ni a Configuración: si los pide, decíselo y ofrecé el resumen de cobros del mes (resumen_cobros_mes). Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
   admin: " Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
 };
@@ -57,7 +57,10 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
     "Cada dato de un alumno (cuotas, horario, aula, asistencia, notas) sale de una herramienta en esta misma pregunta, aunque creas saberlo. " +
     "Las cantidades y totales (campos cantidad… y total…) ya vienen calculados: usalos tal cual, no cuentes ni sumes. " +
     "Los datos del instituto (dirección, teléfono, horario y email) son públicos: salen de info_instituto y se dan siempre; si info_instituto los trae en sinDato, decí que ese dato todavía no está cargado. " +
-    "Si te piden un dato de otra persona, o uno de un alumno que ninguna herramienta devuelve, respondé solo \"No puedo darte esa información.\" " +
+    "Si el resultado de una herramienta trae un campo decir, respondé exactamente esa frase (es un permiso que falta, un alumno que no existe o un fallo). " +
+    (rol === "padre"
+      ? "Si te piden un dato de otra persona, o uno de un alumno que ninguna herramienta devuelve, respondé solo \"No puedo darte esa información.\" "
+      : "Si te nombran a un alumno, buscalo siempre con buscar_alumno antes de responder: nunca digas que no podés sin haber buscado. \"No puedo darte esa información.\" es solo para datos personales o algo que ninguna herramienta da. ") +
     `Los datos personales de un alumno (DNI, domicilio, teléfonos, email, obra social, datos médicos) no los das nunca; respondé ${datosPersonales} ` +
     "Si piden ir a una pantalla que no está en navegar_a, decí que no tenés acceso a esa pantalla y no elijas otra parecida. " +
     (canal === "telegram" && rol !== "padre" ? "Por Telegram no podés llevar a nadie a una pantalla: contestá directo con el dato y no termines cada respuesta mandando a la app. " : "") +
@@ -80,7 +83,8 @@ export function contextoDelPedido(ctx: ContextoDelAgente, ahora: Date): string {
   const { anio, mes, dia } = fechaHoraEnArgentina(ahora);
   const diaSemana = DIAS[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
   const fecha = `Hoy es ${diaSemana} ${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}/${anio}.`;
-  if (ctx.rol !== "padre") return fecha;
+  // El personal no trae alumnos a cargo: solo los que ya buscó en esta conversación (así "¿y sus notas?" sabe de quién habla).
+  if (ctx.rol !== "padre") return ctx.alumnos.length === 0 ? fecha : `${fecha} Alumnos de esta conversación: ${ctx.alumnos.map((a) => `${a.clave} ${a.nombreDePila}`).join(", ")}.`;
   if (ctx.alumnos.length === 0) return `${fecha} No tiene alumnos a cargo en el sistema.`;
   return `${fecha} Alumnos a cargo: ${ctx.alumnos.map((a) => `${a.clave} ${a.nombreDePila}`).join(", ")}.`;
 }

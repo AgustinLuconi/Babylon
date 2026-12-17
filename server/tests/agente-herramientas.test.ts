@@ -139,7 +139,7 @@ describe("qué herramientas se ofrecen", () => {
       "abrir_legajo",
       "mostrar_tutorial",
     ]);
-    assert.deepEqual(nombres(PROFESOR), ["info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente", "navegar_a", "mostrar_tutorial"]);
+    assert.deepEqual(nombres(PROFESOR), ["buscar_alumno", "info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "asistencia_pendiente", "navegar_a", "mostrar_tutorial"]);
   });
 
   test("por WhatsApp: sin nombres de alumnos de otros ni textos libres (observaciones y notas son solo de la web)", () => {
@@ -241,6 +241,35 @@ describe("ejecutarHerramienta", () => {
     assert.ok(r.resultado === "ok" && r.alumnos);
     assert.deepEqual(r.alumnos!.map((a) => a.id), ["al-sofia", "al-viejo"]);
     assert.equal((await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "buscar_alumno", '{"texto":"x"}', lecturas())).resultado, "error");
+  });
+
+  test("buscar_alumno del profesor: solo sus cursos; uno de otro curso o inexistente dicen cosas distintas y no muestran datos", async () => {
+    const ajeno = { ...ALUMNOS[2]!, id: "al-otro-curso", nombre: "Bruno", apellido: "Funes", cursoId: "cu-teens" };
+    const l = lecturas({ alumnos: async () => [...ALUMNOS, ajeno] });
+    const suyo = await ejecutarHerramienta(HERRAMIENTAS, PROFESOR, "buscar_alumno", '{"texto":"sofia"}', l);
+    assert.equal(suyo.resultado, "ok");
+    assert.deepEqual(JSON.parse(suyo.contenido).encontrados.map((e: { nombre: string }) => e.nombre), ["Sofía P."]);
+    const deOtro = await ejecutarHerramienta(HERRAMIENTAS, PROFESOR, "buscar_alumno", '{"texto":"bruno funes"}', l);
+    assert.deepEqual(JSON.parse(deOtro.contenido), { encontrados: [], decir: "Ese alumno no es de tus cursos." });
+    assert.doesNotMatch(deOtro.contenido, /Funes|Bruno|cu-teens/);
+    const noExiste = await ejecutarHerramienta(HERRAMIENTAS, PROFESOR, "buscar_alumno", '{"texto":"zzzz"}', l);
+    assert.deepEqual(JSON.parse(noExiste.contenido), { encontrados: [], decir: "No encontré un alumno con ese nombre." });
+    // Secretaría sí ve a cualquiera.
+    const secre = await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "buscar_alumno", '{"texto":"bruno"}', l);
+    assert.deepEqual(JSON.parse(secre.contenido).encontrados.map((e: { nombre: string }) => e.nombre), ["Bruno F."]);
+  });
+
+  test("lo que no sale trae su frase: sin permiso, no encontrado o falla; nunca datos", async () => {
+    const profe = { ...PROFESOR, alumnos: asignarClaves([], [ALUMNOS[2]!]) };
+    const sinPermiso = await ejecutarHerramienta(HERRAMIENTAS, profe, "notas_del_alumno", '{"alumno":"a1"}', lecturas({ cursosDelProfesor: async () => [] }));
+    assert.equal(sinPermiso.resultado, "denegado");
+    assert.equal(JSON.parse(sinPermiso.contenido).decir, "Ese alumno no es de tus cursos.");
+    const desconocido = await ejecutarHerramienta(HERRAMIENTAS, profe, "notas_del_alumno", '{"alumno":"a9"}', lecturas({ cursosDelProfesor: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [] }] }));
+    assert.match(JSON.parse(desconocido.contenido).decir, /^No encontré a ese alumno/);
+    const falla = await ejecutarHerramienta(HERRAMIENTAS, PADRE, "cuotas_del_alumno", '{"alumno":"a1"}', lecturas({ cuotas: async () => { throw new Error("la base se cayó: id al-sofia"); } }));
+    assert.equal(falla.resultado, "error");
+    assert.equal(JSON.parse(falla.contenido).decir, "No pude responder ahora, probá de nuevo.");
+    assert.doesNotMatch(falla.contenido, /al-sofia|base/);
   });
 
   test("la auditoría guarda solo los argumentos conocidos", async () => {

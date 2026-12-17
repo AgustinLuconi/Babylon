@@ -205,14 +205,14 @@ export async function ejecutarHerramienta(
       for (const a of ctx.alumnos) datos.push((await herramienta.ejecutar(ctx, { ...final, alumno: a }, lecturas)).datos);
       return { resultado: "ok", contenido: aJson({ cantidadAlumnos: datos.length, porAlumno: datos }), argumentos: auditables };
     } catch (error) {
-      if (error instanceof AuthorizationError) return { resultado: "denegado", contenido: aJson({ error: "No tenés acceso a ese dato." }), argumentos: auditables, detalle: "el service negó el acceso" };
-      return { resultado: "error", contenido: aJson({ error: "No se pudo consultar ese dato." }), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
+      if (error instanceof AuthorizationError) return { resultado: "denegado", contenido: aJson(sinPermiso(ctx)), argumentos: auditables, detalle: "el service negó el acceso" };
+      return { resultado: "error", contenido: aJson(ERROR_AL_CONSULTAR), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
     }
   }
   if (herramienta.conAlumno) {
     const alumno = ctx.alumnos.find((a) => a.clave === args.alumno);
     // Una clave inventada o de otra conversación no existe en el contexto: nunca se llega a un id ajeno.
-    if (!alumno) return { resultado: "denegado", contenido: aJson({ error: "Ese alumno no está en esta conversación." }), argumentos: auditables, detalle: "clave de alumno desconocida" };
+    if (!alumno) return { resultado: "denegado", contenido: aJson({ error: "Ese alumno no está en esta conversación.", decir: "No encontré a ese alumno: decime su nombre." }), argumentos: auditables, detalle: "clave de alumno desconocida" };
     final.alumno = alumno;
   }
   const problema = herramienta.validar?.(args, ctx) ?? null;
@@ -223,10 +223,17 @@ export async function ejecutarHerramienta(
     return { resultado: "ok", contenido: aJson(r.datos), argumentos: auditables, ...(r.alumnos ? { alumnos: r.alumnos } : {}), ...(r.publicos ? { publicos: r.publicos } : {}), ...(r.acciones ? { acciones: r.acciones } : {}) };
   } catch (error) {
     // Un permiso que el service (o la herramienta) negó: queda como denegado, igual que en la API.
-    if (error instanceof AuthorizationError) return { resultado: "denegado", contenido: aJson({ error: "No tenés acceso a ese dato." }), argumentos: auditables, detalle: "el service negó el acceso" };
+    if (error instanceof AuthorizationError) return { resultado: "denegado", contenido: aJson(sinPermiso(ctx)), argumentos: auditables, detalle: "el service negó el acceso" };
     // El mensaje del error no va al modelo (puede nombrar ids o datos); a la auditoría, solo su tipo.
-    return { resultado: "error", contenido: aJson({ error: "No se pudo consultar ese dato." }), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
+    return { resultado: "error", contenido: aJson(ERROR_AL_CONSULTAR), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
   }
+}
+
+// Lo que el modelo tiene que decir cuando una consulta no sale: viaja en `decir` y se pide repetirlo tal cual, así "sin permiso", "no
+// encontrado" y "falló" nunca se confunden con "no puedo darte esa información" (datos personales). Nada de lo que el usuario no puede ver.
+const ERROR_AL_CONSULTAR = { error: "No se pudo consultar ese dato.", decir: "No pude responder ahora, probá de nuevo." };
+function sinPermiso(ctx: ContextoDelAgente) {
+  return { error: "No tenés acceso a ese dato.", decir: ctx.rol === "profesor" ? "Ese alumno no es de tus cursos." : ctx.rol === "padre" ? "Ese alumno no está a tu cargo." : "No tenés permiso para ver ese dato." };
 }
 
 function soloConocidos(h: Herramienta, args: Record<string, unknown>, ctx: ContextoDelAgente): Record<string, unknown> {

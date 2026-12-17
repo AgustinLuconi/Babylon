@@ -21,7 +21,8 @@ const prisma = new PrismaClient();
 const cliente = new ClienteTelegramFalso();
 const CHAT_PADRE = 990_000_000_031;
 const CHAT_SECRE = 990_000_000_032;
-const CHATS = [CHAT_PADRE, CHAT_SECRE].map(String);
+const CHAT_PROFE = 990_000_000_033;
+const CHATS = [CHAT_PADRE, CHAT_SECRE, CHAT_PROFE].map(String);
 const TEXTO_PRIVADO = "Texto privado de la observación de prueba.";
 
 const texto = (t: string): RespuestaLlm => ({ texto: t, llamadas: [], modelo: "falso", fin: "texto" });
@@ -41,8 +42,8 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
 (async () => {
   await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
   // Restos de una prueba manual con el bot (mismas cuentas de prueba): la auditoría y la conversación no deben arrastrarse.
-  await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
-  await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
+  await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`, `${P}-profe`] } } });
+  await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`, `${P}-profe`] } } });
   const m = await crearMundo(prisma);
   try {
     const lecturas = new LecturasConServices({
@@ -65,6 +66,7 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
       data: [
         { usuarioId: m.padre, chatId: String(CHAT_PADRE), nombre: "Pruebaav", creadoEn: new Date() },
         { usuarioId: m.secre, chatId: String(CHAT_SECRE), nombre: "Pruebaav", creadoEn: new Date() },
+        { usuarioId: m.profe, chatId: String(CHAT_PROFE), nombre: "Pruebaav", creadoEn: new Date() },
       ],
     });
     const fecha = new Date(Date.UTC(2026, 10, 9));
@@ -130,13 +132,36 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Cuál es el DNI de Tomás?"));
     ok("una negativa por datos personales no obliga a consultar", llm3.pedidos.length, 1);
 
+    // 3c. Profesor por Telegram: busca a un alumno de su curso, y lo que no es suyo o no existe dice cosas distintas (sin datos)
+    const llmProfe = new FakeLlmClient([
+      pide("buscar_alumno", '{"texto":"Tomasav"}'),
+      texto("Tomasav está en tu curso."),
+      pide("buscar_alumno", '{"texto":"Ajenoav"}'),
+      texto("Ese alumno no es de tus cursos."),
+      pide("buscar_alumno", '{"texto":"Zzzxx"}'),
+      texto("No encontré un alumno con ese nombre."),
+    ]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmProfe, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
+    await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "como esta tomas?"));
+    ok("el profesor busca a un alumno de su curso", si(/Tomasav P\./.test(JSON.stringify(llmProfe.pedidos[1]?.mensajes))), "sí");
+    await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "dame las notas de Ajenoav"));
+    const deOtroCurso = JSON.stringify(llmProfe.pedidos[3]?.mensajes);
+    ok("un alumno de otro curso: «Ese alumno no es de tus cursos» y ni su nombre", si(/Ese alumno no es de tus cursos/.test(deOtroCurso) && !/Ajenoav [A-Z]\./.test(deOtroCurso)), "sí");
+    await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "dame las notas de Zzzxx"));
+    ok("uno que no existe: «No encontré un alumno con ese nombre»", si(/No encontré un alumno con ese nombre/.test(JSON.stringify(llmProfe.pedidos[5]?.mensajes))), "sí");
+    // Un profesor que se rinde sin buscar ("No puedo darte esa información") se vuelve a consultar una vez
+    const llmRinde = new FakeLlmClient([texto("No puedo darte esa información."), pide("buscar_alumno", '{"texto":"Tomasav"}'), texto("Tomasav está en tu curso.")]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmRinde, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
+    await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "y sus notas?"));
+    ok("el profesor que se rinde sin buscar es obligado a consultar", si(llmRinde.pedidos[1]?.opciones?.herramientaObligatoria === true && /en tu curso/.test(ultimo(CHAT_PROFE)?.texto ?? "")), "sí");
+
     // 4. Auditoría: claves, nunca ids ni textos
     const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.padre, canal: "telegram", herramienta: { not: "uso_de_tokens" } } });
     ok("la auditoría registra la herramienta y el canal", usos.map((u) => `${u.herramienta}:${u.resultado}`).join(","), "observaciones_del_alumno:ok,asistencias_del_alumno:ok");
     ok("…sin ids ni texto de la observación", si(JSON.stringify(usos).includes(TEXTO_PRIVADO) || JSON.stringify(usos).includes(`${P}-obs`)), "no");
   } finally {
-    await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
-    await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`] } } });
+    await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`, `${P}-profe`] } } });
+    await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { in: [`${P}-padre`, `${P}-secre`, `${P}-profe`] } } });
     await prisma.observacion.deleteMany({ where: { id: { startsWith: `${P}-obs` } } });
     await prisma.asistencia.deleteMany({ where: { id: { startsWith: `${P}-as-` } } });
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });

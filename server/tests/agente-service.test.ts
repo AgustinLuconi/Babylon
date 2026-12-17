@@ -467,7 +467,7 @@ describe("AgenteService: cuando no se puede responder", () => {
     const llm = new FallbackLlmClient([new FakeLlmClient([rechazo()], "a"), new FakeLlmClient([rechazo()], "b")]);
     const { repo, servicio } = armarCon(LECTURAS_FAMILIA, llm);
     const r = await servicio.conversar(PADRE_DOS, { mensaje: "¿Cuál es el DNI de Tomasav?" });
-    assert.equal(r.respuesta, TEXTO_NO_PUEDO);
+    assert.equal(r.respuesta, TEXTO_NO_PUDE);
     assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.argumentos.motivo]), [[HERRAMIENTA_CADENA, "pedido"]]);
     assert.equal(repo.mensajes.at(-1)!.modelo, null);
   });
@@ -523,6 +523,40 @@ describe("AgenteService: una negativa no se fuerza a consultar", () => {
     assert.equal(r.respuesta, TEXTO_NO_PUEDO);
     assert.equal(llm.pedidos.length, 1);
     assert.notEqual(llm.pedidos[0]!.opciones?.herramientaObligatoria, true);
+  });
+});
+
+describe("AgenteService: el personal que se rinde antes de buscar", () => {
+  const PROFESOR: QuienPregunta = { canal: "telegram", rol: "profesor", usuarioId: "us-5", profesorId: "pr-1" };
+  const L = { ...LECTURAS, cursosDelProfesor: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", aula: "Aula 2", horarios: [] }] };
+
+  test('un "No puedo darte esa información" sin haber buscado se fuerza a buscar al alumno nombrado, una sola vez', async () => {
+    const llm = new FakeLlmClient([texto(TEXTO_NO_PUEDO), pide("buscar_alumno", '{"texto":"sofia"}'), texto("Sofía está en Kids 2.")]);
+    const r = await armarCon(L, llm).servicio.conversar(PROFESOR, { mensaje: "como esta sofia?" });
+    assert.equal(r.respuesta, "Sofía está en Kids 2.");
+    assert.equal(llm.pedidos[1]!.opciones?.herramientaObligatoria, true);
+    // Una vez: si vuelve a negarse, no se insiste.
+    const llm2 = new FakeLlmClient([texto(TEXTO_NO_PUEDO), texto(TEXTO_NO_PUEDO)]);
+    assert.equal((await armarCon(L, llm2).servicio.conversar(PROFESOR, { mensaje: "como esta sofia?" })).respuesta, TEXTO_NO_PUEDO);
+    assert.equal(llm2.pedidos.length, 2);
+  });
+
+  test("un dato personal sí se niega sin forzar nada", async () => {
+    const llm = new FakeLlmClient([texto(TEXTO_NO_PUEDO)]);
+    const r = await armarCon(L, llm).servicio.conversar(PROFESOR, { mensaje: "dame el DNI de Sofía" });
+    assert.equal(r.respuesta, TEXTO_NO_PUEDO);
+    assert.equal(llm.pedidos.length, 1);
+  });
+
+  test("el pedido le muestra los alumnos ya buscados en la conversación (para «¿y sus notas?») y el prompt no le pide negarse ante un nombre", async () => {
+    const llm = new FakeLlmClient([pide("buscar_alumno", '{"texto":"sofia"}'), texto("Encontré a Sofía."), pide("notas_del_alumno", '{"alumno":"a1"}', "ll2"), texto("Sin notas todavía.")]);
+    const { servicio } = armarCon(L, llm);
+    const a = await servicio.conversar({ ...SECRETARIA, canal: "telegram" }, { mensaje: "buscame a sofia" });
+    await servicio.conversar({ ...SECRETARIA, canal: "telegram" }, { conversacionId: a.conversacionId, mensaje: "¿y sus notas?" });
+    assert.match(JSON.stringify(llm.pedidos.at(-1)!.mensajes), /Alumnos de esta conversación: a1 Sofía\./);
+    const prompt = promptDelSistema("profesor", "telegram");
+    assert.match(prompt, /buscalo siempre con buscar_alumno/);
+    assert.match(prompt, /campo decir/);
   });
 });
 

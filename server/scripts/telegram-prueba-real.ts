@@ -81,16 +81,23 @@ async function t3bAvisos() {
   if (ajenas > 0) throw new Error(`Hay ${ajenas} cuenta(s) reales conectadas a Telegram: la revisión podría avisarles. Desconectalas un rato o avisame.`);
   const { container } = await import("../src/container");
   const profe = `${P}-profe`;
+  const hoyUtc = new Date();
   await borrarEnviosDePrueba();
-  // Una tercera falta de Lunaav (la clase anterior a las dos de demo) para llegar a las 3 seguidas de la regla.
-  const previas = await prisma.asistencia.findMany({ where: { alumnoId: `${P}-hijo2`, estado: "ausente" }, select: { fecha: true }, orderBy: { fecha: "asc" } });
-  if (previas.length === 0) throw new Error("Corré primero el comando t3b.");
-  if (previas.length < 3) {
-    const d = new Date(previas[0]!.fecha);
-    do d.setUTCDate(d.getUTCDate() - 1);
-    while (d.getUTCDay() !== 2 && d.getUTCDay() !== 4);
-    await prisma.asistencia.create({ data: { id: `${P}-asis-3`, alumnoId: `${P}-hijo2`, cursoId: `${P}-curso`, fecha: d, estado: "ausente", justificada: false } });
+  // Faltas de Lunaav: una justificada CORTA la racha, así que va la más vieja y las 3 más nuevas son sin justificar (3 seguidas = la regla).
+  const dias: Date[] = [];
+  const d = new Date(Date.UTC(hoyUtc.getUTCFullYear(), hoyUtc.getUTCMonth(), hoyUtc.getUTCDate()));
+  while (dias.length < 4) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    if (d.getUTCDay() === 2 || d.getUTCDay() === 4) dias.push(new Date(d));
   }
+  if ((await prisma.asistencia.count({ where: { alumnoId: `${P}-hijo2`, estado: "ausente" } })) === 0) throw new Error("Corré primero el comando t3b.");
+  await prisma.asistencia.deleteMany({ where: { alumnoId: `${P}-hijo2` } });
+  const falta = (n: number, fecha: Date, justificada: boolean) =>
+    prisma.asistencia.create({ data: { id: `${P}-asis-${n}`, alumnoId: `${P}-hijo2`, cursoId: `${P}-curso`, fecha, estado: "ausente", justificada, ...(justificada ? { motivo: "Tenía turno con el pediatra" } : {}) } });
+  await falta(1, dias[0]!, false);
+  await falta(3, dias[1]!, false);
+  await falta(4, dias[2]!, false);
+  await falta(2, dias[3]!, true);
   await prisma.alertaAutomatica.updateMany({ where: { alumnoId: { in: [`${P}-hijo1`, `${P}-hijo2`] }, resueltaEn: null }, data: { resueltaEn: new Date(), motivoCierre: "ya-no-corresponde" } });
   await container.automatizacionService.actualizar(REGLA, { activa: true, avisarPorTelegram: true });
   await container.automatizacionService.actualizar("inasistencias_seguidas", { activa: true, avisarPorTelegram: true });
@@ -152,6 +159,7 @@ async function limpiar() {
   const { container } = await import("../src/container");
   await borrarEnviosDePrueba();
   await container.automatizacionService.actualizar(REGLA, { avisarPorTelegram: false });
+  await container.automatizacionService.actualizar("inasistencias_seguidas", { avisarPorTelegram: false });
   await limpiarMundo(prisma);
   console.log("Aviso por Telegram apagado y mundo de prueba borrado.");
 }
