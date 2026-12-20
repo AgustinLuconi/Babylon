@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 import { ajustesDeRed, MS_POR_INTENTO_DE_CONEXION } from "../src/core/red";
 
 describe("ajustes de red", () => {
-  test("por defecto: 10 s por intento y selección automática encendida", () => {
+  test("por defecto: 3 s por intento y selección automática encendida", () => {
     assert.deepEqual(ajustesDeRed({}), { msPorIntento: MS_POR_INTENTO_DE_CONEXION, autoseleccion: true });
-    assert.equal(MS_POR_INTENTO_DE_CONEXION, 10_000);
+    assert.equal(MS_POR_INTENTO_DE_CONEXION, 3_000);
     assert.equal(ajustesDeRed({ RED_SIN_AUTOSELECCION_DE_FAMILIA: "no" }).autoseleccion, true);
   });
   test("«si» la apaga en desarrollo", () => {
