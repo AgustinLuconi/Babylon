@@ -456,3 +456,93 @@ Si preferís pasos más chicos, T3 se parte en T3a (canal + consultas del respon
 - **Siempre antes de responder:** «🎤 Entendí: «…»» con la transcripción. Las acciones siguen exigiendo Confirmar/Cancelar.
 - **Límites pedidos:** audios de hasta 1 minuto, tope por usuario por día y **el audio no se guarda** después de transcribirlo.
 - A resolver en el diseño: el audio sale a un tercero (Groq) y puede traer datos personales dichos en voz (el filtro actual solo mira texto), por lo que la transcripción pasa por el mismo `PrivacidadLlmClient` antes de seguir; formato de los audios de Telegram (OGG/Opus) y de la grabación del navegador; qué hacer con un audio vacío o ininteligible.
+
+---
+
+## 11. Acciones para todos los roles (pedido 2026-12-18; aprobado; A1, A2 y A3 hechas y aprobadas el 2026-12-20)
+
+Pedido: que **todas** las cuentas (responsable, profesor, secretaría y administración) puedan pedirle acciones al asistente, por la web y
+por Telegram, escritas o por voz. Ejemplos: el profesor toma asistencia, carga notas, escribe una observación o crea un examen; un
+responsable escribe «quiero mandarle un mensaje al instituto: …» y el mensaje llega a Mensajes. Reemplaza el reparto de §10 (T4 para
+responsable y profesor, T5 para administración): ahora es **un solo motor para todos**, entregado en tandas con un OK por tanda (11.5).
+
+### 11.1 El motor (lo de §7 y §9.4, con lo que falta para que sea seguro)
+
+- **El modelo nunca ejecuta.** Cada herramienta de acción solo **propone**: el servidor resuelve nombres a ids (contra lo que esa cuenta
+  puede ver), arma el resumen y guarda una `PropuestaDeAccion`. Al modelo vuelve `{ listo: true }` o, si algo no se pudo resolver,
+  `{ decir: "…" }` con la pregunta («¿Tomás Pérez de Kids 1 o Tomás Gómez de Teens A2?»).
+- **La persona confirma con un botón** (web: tarjeta en el panel del asistente; Telegram: mensaje con «Confirmar» / «Cancelar»,
+  `callback_data` `p:<id corto>:si|no`). **Lo que se ejecuta es exactamente lo que se mostró** (ids y textos guardados), nunca lo que el
+  modelo diga después.
+- **Al confirmar:**
+  1. Se toma la propuesta una sola vez: `pendiente → ejecutando` si no venció (5 min), es de esa cuenta, rol y canal.
+  2. Se vuelve a comprobar que la cuenta siga activa, con ese rol (y en Telegram, conectada) y que los datos no hayan cambiado
+     (cuota todavía impaga y con el mismo monto, nota anterior igual…). Si algo cambió: «Mientras tanto cambió algo: pedímelo de nuevo».
+  3. Se llama al **caso de uso de siempre** (el mismo que usa la pantalla), con los permisos de la cuenta. El caso de uso ya es
+     atómico, valida y publica sus anuncios, así que las pantallas de los demás se actualizan solas.
+  4. Se marca `confirmada` o `fallida` y se audita (ids y cantidades, nunca el texto de la conversación).
+- **Autoría (hallazgo de esta revisión):** hoy lo que entra por Telegram **no** pasa por `ejecutarComo` (solo lo hace `authMiddleware`
+  en los pedidos web). Sin arreglarlo, una acción hecha desde Telegram saldría en las pantallas como «el sistema cobró…». La ejecución
+  de una propuesta corre siempre dentro de `ejecutarComo({ usuarioId, rol })`.
+- **Una pendiente por cuenta**: una propuesta nueva cancela la anterior. Un botón viejo responde «Esta propuesta ya no sirve».
+- **Lo dictado va textual:** un mensaje, una observación o un motivo se guardan tal cual se ven en la propuesta; el modelo puede
+  ordenar o redactar un borrador, pero la persona lo lee entero antes de confirmar. Con voz, la propuesta muestra el texto entendido.
+- **Topes:** máximo de confirmaciones por día por cuenta en Telegram (30, decidido para administración; ver decisión 3). Los topes de
+  cada acción (por ejemplo, hasta 10 alumnos y 24 cuotas en un cobro) salen de §7.
+- **Sin deshacer** (opción A de §7): lo hecho se corrige desde la pantalla, como siempre.
+- **Dónde vive:** módulo propio `modules/acciones/` (agregado `PropuestaDeAccion`, un registro de tipos
+  `{ tipo, roles, canales, resolver, resumen, reverificar, ejecutar }`, y su controller `GET /api/acciones/:id` y
+  `POST /api/acciones/:id/confirmar|cancelar`). `agente/` solo define las herramientas que proponen; `telegram/` solo dibuja los
+  botones. Cada tipo llama al service de su módulo, nunca a Prisma.
+- **Tokens:** cada herramienta suma unos 150 a 250 tokens por llamada y Groq recomienda de 3 a 5 herramientas. Por eso se ofrecen solo
+  las del rol (unas 4 o 5 por rol, agrupadas) y se mide con `agente-medir-tokens.ts` en la primera tanda antes de sumar más.
+
+### 11.2 Qué puede hacer cada rol
+
+| Rol | Acción | Caso de uso | Cuidados |
+|---|---|---|---|
+| Responsable | Mandar un mensaje al instituto (Mensajes) | `ChatService.enviarMensaje` | Texto textual; tope de 5 por hora por esta vía |
+| Responsable | Botón «Ya pagué» en el aviso de deuda | `ChatService.enviarMensaje` | Mensaje fijo «Aviso que ya pagué las cuotas de {meses} de {alumno}…» |
+| Responsable | Botón «Avisar el motivo» en el aviso de faltas | `ChatService.enviarMensaje` | El bot pide el motivo y propone «Motivo de las faltas de {alumno}: …». **No** justifica la falta: eso lo decide el profesor |
+| Profesor | Tomar asistencia de una clase | `registrarAsistenciaMasiva` | «Faltaron X e Y, Z llegó tarde» → la propuesta lista a **todos** («el resto presente»); fecha por defecto hoy; rechaza un día sin clases o futuro; si ya había asistencia dice «reemplaza» |
+| Profesor | Justificar una falta | `registrarAsistenciaMasiva` (vuelve a guardar ese día) | Exige el motivo |
+| Profesor | Crear un examen u otra evaluación | `CalificacionService.crearEvaluacion` | Curso (entre los suyos), nombre, tipo, fecha y período (julio o noviembre, deducido de la fecha); nace en **borrador** |
+| Profesor | Cargar notas de una evaluación | `cargarCalificaciones` | Nombres contra la nómina; muestra «antes → después»; si la evaluación ya está publicada avisa que la familia recibe el aviso al confirmar |
+| Profesor | Escribir una observación | `ObservacionService.crearObservacion` | Texto textual y categoría de la lista; avisa que la familia la ve |
+| Profesor | Marcar «sin clases» | `marcarSinClases` | Solo un día con clases y sin asistencia guardada |
+| Secretaría y administración | Registrar un cobro | `CuotaService.registrarPago` | Montos del sistema, nunca del modelo; hasta 10 alumnos y 24 cuotas; medio de pago de la lista |
+| Secretaría y administración | Mandar un mensaje a una familia | `ChatService.enviarMensaje` | Sale como mensaje del instituto |
+| Secretaría y administración | Escribir una observación | `crearObservacion` | Igual que el profesor |
+| Secretaría y administración | Inscribir un alumno con un responsable **que ya existe** | `AlumnoService.inscribirAlumno` | Nombre, apellido, curso del ciclo activo y responsable por nombre; avisa si hay un alumno parecido, la cuota del mes y el descuento por hermanos |
+| Administración | Crear una cuenta | — | **Asistida, no ejecutada** (§9.5): abre el formulario cargado; la contraseña nunca pasa por el chat |
+
+**Siempre en la app** (riesgo alto o datos personales; el asistente explica o lleva a la pantalla): todo lo de la lista de §9.4
+(cuentas, roles y contraseñas, datos personales, bajas, cambio de responsable, cursos, publicar, notas de cierre, ciclos, calendario,
+Configuración, niveles, automatizaciones, autorización de imagen, borrar cosas).
+
+### 11.3 Tandas (cada una termina con resumen y OK de Agustín)
+
+| Tanda | Contenido |
+|---|---|
+| **A1** | Motor completo (tabla, confirmar y cancelar en la web y en Telegram, vencimiento, autoría, auditoría, topes) + las tres del responsable. Es la de menos riesgo y prueba el motor de punta a punta |
+| **A2** | Profesor: asistencia, justificar, crear evaluación, notas, observación, sin clases |
+| **A3** | Secretaría y administración: cobro, mensaje a una familia, observación, inscribir con responsable existente, crear cuenta asistida |
+
+### 11.4 Decisiones que necesito de Agustín
+
+1. **Cómo se confirma:** solo con el botón (recomendado: un «sí» escrito o dicho puede ser respuesta a otra cosa) o también escribiendo
+   «confirmar».
+2. **Publicar** evaluaciones y notas desde el bot: §9.4 lo dejó solo en la app porque avisa a todas las familias. ¿Se mantiene?
+3. **Tope diario en Telegram:** ¿30 confirmaciones por día para todos los roles, o solo para administración y secretaría?
+4. **Orden de las tandas:** A1 → A2 → A3 (recomendado), o empezar por el profesor (A2 con el motor).
+5. **Web y Telegram a la vez:** recomiendo que cada acción salga en los dos canales desde su tanda (el motor es el mismo).
+
+### 11.5 Decisiones de Agustín (2026-12-18)
+
+1. **Se confirma solo con el botón** (Confirmar / Cancelar); un «sí» escrito o dicho no confirma nada.
+2. **Publicar evaluaciones y notas también desde el bot** (cambia §9.4): el profesor puede publicar una evaluación y las notas de cierre
+   de un curso y período, siempre con propuesta y botón. La propuesta avisa a cuántas familias les llega el aviso. Entra en la tanda A2.
+3. **Tope de 30 confirmaciones por día por cuenta en Telegram, para todos los roles.**
+4. **Orden de las tandas:** A1 → A2 → A3.
+5. **Canales:** cada acción sale **en la web y en Telegram** desde su tanda: el motor es el mismo y solo cambia cómo se dibujan los
+   botones (tarjeta en el panel del asistente o botones del mensaje).

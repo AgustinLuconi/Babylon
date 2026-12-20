@@ -46,7 +46,7 @@ Aprobado por Agustín. Se empieza por **Telegram**; la **web** es una fase apart
 ## Fases
 
 - **V0 — prueba real (primero):** una nota de voz real contra Groq para confirmar Opus en OGG, medir latencia y leer los encabezados `x-ratelimit-*` (confirma 100/día). (Cambio de plan: sin script suelto; la prueba se hace directamente con el bot, ver V1.)
-- **V1 — Telegram (integrada 2026-12-18, falta la prueba real de Agustín):** puerto, adaptador, topes, auditoría, mensaje «🎤 Entendí».
+- **V1 — Telegram (integrada 2026-12-18, probada por Agustín 2026-12-19):** puerto, adaptador, topes, auditoría, mensaje «🎤 Entendí».
 - **V2 — web (aparte):** botón de micrófono en `AsistentePanel` con `MediaRecorder` (webm/opus o mp4), corte a los 60 s, solo HTTPS o localhost, la transcripción va a la caja de texto.
 
 ## Pruebas
