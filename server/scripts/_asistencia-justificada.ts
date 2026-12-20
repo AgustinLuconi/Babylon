@@ -28,18 +28,19 @@ const API = "http://localhost:4000";
       container.asistenciaService.registrarAsistenciaMasiva(registrarAsistenciaMasivaSchema.parse(cuerpo(fecha, registro)), m.profesorId);
     const fila = (fecha: string) => prisma.asistencia.findFirst({ where: { alumnoId: m.hijo1, cursoId: m.cursoId, fecha: new Date(`${fecha}T00:00:00Z`) } });
     const cantidad = () => prisma.asistencia.count({ where: { alumnoId: m.hijo1, cursoId: m.cursoId } });
+    // Pruebaav Kids da clases martes y jueves: los días de esta prueba son jueves 12 y 19 y martes 17 de marzo.
 
-    await guardar("2026-03-13", { estado: "ausente", justificada: true, motivo: "Gripe" });
-    ok("se guarda justificada=true con su motivo", `${(await fila("2026-03-13"))?.justificada} ${(await fila("2026-03-13"))?.motivo}`, "true Gripe");
-    await guardar("2026-03-14", { estado: "ausente", motivo: "Sin avisar" });
-    ok("sin la casilla queda justificada=false", (await fila("2026-03-14"))?.justificada, false);
+    await guardar("2026-03-12", { estado: "ausente", justificada: true, motivo: "Gripe" });
+    ok("se guarda justificada=true con su motivo", `${(await fila("2026-03-12"))?.justificada} ${(await fila("2026-03-12"))?.motivo}`, "true Gripe");
+    await guardar("2026-03-17", { estado: "ausente", motivo: "Sin avisar" });
+    ok("sin la casilla queda justificada=false", (await fila("2026-03-17"))?.justificada, false);
 
     const antes = await cantidad();
-    await guardar("2026-03-13", { estado: "presente" });
+    await guardar("2026-03-12", { estado: "presente" });
     ok("corregir la misma fecha no duplica el registro", await cantidad(), antes);
-    ok("al pasar a presente, justificada vuelve a false", (await fila("2026-03-13"))?.justificada, false);
-    await guardar("2026-03-14", { estado: "ausente", justificada: true, motivo: "Presentó certificado" });
-    ok("se puede justificar una falta después", (await fila("2026-03-14"))?.justificada, true);
+    ok("al pasar a presente, justificada vuelve a false", (await fila("2026-03-12"))?.justificada, false);
+    await guardar("2026-03-17", { estado: "ausente", justificada: true, motivo: "Presentó certificado" });
+    ok("se puede justificar una falta después", (await fila("2026-03-17"))?.justificada, true);
 
     // Registros viejos (creados sin el campo) leen justificada=false
     await prisma.asistencia.create({ data: { id: "prueba-tmp-av-asis-vieja", alumnoId: m.hijo2, cursoId: m.cursoId, fecha: new Date("2026-03-15T00:00:00Z"), estado: "ausente" } });
@@ -50,9 +51,9 @@ const API = "http://localhost:4000";
     const login = await fetch(`${API}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email("profe"), password: CLAVE }) });
     const token = ((await login.json()) as { token: string }).token;
     const pedir = async (c: unknown) => (await fetch(`${API}/api/asistencia/masiva`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(c) })).status;
-    ok("API: justificada sin motivo → 400", await pedir(cuerpo("2026-03-16", { estado: "ausente", justificada: true })), 400);
-    ok("API: justificada con estado presente → 400", await pedir(cuerpo("2026-03-16", { estado: "presente", justificada: true, motivo: "x" })), 400);
-    ok("API: ausente justificada con motivo → 201", await pedir(cuerpo("2026-03-16", { estado: "ausente", justificada: true, motivo: "Viaje" })), 201);
+    ok("API: justificada sin motivo → 400", await pedir(cuerpo("2026-03-19", { estado: "ausente", justificada: true })), 400);
+    ok("API: justificada con estado presente → 400", await pedir(cuerpo("2026-03-19", { estado: "presente", justificada: true, motivo: "x" })), 400);
+    ok("API: ausente justificada con motivo → 201", await pedir(cuerpo("2026-03-19", { estado: "ausente", justificada: true, motivo: "Viaje" })), 201);
   } catch (e) {
     ok("sin excepciones", String(e), "ninguna");
   } finally {

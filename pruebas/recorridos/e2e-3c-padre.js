@@ -36,7 +36,7 @@ const pedir = (metodo, ruta, token, cuerpo) => fetch(`${API}${ruta}`, { method: 
   await ajeno.goto(`${BASE}/mis-hijos`);
   await asistencia.waitForTimeout(2000);
 
-  await pedir("POST", "/api/asistencia/masiva", await loginApi("profe"), { cursoId: "prueba-tmp-av-curso", fecha: diasDeClases(1)[0], registros: [{ alumnoId: "prueba-tmp-av-hijo1", estado: "presente" }, { alumnoId: "prueba-tmp-av-hijo2", estado: "presente" }] });
+  await pedir("POST", "/api/asistencia/masiva", await loginApi("profe"), { cursoId: "prueba-tmp-av-curso", fecha: diasDeClases(1, "prueba-tmp-av-curso")[0], registros: [{ alumnoId: "prueba-tmp-av-hijo1", estado: "presente" }, { alumnoId: "prueba-tmp-av-hijo2", estado: "presente" }] });
   await asistencia.waitForTimeout(1500);
   ok("asistencia: el registro nuevo entra resaltado", await asistencia.locator(".fila-entrando").count(), 1);
   ok("asistencia: mensaje con quién", await asistencia.locator("[data-mensaje-cambio]:has-text('Pruebaav tomó asistencia')").count(), 1);

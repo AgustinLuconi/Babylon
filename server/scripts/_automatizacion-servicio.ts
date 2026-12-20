@@ -94,7 +94,7 @@ const abiertas = async (regla: ReglaId, alumnoId: string) => (await alertas(regl
 
     // Anuncios reales: la asistencia y el pago revisan la regla solos
     await container.asistenciaService.registrarAsistenciaMasiva(
-      registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha: "2026-03-20", registros: [{ alumnoId: m.hijo1, estado: "presente" }] }),
+      registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha: "2026-03-19", registros: [{ alumnoId: m.hijo1, estado: "presente" }] }),
       m.profesorId,
     );
     ok("guardar asistencia dispara la revisión (presente corta la racha: se cierra o no se abre)", (await abiertas("inasistencias_seguidas", m.hijo1)).length, 0);

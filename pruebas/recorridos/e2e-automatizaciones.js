@@ -12,7 +12,7 @@ const P = "prueba-tmp-av";
 const q = (sql) => execSync(`docker exec babylon-postgres psql -U babylon -d babylon -tAc "${sql.replace(/"/g, '\\"')}"`).toString().trim();
 const email = (x) => `${P}-${x}@prueba.babylon.test`;
 // Los tres últimos días con clases del ciclo activo (dias[0] es el más nuevo): nunca "hoy", que puede estar fuera del ciclo.
-const dias = diasDeClases(3);
+const dias = diasDeClases(3, "prueba-tmp-av-curso");
 async function entrar(p, quien) {
   await p.goto(`${BASE}/login`);
   await p.fill('input[name="email"]', email(quien));

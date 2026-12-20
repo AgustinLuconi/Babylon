@@ -10,6 +10,7 @@ import { Select } from "@/core/components/ui/select";
 import { ApiError } from "@/core/lib/apiClient";
 import { fechaLocalISO, hoyLocalISO } from "@/core/lib/utils";
 import { calendarioDelCiclo, motivoSinClases } from "@/features/ciclos/calendario";
+import { motivoFueraDeHorario } from "@/features/cursos/diasDeClase";
 import { useCiclos } from "@/features/ciclos/hooks/useCiclos";
 import { useCursosDelCicloActivo } from "@/features/cursos/hooks/useCursosDelCicloActivo";
 import { useAlumnosDelCurso } from "@/features/cursos/hooks/useAlumnosDelCurso";
@@ -113,7 +114,9 @@ export default function AsistenciaProfesorPage() {
   // Se escribe también el curso: si no, la fecha elegida quedaba atada a un curso que no figura en la dirección y se ignoraba.
   const setFecha = (nueva: string) => escribir({ curso: cursoId ?? null, fecha: nueva });
   // El servidor rechaza la asistencia nueva en un día sin clases; acá se avisa antes.
-  const sinClases = calendario ? motivoSinClases(fecha, calendario) : null;
+  // También tiene que ser un día de la semana de los horarios del curso (sin horarios cargados no se controla).
+  const nombreDelCurso = cursos?.find((curso) => curso.id === cursoId)?.nombre;
+  const sinClases = (calendario ? motivoSinClases(fecha, calendario) : null) ?? motivoFueraDeHorario(fecha, horariosDelCurso.map((h) => h.diaSemana), nombreDelCurso)?.replace(/\.$/, "") ?? null;
 
   const { data: alumnos } = useAlumnosDelCurso(cursoId);
   const filasNomina = useListaConSalidas(alumnos ?? [], (a) => a.id, ["alumnos"]);

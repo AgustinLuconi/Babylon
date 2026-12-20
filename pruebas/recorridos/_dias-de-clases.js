@@ -24,14 +24,23 @@ function calendarioDelCicloActivo() {
   return { anio: Number(anio), inicio: inicio || `${anio}-03-01`, fin: fin || `${anio}-11-30`, pausas };
 }
 
-// Los últimos `cuantos` días con clases hasta hoy, del más nuevo al más viejo (AAAA-MM-DD).
-function diasDeClases(cuantos) {
+// Días de la semana (getUTCDay: 0 = domingo) de los horarios de un curso; vacío si no tiene horarios (no se controla).
+const NUMERO_DE_DIA = { lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+function diasDeLaSemanaDelCurso(cursoId) {
+  return q(`select "diaSemana" from "Horario" where "cursoId" = '${cursoId.replace(/'/g, "")}'`).split("\n").filter(Boolean).map((d) => NUMERO_DE_DIA[d]);
+}
+
+// Los últimos `cuantos` días con clases hasta hoy, del más nuevo al más viejo (AAAA-MM-DD). Con `cursoId`, solo los días de la semana
+// de los horarios de ese curso (el servidor rechaza asistencia nueva en otro día); sin horarios cargados no se filtra.
+function diasDeClases(cuantos, cursoId) {
+  const suyos = cursoId ? diasDeLaSemanaDelCurso(cursoId) : [];
   const { inicio, fin, pausas } = calendarioDelCicloActivo();
   const hoy = hoyEnArgentina();
   let dia = hoy < fin ? hoy : fin;
   const dias = [];
   while (dias.length < cuantos && dia >= inicio) {
-    if (!pausas.some(([desde, hasta]) => dia >= desde && dia <= hasta)) dias.push(dia);
+    const delCurso = suyos.length === 0 || suyos.includes(new Date(`${dia}T12:00:00Z`).getUTCDay());
+    if (delCurso && !pausas.some(([desde, hasta]) => dia >= desde && dia <= hasta)) dias.push(dia);
     dia = diaAnterior(dia);
   }
   if (dias.length < cuantos) throw new Error(`El ciclo activo no tiene ${cuantos} días con clases hasta hoy`);

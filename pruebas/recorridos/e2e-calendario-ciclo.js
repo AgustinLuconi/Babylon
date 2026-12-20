@@ -104,7 +104,7 @@ async function entrar(p, quien) {
     // El profesor, en una pausa del ciclo activo y fuera del ciclo
     await entrar(profe, "profe");
     // Dos días con clases del ciclo activo: uno pasa a ser pausa, el otro sigue con clases (nunca "hoy": puede estar fuera del ciclo).
-    const [pausaDia, diaConClases] = diasDeClases(2);
+    const [pausaDia, diaConClases] = diasDeClases(2, "prueba-tmp-av-curso");
     q(`insert into "PausaDelCiclo" (id, "cicloId", desde, hasta, nombre, tipo) select '${P}-pausa-e2e', id, '${pausaDia}', '${pausaDia}', 'Pruebaav pausa activa', 'feriado' from "Ciclo" where activo`);
     await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${pausaDia}`);
     await profe.getByText("Ese día no hay clases: Pruebaav pausa activa").waitFor({ timeout: 8000 });

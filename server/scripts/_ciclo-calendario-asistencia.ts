@@ -38,17 +38,18 @@ async function falla(f: () => Promise<unknown>): Promise<string> {
     container.asistenciaService.registrarAsistenciaMasiva(registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha, registros }), m.profesorId);
   try {
     // Guardar asistencia
+    // Pruebaav Kids da clases martes y jueves: los días con clase de esta prueba son 2026-03-19 (jueves) y 2026-03-24 (martes).
     ok("asistencia fuera del ciclo se rechaza", await falla(() => guardar("2026-01-20")), "Ese día no hay clases: Fuera del ciclo lectivo");
-    ok("asistencia en un día con clases se guarda", await falla(() => guardar("2026-03-20")), "no falló");
+    ok("asistencia en un día con clases se guarda", await falla(() => guardar("2026-03-19")), "no falló");
     await prisma.pausaDelCiclo.create({ data: { id: PAUSA, cicloId: m.cicloId, desde: dia("2026-03-24"), hasta: dia("2026-03-24"), nombre: "Pausa de prueba", tipo: "feriado" } });
     ok("asistencia en una pausa se rechaza con su nombre", await falla(() => guardar("2026-03-24")), "Ese día no hay clases: Pausa de prueba");
     // Lo ya guardado se puede seguir corrigiendo aunque ese día pase a no tener clases; lo nuevo, no
-    await prisma.pausaDelCiclo.create({ data: { id: `${PAUSA}-3`, cicloId: m.cicloId, desde: dia("2026-03-20"), hasta: dia("2026-03-20"), nombre: "Feriado agregado después", tipo: "feriado" } });
-    ok("un día que pasó a no tener clases: se puede corregir/justificar lo ya guardado", await falla(() => guardar("2026-03-20", [{ alumnoId: m.hijo1, estado: "ausente", justificada: true, motivo: "Certificado" }])), "no falló");
-    ok("y la corrección quedó guardada", (await prisma.asistencia.findFirst({ where: { cursoId: m.cursoId, alumnoId: m.hijo1, fecha: dia("2026-03-20") } }))?.justificada, true);
-    ok("pero crear un registro nuevo en ese día se rechaza", await falla(() => guardar("2026-03-20", [{ alumnoId: m.hijo1, estado: "presente" }, { alumnoId: m.hijo2, estado: "presente" }])), "Ese día no hay clases: Feriado agregado después");
-    ok("y no queda nada a medias (todo o nada)", await prisma.asistencia.count({ where: { cursoId: m.cursoId, alumnoId: m.hijo2, fecha: dia("2026-03-20") } }), 0);
-    ok("lo ya guardado antes no se toca", await prisma.asistencia.count({ where: { cursoId: m.cursoId, alumnoId: m.hijo1, fecha: dia("2026-03-20") } }), 1);
+    await prisma.pausaDelCiclo.create({ data: { id: `${PAUSA}-3`, cicloId: m.cicloId, desde: dia("2026-03-19"), hasta: dia("2026-03-19"), nombre: "Feriado agregado después", tipo: "feriado" } });
+    ok("un día que pasó a no tener clases: se puede corregir/justificar lo ya guardado", await falla(() => guardar("2026-03-19", [{ alumnoId: m.hijo1, estado: "ausente", justificada: true, motivo: "Certificado" }])), "no falló");
+    ok("y la corrección quedó guardada", (await prisma.asistencia.findFirst({ where: { cursoId: m.cursoId, alumnoId: m.hijo1, fecha: dia("2026-03-19") } }))?.justificada, true);
+    ok("pero crear un registro nuevo en ese día se rechaza", await falla(() => guardar("2026-03-19", [{ alumnoId: m.hijo1, estado: "presente" }, { alumnoId: m.hijo2, estado: "presente" }])), "Ese día no hay clases: Feriado agregado después");
+    ok("y no queda nada a medias (todo o nada)", await prisma.asistencia.count({ where: { cursoId: m.cursoId, alumnoId: m.hijo2, fecha: dia("2026-03-19") } }), 0);
+    ok("lo ya guardado antes no se toca", await prisma.asistencia.count({ where: { cursoId: m.cursoId, alumnoId: m.hijo1, fecha: dia("2026-03-19") } }), 1);
 
     // El calendario es el del ciclo del curso, no el del activo
     const viejo = `${P}-ciclo-cal-viejo`;
