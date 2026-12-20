@@ -19,10 +19,11 @@ Las variables mal cargadas no dejan arrancar la API, y el error nombra la variab
 
 ```
 LLM_MODE="fallback"
-LLM_FALLBACK_ORDEN="groq,openrouter,gemini"
-GROQ_API_KEY="…"         GROQ_MODEL="openai/gpt-oss-120b,qwen/qwen3.8-27b"
-OPENROUTER_API_KEY="…"   OPENROUTER_MODEL="meta/muse-ember-1.1:free"
-GEMINI_API_KEY="…"       GEMINI_MODEL="gemini-3.8-flash"
+LLM_FALLBACK_ORDEN="groq,openrouter,gemini,zai"
+GROQ_API_KEY="…"         GROQ_MODEL="openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b"
+OPENROUTER_API_KEY="…"   OPENROUTER_MODEL="z-ai/glm-5.3:free"
+GEMINI_API_KEY="…"       GEMINI_MODEL="gemini-flash-lite-latest,gemini-3.8-flash"
+ZAI_API_KEY="…"          ZAI_MODEL="glm-4.7-flash"
 ```
 
 ## Proveedores admitidos
@@ -34,7 +35,7 @@ Solo proveedores con nivel gratuito real y clave de su consola oficial (nada de 
 |---|---|---|---|
 | Groq | console.groq.com/keys | 1.000 pedidos por día **por modelo** y 8.000 tokens por minuto (encabezados `x-ratelimit-*`) | Por defecto no guarda lo enviado (registros hasta 30 días solo por abuso). No dice que entrene |
 | OpenRouter (modelos `:free`) | openrouter.ai | 50 pedidos por día entre todos los `:free` (1.000 si se cargan 10 créditos) | No guarda los mensajes por defecto; usarlos para entrenar es optativo y viene apagado |
-| Z.ai (GLM), **en evaluación** | z.ai/manage-apikey/apikey-list ("Standard API Key") | GLM-4.7-Flash figura "Free" en su tabla de precios; los límites solo se ven con sesión iniciada (z.ai/manage-apikey/rate-limits) | Procesa en **Singapur**; por la API (servicio "Business") no entrena con lo enviado salvo para prevenir abusos o seguridad; lo guarda solo lo necesario, sin plazo fijo |
+| Z.ai (GLM), **en la cadena desde 2026-12-20** (`glm-4.7-flash`) | z.ai/manage-apikey/apikey-list ("Standard API Key") | GLM-4.7-Flash figura "Free" en su tabla de precios; los límites solo se ven con sesión iniciada (z.ai/manage-apikey/rate-limits) | Procesa en **Singapur**; por la API (servicio "Business") no entrena con lo enviado salvo para prevenir abusos o seguridad; lo guarda solo lo necesario, sin plazo fijo |
 | Gemini (Google AI Studio) | aistudio.google.com/apikey | **20 pedidos por día** para `gemini-3.8-flash` (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`) | **El nivel gratuito usa lo enviado para mejorar sus productos y lo pueden leer revisores humanos** ("Used to improve our products: Yes") |
 
 Una pregunta con herramienta usa 2 o 3 pedidos al modelo. DeepSeek y Qwen directo (Alibaba) no se suman, por decisión (Qwen ya
@@ -74,6 +75,11 @@ Como la regla es "solo modelos gratuitos", ninguno de los dos entra. Si algún d
 `qwen-3.8-27b` (los mismos que Groq) con límites mucho más altos.
 
 ## Z.ai: privacidad antes de sumarlo
+
+> **EN LA CADENA (2026-12-20, decisión de Agustín).** `glm-4.7-flash` (el único gratis según la tabla de precios; aparece en
+> la tabla aunque no en `--listar`) dio 7/8 en ~5 s con `agente-probar-modelos.ts`; la primera pasada tuvo tres 429 seguidos
+> (pocas preguntas a la vez) y la segunda ninguno. Agustín acepta que no tenga control de retención. Va último: Groq →
+> OpenRouter → Gemini Flash-Lite → Gemini 3.8 Flash → Z.ai. Lo de abajo es historia.
 
 Z.ai no documenta un interruptor por pedido como el `zdr` de OpenRouter: según docs.z.ai no entrena con lo que llega por la
 API, pero procesa en Singapur y no fija un plazo de retención. Recibiría lo mismo que los demás (nombre de pila de los alumnos,
@@ -168,6 +174,7 @@ qué terminó). Ojo con los cupos: OpenRouter y Gemini se agotan con una o dos c
 | Groq | `openai/gpt-oss-20b` | 15/16 | 3,7 s | Falló un saludo |
 | Groq | `llama-3.3-70b-versatile` | — | — | **Sacado:** ya no está para la cuenta (404, no figura en `/models`) |
 | OpenRouter | `meta/muse-ember-1.1:free` | 4 de los 4 que respondió (con piso de 2.000 tokens) | 5–13 s | Razona antes de contestar: con 400 tokens se cortaba sin responder (`fin: largo`). Desde el 2026-12-11 OpenRouter lleva un piso de 2.000 tokens de respuesta (`MAX_TOKENS_MINIMO_OPENROUTER`; OpenRouter no tiene cupo por tokens). Los otros 4 casos dieron 429 al empezar la corrida |
+| OpenRouter | `z-ai/glm-5.3:free` (desde 2026-12-20: muse-ember se retiró y daba 404) | 8 de 8 | ~6 s | Endpoint ZDR (Decart), con herramientas; reemplaza a muse-ember |
 | OpenRouter | `scaledown/toolcall:free` | 0/8 | 12 s | Encadena herramientas y nunca contesta: no sirve como asistente |
 | Gemini | `gemini-3.8-flash` | sin medir | — | La firma de pensamiento ya está resuelta (respondió bien "Sofía tiene clase en el Aula 2"); el cupo de 20/día se agotó antes de completar la tabla |
 
