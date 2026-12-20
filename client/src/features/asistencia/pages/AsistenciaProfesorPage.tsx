@@ -107,9 +107,11 @@ export default function AsistenciaProfesorPage() {
     (dia) => !calendario || motivoSinClases(dia, calendario) === null,
   );
   // La fecha del enlace solo vale para el curso del enlace: si ese curso se descartó, también la fecha.
-  const fechaPedida = cursoEsPropio ? leer("fecha") : null;
+  // Sin curso en la dirección (se abrió desde el menú) la fecha vale para el curso que se muestra.
+  const fechaPedida = cursoEsPropio || cursoPedido === null ? leer("fecha") : null;
   const fecha = fechaPedida && esFechaReal(fechaPedida) ? fechaPedida : (primeraSesion ?? hoyLocalISO());
-  const setFecha = (nueva: string) => escribir({ fecha: nueva });
+  // Se escribe también el curso: si no, la fecha elegida quedaba atada a un curso que no figura en la dirección y se ignoraba.
+  const setFecha = (nueva: string) => escribir({ curso: cursoId ?? null, fecha: nueva });
   // El servidor rechaza la asistencia nueva en un día sin clases; acá se avisa antes.
   const sinClases = calendario ? motivoSinClases(fecha, calendario) : null;
 
@@ -309,15 +311,16 @@ export default function AsistenciaProfesorPage() {
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <p className="eyebrow">Clase</p>
-          <div className="flex items-center gap-2">
-            {puedeMarcarSinClases && (
-              <Button variant="outline" size="sm" onClick={() => setMarcandoSinClases(true)}>
-                Marcar sin clases
-              </Button>
-            )}
+          {/* El selector de fecha va a la izquierda: pegado al borde derecho, el calendario del navegador se corta. */}
+          <div className="flex items-center gap-3">
+            <p className="eyebrow">Clase</p>
             <Input data-tour="asistencia.fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-36 text-[12px]" />
           </div>
+          {puedeMarcarSinClases && (
+            <Button variant="outline" size="sm" onClick={() => setMarcandoSinClases(true)}>
+              Marcar sin clases
+            </Button>
+          )}
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
           {sesiones.map((d, i) => {

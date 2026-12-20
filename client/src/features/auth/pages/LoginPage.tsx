@@ -171,7 +171,7 @@ export default function LoginPage() {
                 Verificando…
               </>
             ) : (
-              "Ingresar al sistema"
+              "Iniciar sesión"
             )}
           </button>
         </form>
