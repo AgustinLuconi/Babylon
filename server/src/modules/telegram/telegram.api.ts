@@ -21,6 +21,11 @@ export interface MensajeTelegram {
   chat: ChatTelegram;
   date: number;
   text?: string;
+  // Nota de voz (OGG con Opus). Lo que declara quien envía: se vuelve a comprobar con los bytes reales.
+  voice?: { file_id: string; duration: number; mime_type?: string; file_size?: number };
+  // Otros contenidos que el bot no entiende (solo se detecta que existen).
+  audio?: unknown;
+  video_note?: unknown;
 }
 
 export interface BotonPulsado {
@@ -56,7 +61,8 @@ export interface PedidoDeMensaje {
 
 // `bloqueado`: el usuario bloqueó al bot (o el chat ya no existe): no sirve reintentar. `esperarMs`: Telegram pidió esperar
 // (retry_after, límite de mensajes).
-export type ResultadoTelegram<T = void> = { ok: true; valor: T } | { ok: false; motivo: string; bloqueado?: boolean; esperarMs?: number };
+// `reintentable`: falló la red (sin respuesta, tiempo agotado) o Telegram pidió esperar / estaba caído (429, 5xx): vale la pena probar de nuevo.
+export type ResultadoTelegram<T = void> = { ok: true; valor: T } | { ok: false; motivo: string; bloqueado?: boolean; esperarMs?: number; reintentable?: boolean };
 
 // Puerto: lo único que el módulo sabe de Telegram. `container.ts` elige el adaptador.
 export interface ClienteTelegram {
@@ -69,6 +75,8 @@ export interface ClienteTelegram {
   responderBoton(id: string, texto?: string): Promise<ResultadoTelegram>;
   obtenerActualizaciones(offset: number | undefined, esperaSegundos: number, senal?: AbortSignal): Promise<ResultadoTelegram<ActualizacionTelegram[]>>;
   borrarWebhook(): Promise<ResultadoTelegram>;
+  // Baja un archivo (una nota de voz) a memoria; nunca a disco. Falla si pesa más de `maxBytes`.
+  descargarArchivo(fileId: string, maxBytes: number): Promise<ResultadoTelegram<Uint8Array>>;
 }
 
 // Los tipos de actualización que el bot pide: mensajes, botones y el bloqueo/desbloqueo de un chat privado.
@@ -94,6 +102,8 @@ export class ClienteTelegramHttp implements ClienteTelegram {
     private readonly token: string,
     private readonly fetchFn: typeof fetch = fetch,
     private readonly baseUrl = "https://api.telegram.org",
+    // Esperas entre los intentos de una descarga (3 intentos en total). Se cambian en las pruebas.
+    private readonly esperasDeDescarga: number[] = [500, 1500],
   ) {}
 
   private async llamar<T>(metodo: string, cuerpo: Record<string, unknown>, senal?: AbortSignal, esperaMs = 15_000): Promise<ResultadoTelegram<T>> {
@@ -109,7 +119,7 @@ export class ClienteTelegramHttp implements ClienteTelegram {
       // "fetch failed" no dice nada: el código de la causa (ETIMEDOUT, ENOTFOUND…) sí. Nunca lleva la dirección ni el token.
       const nombre = error instanceof Error ? error.name : "error";
       const causa = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
-      return { ok: false, motivo: `${metodo}: sin respuesta (${nombre}${typeof causa === "string" ? ` ${causa}` : ""})` };
+      return { ok: false, motivo: `${metodo}: sin respuesta (${nombre}${typeof causa === "string" ? ` ${causa}` : ""})`, reintentable: true };
     }
     let datos: RespuestaApi<T>;
     try {
@@ -122,7 +132,7 @@ export class ClienteTelegramHttp implements ClienteTelegram {
     // La descripción de Telegram no trae el token; igual se recorta.
     const motivo = `${metodo}: ${codigo} ${(datos.description ?? "").slice(0, 120)}`.trim();
     // La doc no dice el código exacto de un bot bloqueado: cualquier 403 se trata como bloqueado.
-    return { ok: false, motivo, bloqueado: codigo === 403, esperarMs: datos.parameters?.retry_after !== undefined ? datos.parameters.retry_after * 1000 : undefined };
+    return { ok: false, motivo, bloqueado: codigo === 403, reintentable: codigo === 429 || codigo >= 500, esperarMs: datos.parameters?.retry_after !== undefined ? datos.parameters.retry_after * 1000 : undefined };
   }
 
   async enviarMensaje(p: PedidoDeMensaje): Promise<ResultadoTelegram<{ mensajeId: number | null }>> {
@@ -143,6 +153,37 @@ export class ClienteTelegramHttp implements ClienteTelegram {
   obtenerActualizaciones(offset: number | undefined, esperaSegundos: number, senal?: AbortSignal): Promise<ResultadoTelegram<ActualizacionTelegram[]>> {
     // La espera del pedido tiene que ser mayor que la del long polling.
     return this.llamar<ActualizacionTelegram[]>("getUpdates", { ...(offset !== undefined && { offset }), timeout: esperaSegundos, allowed_updates: ACTUALIZACIONES_PEDIDAS }, senal, (esperaSegundos + 15) * 1000);
+  }
+
+  // getFile da la ruta; el archivo se baja de /file/bot<token>/<ruta> (la doc: hasta 20 MB, enlace válido 1 hora). La dirección lleva el
+  // token: nunca se registra.
+  async descargarArchivo(fileId: string, maxBytes: number): Promise<ResultadoTelegram<Uint8Array>> {
+    // La conexión con Telegram falla de a ratos desde algunas redes: se reintenta (getFile y la bajada, juntos) ante errores de red.
+    let r = await this.descargarUnaVez(fileId, maxBytes);
+    for (let i = 0; !r.ok && r.reintentable && i < this.esperasDeDescarga.length; i++) {
+      console.warn(`[voz] la descarga falló (${r.motivo}); reintento ${i + 2} de ${this.esperasDeDescarga.length + 1}`);
+      await new Promise((resolver) => setTimeout(resolver, this.esperasDeDescarga[i]));
+      r = await this.descargarUnaVez(fileId, maxBytes);
+    }
+    return r;
+  }
+
+  private async descargarUnaVez(fileId: string, maxBytes: number): Promise<ResultadoTelegram<Uint8Array>> {
+    const info = await this.llamar<{ file_path?: string; file_size?: number }>("getFile", { file_id: fileId });
+    if (!info.ok) return info;
+    const ruta = info.valor?.file_path;
+    if (!ruta || !/^[\w./-]+$/.test(ruta)) return { ok: false, motivo: "getFile: sin ruta de archivo" };
+    if ((info.valor?.file_size ?? 0) > maxBytes) return { ok: false, motivo: "archivo demasiado grande" };
+    try {
+      const r = await this.fetchFn(`${this.baseUrl}/file/bot${this.token}/${ruta}`, { signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) return { ok: false, motivo: `descarga: HTTP ${r.status}`, reintentable: r.status === 429 || r.status >= 500 };
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      return bytes.length > maxBytes ? { ok: false, motivo: "archivo demasiado grande" } : { ok: true, valor: bytes };
+    } catch (error) {
+      const nombre = error instanceof Error ? error.name : "error";
+      const causa = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
+      return { ok: false, motivo: `descarga: sin respuesta (${nombre}${typeof causa === "string" ? ` ${causa}` : ""})`, reintentable: true };
+    }
   }
 
   async borrarWebhook(): Promise<ResultadoTelegram> {
@@ -170,6 +211,9 @@ export class ClienteTelegramDeRegistro implements ClienteTelegram {
   }
   async borrarWebhook(): Promise<ResultadoTelegram> {
     return { ok: true, valor: undefined };
+  }
+  async descargarArchivo(): Promise<ResultadoTelegram<Uint8Array>> {
+    return { ok: false, motivo: "sin conexión" };
   }
 }
 
@@ -201,6 +245,15 @@ export class ClienteTelegramFalso implements ClienteTelegram {
   }
   async borrarWebhook(): Promise<ResultadoTelegram> {
     return { ok: true, valor: undefined };
+  }
+  // Archivos que `descargarArchivo` puede entregar (por file_id) y los que se pidieron.
+  readonly archivos = new Map<string, Uint8Array>();
+  readonly descargados: string[] = [];
+  async descargarArchivo(fileId: string, maxBytes: number): Promise<ResultadoTelegram<Uint8Array>> {
+    this.descargados.push(fileId);
+    const a = this.archivos.get(fileId);
+    if (!a) return { ok: false, motivo: "getFile: 400 file not found" };
+    return a.length > maxBytes ? { ok: false, motivo: "archivo demasiado grande" } : { ok: true, valor: a };
   }
   ultimoA(chatId: string): PedidoDeMensaje | undefined {
     return [...this.enviados].reverse().find((m) => m.chatId === chatId);

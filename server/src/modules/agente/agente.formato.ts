@@ -9,5 +9,71 @@ export const formatearFecha = (d: Date) => `${String(d.getUTCDate()).padStart(2,
 
 export const normalizar = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
+// Distancia de edición (inserciones, borrados y cambios de una letra) entre dos textos ya normalizados.
+export function distanciaDeEdicion(a: string, b: string): number {
+  let anterior = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const actual = [i];
+    for (let j = 1; j <= b.length; j++) actual[j] = Math.min(anterior[j]! + 1, actual[j - 1]! + 1, anterior[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    anterior = actual;
+  }
+  return anterior[b.length]!;
+}
+
+// Lo que Whisper (o un error al escribir) puede cambiarle a un nombre: «tomar» o «tomadas» por «Tomás». Una palabra se parece a otra si su
+// distancia es de 1 letra (palabras de 4 o 5) o 2 (de 6 o más); las de 3 o menos solo coinciden exactas. Se compara con la palabra entera y
+// con su comienzo del mismo largo («tomadas» contra «Tomasav» → «tomasav»). Devuelve la distancia o null si no se parecen.
+export function parecido(palabra: string, candidata: string): number | null {
+  const p = normalizar(palabra);
+  const c = normalizar(candidata);
+  if (p.length <= 3) return p === c ? 0 : null;
+  const umbral = p.length <= 5 ? 1 : 2;
+  const d = Math.min(distanciaDeEdicion(p, c), distanciaDeEdicion(p, c.slice(0, p.length)));
+  return d <= umbral ? d : null;
+}
+
+// Un nombre de curso o nivel mal oído («Tins» por «Teens») no es una persona: se compara con los cursos que esta cuenta ve. Una palabra
+// de la búsqueda se parece a la del curso si es igual o está a 1 letra; con 2 letras de diferencia solo si empiezan igual y la del curso
+// tiene 5 o más. Las de menos de 4 letras (salvo un nivel como «a2» o «b1») no cuentan. Gana el curso con más palabras parecidas.
+export function cursosParecidos<T extends { nombre: string; nivel: string }>(palabras: string[], cursos: T[]): T[] {
+  const puntuados: { c: T; hits: number; d: number }[] = [];
+  for (const c of cursos) {
+    const suyas = normalizar(`${c.nombre} ${c.nivel}`).split(/\s+/).filter(Boolean);
+    let hits = 0;
+    let d = 0;
+    for (const p of palabras) {
+      const esNivel = /^[a-c][12]$/.test(p);
+      if (p.length < 4 && !esNivel) continue;
+      const mejor = Math.min(...suyas.map((s) => {
+        const dist = distanciaDeEdicion(p, s);
+        if (dist <= 1 && (p.length >= 4 || p === s)) return dist;
+        return dist === 2 && s.length >= 5 && p[0] === s[0] ? 2 : 99;
+      }));
+      if (mejor < 99) { hits++; d += mejor; }
+    }
+    if (hits > 0) puntuados.push({ c, hits, d });
+  }
+  if (puntuados.length === 0) return [];
+  const maximo = Math.max(...puntuados.map((x) => x.hits));
+  return puntuados.filter((x) => x.hits === maximo).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => x.c);
+}
+
+// Telegram muestra el texto tal cual (el bot no usa parse_mode): los asteriscos, los # y las comillas invertidas del markdown se verían
+// literales. Además Telegram vuelve enlace una palabra como «test.No» (".No" es una terminación de dominio): después de un punto, una
+// pregunta o una exclamación que pega con una oración nueva se agrega el espacio que falta. No toca números ni siglas (S.A., 1.500).
+export function textoPlanoParaTelegram(texto: string): string {
+  return texto
+    .replace(/[\u00a0\u202f\u2009]/g, " ")
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^(\s*)[*+-]\s+/gm, "$1• ")
+    .replace(/(\*\*|__)(.+?)\1/gs, "$2")
+    .replace(/[*`]/g, "")
+    .replace(/(?<=[\p{Ll}\p{N}])([.!?])(?=\p{Lu}\p{Ll})/gu, "$1 ")
+    // Las horas: «14 : 00» (el modelo a veces separa los dos puntos) vuelve a «14:00».
+    .replace(/(?<=\b\d{1,2}) : (?=\d{2}\b)/g, ":")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
 // "Sofía P." para distinguir a dos alumnos sin dar el apellido completo.
 export const nombreCorto = (nombre: string, apellido: string) => `${nombre.trim().split(/\s+/)[0] ?? ""} ${apellido.trim().charAt(0)}.`;
