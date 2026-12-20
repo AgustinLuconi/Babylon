@@ -11,6 +11,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { TelegramDeCuenta } from "@/features/telegram/components/TelegramDeCuenta";
 import { useConexionesTelegram, useEstadoTelegram } from "@/features/telegram/hooks/useTelegram";
 import { CrearCuentaModal } from "../components/CrearCuentaModal";
+import { ContrasenaGuardada } from "../components/ContrasenaGuardada";
 import { EditarCuentaModal } from "../components/EditarCuentaModal";
 import { EtiquetaRol } from "../components/EtiquetaRol";
 import { SinCuentaTab } from "../components/SinCuentaTab";
@@ -54,6 +55,8 @@ export default function UsuariosPage() {
   const activas = useMemo(() => (cuentas ?? []).filter((c) => c.estado === "activo").length, [cuentas]);
   const alternarEstado = (cuenta: CuentaUsuario) => cambiarEstado.mutate({ id: cuenta.id, estado: cuenta.estado === "activo" ? "inactivo" : "activo" });
   const esCuentaPropia = (cuenta: CuentaUsuario) => cuenta.id === sesion?.id;
+  // La contraseña recién guardada se muestra una vez; al cerrar el modal se descarta del estado.
+  const [contrasenaGuardada, setContrasenaGuardada] = useState<{ email: string; password: string } | null>(null);
 
   // Navegación de las pestañas con el teclado (patrón ARIA de "tabs"): flechas, Inicio y Fin; mueve el foco y la selección.
   const moverPestana = (e: React.KeyboardEvent) => {
@@ -223,7 +226,7 @@ export default function UsuariosPage() {
         <CrearCuentaModal
           ficha={crear.ficha}
           onCerrar={() => setCrear(null)}
-          onCreada={(mensaje) => {
+          onCreada={(mensaje, contrasena) => {
             setCrear(null);
             setToast(mensaje);
           }}
@@ -233,9 +236,10 @@ export default function UsuariosPage() {
         <EditarCuentaModal
           cuenta={editando}
           onCerrar={() => setEditandoId(null)}
-          onGuardada={(mensaje) => {
+          onGuardada={(mensaje, contrasena) => {
             setEditandoId(null);
             setToast(mensaje);
+            if (contrasena) setContrasenaGuardada(contrasena);
           }}
         />
       )}
@@ -246,6 +250,8 @@ export default function UsuariosPage() {
           {toast}
         </div>
       )}
+            if (contrasena) setContrasenaGuardada(contrasena);
     </div>
   );
 }
+      {contrasenaGuardada && <ContrasenaGuardada email={contrasenaGuardada.email} password={contrasenaGuardada.password} onCerrar={() => setContrasenaGuardada(null)} />}

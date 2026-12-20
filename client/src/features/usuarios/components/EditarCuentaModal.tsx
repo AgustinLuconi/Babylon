@@ -21,7 +21,8 @@ interface Props {
   // La cuenta tal como está ahora en el servidor (si otra persona la cambia mientras se edita, llega acá actualizada).
   cuenta: CuentaUsuario;
   onCerrar: () => void;
-  onGuardada: (mensaje: string) => void;
+  // `contrasena` solo viene si se cambió la contraseña: la pantalla la muestra una vez y la descarta.
+  onGuardada: (mensaje: string, contrasena?: { email: string; password: string }) => void;
 }
 
 type Basicos = { nombre: string; email: string };
@@ -129,7 +130,7 @@ export function EditarCuentaModal({ cuenta, onCerrar, onGuardada }: Props) {
     }
     try {
       await actualizar.mutateAsync({ id: cuenta.id, datos });
-      onGuardada(`Cambios guardados en la cuenta de ${cuenta.nombre}`);
+      onGuardada(`Cambios guardados en la cuenta de ${cuenta.nombre}`, password !== "" ? { email: datos.email ?? base.email, password } : undefined);
     } catch (error) {
       const { campos, general } = erroresDeCampo(error);
       setErrores({ ...(campos.email ? { email: campos.email } : {}), ...(campos.password ? { password: campos.password } : {}), ...(campos.roles ? { roles: campos.roles } : {}), ...(campos.nombre ? { nombre: campos.nombre } : {}) });
@@ -175,7 +176,7 @@ export function EditarCuentaModal({ cuenta, onCerrar, onGuardada }: Props) {
           <label className="label" htmlFor="editarPassword">
             Contraseña nueva
           </label>
-          <CampoPassword id="editarPassword" valor={password} onCambiar={setPassword} error={errores.password} placeholder="Vacía: no se cambia" ayuda="Si la cambiás, se cierran todas las sesiones abiertas de esta persona." />
+          <CampoPassword id="editarPassword" valor={password} onCambiar={setPassword} error={errores.password} placeholder="Vacía: no se cambia" ayuda="Si la cambiás, se cierran todas las sesiones abiertas de esta persona. La contraseña actual no se puede ver: se guarda cifrada." />
         </div>
 
         <div>

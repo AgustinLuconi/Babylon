@@ -29,6 +29,21 @@ const CLAVE = "prueba1234";
   const texto = async (p) => (await p.textContent("body")) ?? "";
   const esperarTexto = (p, t) => p.waitForFunction((x) => document.body.textContent.includes(x), t, { timeout: 8000 });
 
+  // «Contraseña guardada»: se muestra una vez al crear la cuenta o al cambiarle la contraseña, con la que se acaba de escribir.
+  const MODAL_CLAVE = "[data-contrasena-valor]";
+  const cerrarContrasena = async (p, etiqueta, esperada, emailEsperado) => {
+    await p.locator(MODAL_CLAVE).waitFor({ timeout: 8000 });
+    ok(`${etiqueta}: el modal muestra la contraseña`, await p.locator(MODAL_CLAVE).textContent(), esperada);
+    ok(`${etiqueta}: y el email de la cuenta`, await p.locator("[data-contrasena-email]").textContent(), emailEsperado);
+    await p.locator("[data-contrasena-listo]").click();
+    await p.locator(MODAL_CLAVE).waitFor({ state: "detached", timeout: 4000 });
+    ok(`${etiqueta}: al cerrar, la contraseña desaparece de la pantalla`, (await texto(p)).includes(esperada), false);
+  };
+  const sinModalDeContrasena = async (p, etiqueta) => {
+    await p.waitForTimeout(600);
+    ok(`${etiqueta}: no aparece el modal de contraseña`, await p.locator(MODAL_CLAVE).count(), 0);
+  };
+
   try {
     // La secretaría da de alta un responsable con email de contacto (sin cuenta).
     const secreToken = await token("secre");
@@ -58,6 +73,7 @@ const CLAVE = "prueba1234";
     await admin.locator("[data-crear-cuenta]").click();
     await esperarTexto(admin, "Cuenta creada para Pruebaav Fichae2e");
     ok("aviso de cuenta creada", true, true);
+    await cerrarContrasena(admin, "crear cuenta con contraseña", "claveE2e123", email("ficha-e2e"));
     await admin.locator("[data-sin-cuenta]", { hasText: "Fichae2e" }).waitFor({ state: "detached", timeout: 8000 });
     ok("la persona sale de Sin cuenta", await admin.locator("[data-sin-cuenta]", { hasText: "Fichae2e" }).count(), 0);
 
@@ -77,6 +93,7 @@ const CLAVE = "prueba1234";
     await admin.locator("#editarPassword").fill("claveE2e456");
     await admin.locator("[data-guardar-cuenta]").click();
     await esperarTexto(admin, "Cambios guardados");
+    await cerrarContrasena(admin, "editar con contraseña", "claveE2e456", email("ficha-e2e"));
     await familia.waitForURL((u) => u.pathname.startsWith("/login"), { timeout: 10000 });
     ok("la sesión de la familia se cierra sola al cambiar la contraseña", new URL(familia.url()).searchParams.get("motivo"), "contrasena-cambiada");
     await entrar(familia, email("ficha-e2e"), "claveE2e123");
@@ -91,6 +108,7 @@ const CLAVE = "prueba1234";
     await admin.locator("[data-rol=secretario]").check();
     await admin.locator("[data-guardar-cuenta]").click();
     await esperarTexto(admin, "Cambios guardados");
+    await sinModalDeContrasena(admin, "editar sin contraseña (agregar rol)");
     const otra = await nueva();
     await entrar(otra, email("ficha-e2e"), "claveE2e456");
     await esperarTexto(otra, "Secretario");
@@ -118,6 +136,7 @@ const CLAVE = "prueba1234";
     await admin.locator("[data-crear-cuenta]").click();
     await esperarTexto(admin, "Cuenta creada para Pruebaav Secrenueva");
     ok("Crear usuario crea un secretario", true, true);
+    await cerrarContrasena(admin, "crear usuario", "claveE2e789", email("secre-e2e"));
     await admin.locator("[data-crear-usuario]").click();
     await admin.waitForSelector("[data-rol=profesor]");
     await admin.locator("[data-rol=profesor]").check();
