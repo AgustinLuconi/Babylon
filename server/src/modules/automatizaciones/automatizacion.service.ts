@@ -3,7 +3,7 @@ import { EntityNotFoundError, ConflictError, ValidationError } from "../../core/
 import { sinAnuncios } from "../../core/eventos";
 import type { Publicador, UnitOfWork } from "../../core/ports";
 import type { EventosCambios } from "../cambios/cambio.eventos";
-import { REGLAS, REGLA_IDS, type EvaluadoresDeReglas, type MotivoCierre, type ReglaId } from "./automatizacion.entity";
+import { REGLAS, REGLA_IDS, type AlertaAutomatica, type EvaluadoresDeReglas, type MotivoCierre, type ReglaId } from "./automatizacion.entity";
 import type { EventosAutomatizaciones } from "./automatizacion.eventos";
 import { reconciliarAlertas } from "./automatizacion.reconciliar";
 import type { AutomatizacionRepository } from "./automatizacion.repository";
@@ -191,6 +191,17 @@ export class AutomatizacionService {
       await this.anuncios.publicar("datos.cambiaron", { dato: "automatizaciones", accion: "edicion", ids: {} }, tx);
       return this.conEstado(regla, tx);
     });
+  }
+
+  // Solo lectura: qué reglas hay (con su nombre y si están activas) y todas las alertas abiertas ahora, de cualquier regla. Para el asistente.
+  async alertasAbiertas(): Promise<{ reglas: { id: ReglaId; nombre: string; activa: boolean }[]; alertas: AlertaAutomatica[] }> {
+    const reglas: { id: ReglaId; nombre: string; activa: boolean }[] = [];
+    const alertas: AlertaAutomatica[] = [];
+    for (const regla of REGLA_IDS) {
+      reglas.push({ id: regla, nombre: REGLAS[regla].nombre, activa: (await this.repo.obtenerConfig(regla)).activa });
+      alertas.push(...(await this.repo.findAbiertas(regla)));
+    }
+    return { reglas, alertas };
   }
 
   // Historial permanente de la regla, las alertas más nuevas primero, de a 20.

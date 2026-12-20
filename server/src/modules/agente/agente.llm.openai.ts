@@ -57,7 +57,7 @@ export class OpenAICompatibleLlmClient implements LlmClient {
           // `max_tokens` y no `max_completion_tokens`: es el que aceptan todos los compatibles.
           ...(opciones.maxTokens !== undefined ? { max_tokens: Math.max(opciones.maxTokens, this.maxTokensMinimo) } : {}),
         },
-        { signal: opciones.signal },
+        { signal: opciones.signal, ...(opciones.timeoutMs !== undefined ? { timeout: opciones.timeoutMs } : {}) },
       );
     } catch (error) {
       throw this.traducir(error, opciones.signal);
@@ -120,7 +120,10 @@ export class OpenAICompatibleLlmClient implements LlmClient {
     if (error instanceof APIConnectionError) return nuevo("red", "no se pudo conectar");
     if (error instanceof APIError && typeof error.status === "number") {
       const s = error.status;
-      if (s === 429) return nuevo("limite", "límite de pedidos (429)", segundosDeEspera(error.headers));
+      if (s === 429) {
+        const tipo = tipoDeLimite(error.message);
+        return nuevo("limite", `límite de pedidos (429${tipo ? `, ${tipo}` : ""})`, segundosDeEspera(error.headers));
+      }
       if (s >= 500) return nuevo("servidor", `error del proveedor (${s})`);
       if (s === 401 || s === 403) return nuevo("credenciales", `clave rechazada (${s})`);
       // El código y el tipo de error del proveedor son identificadores cortos (tool_use_failed, context_length_exceeded…): dicen por
@@ -130,6 +133,25 @@ export class OpenAICompatibleLlmClient implements LlmClient {
     }
     return nuevo("red", error instanceof Error ? error.name : "error desconocido");
   }
+}
+
+// Qué límite alcanzó el pedido, si el mensaje del proveedor lo dice (Groq: «…on tokens per minute (TPM): Limit 8000…», «…tokens per day (TPD)…»,
+// «…requests per day (RPD)…»). Sirve para saber en el registro si conviene esperar un minuto o un día. Solo devuelve una de estas frases
+// fijas, nunca parte del mensaje del proveedor (que repite la organización y los números de la cuenta).
+const LIMITES: [RegExp, string][] = [
+  [/\bTPM\b|tokens per minute/i, "tokens por minuto"],
+  [/\bRPM\b|requests per minute/i, "pedidos por minuto"],
+  [/\bTPD\b|tokens per day/i, "tokens por día"],
+  [/\bRPD\b|requests per day/i, "pedidos por día"],
+  [/\bTPH\b|tokens per hour/i, "tokens por hora"],
+  [/\bRPH\b|requests per hour/i, "pedidos por hora"],
+  [/\bASH\b|audio seconds per hour/i, "audio por hora"],
+  [/\bASD\b|audio seconds per day/i, "audio por día"],
+];
+export function tipoDeLimite(mensaje: string | undefined): string | null {
+  if (!mensaje) return null;
+  for (const [patron, texto] of LIMITES) if (patron.test(mensaje)) return texto;
+  return null;
 }
 
 function segundosDeEspera(cabeceras: Headers | undefined): number | undefined {

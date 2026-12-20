@@ -46,7 +46,7 @@ import {
   type EstadoDeCuentaDelResponsable,
   type FilaDeResumenDeCobro,
 } from "./agente.acciones.instituto.reglas";
-import { desempatarConLoEscrito, normalizar, saleDeLaPregunta } from "./agente.formato";
+import { buscarCursoPorNombre, desempatarConLoEscrito, normalizar, saleDeLaPregunta } from "./agente.formato";
 
 // Las propuestas de secretaría y administración (tanda A3). El modelo solo trae lo que dijo la persona (textos); acá el servidor resuelve
 // alumnos, cuotas, fichas y cursos entre lo que el sistema tiene, arma el resumen (con los montos del sistema, nunca del modelo) y guarda la
@@ -237,6 +237,14 @@ export class ProponedorDelInstituto {
   private async inscripcion(quien: QuienProponeDelInstituto, p: Pedido): Promise<Propuesto> {
     // Orden de lo que se pregunta: responsable → curso → vínculo → nombre y apellido del alumno.
     // Solo con un responsable que ya existe: si es nuevo, se carga desde la pantalla de inscribir.
+    // Antes de todo: un curso inactivo del ciclo activo no admite inscripciones, así que no tiene sentido pedir ni resolver el responsable.
+    const cicloActivo = (await this.s.cicloService.listarCiclos()).find((c) => c.activo);
+    if (cicloActivo && (p.curso ?? "").trim() !== "") {
+      // Por nombre (exacto o que lo contiene, primero entre los activos): solo si el único que coincide está inactivo.
+      const delCicloActivo = (await this.s.cursoService.listarPorCiclo(cicloActivo.id)).map((c) => ({ id: c.id, nombre: c.nombre, nivel: c.nivel.nombre, estado: c.estado }));
+      const buscado = buscarCursoPorNombre(p.curso ?? "", delCicloActivo);
+      if (buscado.ok && buscado.inactivo) return falla(`El curso ${buscado.curso.nombre} está inactivo: no se puede inscribir ahí.`);
+    }
     const pedidoDeResponsable = (p.responsable ?? "").trim();
     if (pedidoDeResponsable === "") return falla("¿Quién es el responsable? Tiene que ser una ficha que ya exista.");
     const fichas = this.desempatar(coincidirAlumnos(pedidoDeResponsable, await this.s.padreService.listarPadres()) ?? [], quien);
@@ -248,9 +256,15 @@ export class ProponedorDelInstituto {
     const ciclo = ciclos.find((c) => c.activo);
     if (!ciclo) return falla("No hay un ciclo activo: no se puede inscribir.");
     if ((p.curso ?? "").trim() === "") return falla("¿En qué curso lo inscribo?");
-    const cursos = (await this.s.cursoService.listarPorCiclo(ciclo.id)).filter((c) => c.estado === "activo").map((c) => ({ id: c.id, nombre: c.nombre, nivel: c.nivel.nombre }));
+    const delCiclo = (await this.s.cursoService.listarPorCiclo(ciclo.id)).map((c) => ({ id: c.id, nombre: c.nombre, nivel: c.nivel.nombre, estado: c.estado }));
+    const cursos = delCiclo.filter((c) => c.estado === "activo");
     const curso = resolverCurso(p.curso ?? "", cursos, quien.escrito ?? []);
-    if (!curso.ok) return falla(curso.decir);
+    if (!curso.ok) {
+      // Un curso inactivo existe: no se puede elegir, pero no se dice que no lo encontré.
+      const inactivo = buscarCursoPorNombre(p.curso ?? "", delCiclo.filter((c) => c.estado === "inactivo"));
+      if (inactivo.ok) return falla(`El curso ${inactivo.curso.nombre} está inactivo: no se puede inscribir ahí.`);
+      return falla(curso.decir);
+    }
     const vinculo = resolverVinculo(p.vinculo ?? "");
     if (!vinculo.ok) return falla(vinculo.decir);
     let nombre = (p.nombre ?? "").trim();

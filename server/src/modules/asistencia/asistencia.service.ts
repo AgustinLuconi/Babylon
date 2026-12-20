@@ -159,6 +159,25 @@ export class AsistenciaService {
     return this.asistenciaRepo.findByCursoFecha(cursoId, fecha);
   }
 
+  // El día más nuevo con asistencia guardada de un curso (null si nunca se tomó). Con `profesorId`, el curso tiene que ser suyo.
+  async ultimaFechaConAsistencia(cursoId: string, profesorId?: string): Promise<Date | null> {
+    if (profesorId) await this.verificarDuenoDelCurso(cursoId, profesorId);
+    return this.asistenciaRepo.findUltimaFechaDeCurso(cursoId);
+  }
+
+  // Las ausencias de todo el instituto entre dos días (inclusive), sin motivos. Solo para las lecturas de administración y secretaría
+  // (el asistente): ningún pedido de profesor o de familia llega acá, y no hay ruta HTTP que la exponga.
+  async ausenciasEntre(desde: Date, hasta: Date): Promise<{ alumnoId: string; cursoId: string; justificada: boolean }[]> {
+    return this.asistenciaRepo.findAusentesEntre(desde, hasta);
+  }
+
+  // La falta más nueva SIN justificar de un alumno en un curso (null si no tiene). El curso tiene que ser del profesor.
+  async ultimaFaltaSinJustificar(cursoId: string, alumnoId: string, profesorId: string): Promise<Asistencia | null> {
+    await this.verificarDuenoDelCurso(cursoId, profesorId);
+    const faltas = (await this.asistenciaRepo.findByAlumnoId(alumnoId)).filter((a) => a.cursoId === cursoId && a.estado === "ausente" && !a.justificada);
+    return faltas.sort((a, b) => b.fecha.getTime() - a.fecha.getTime())[0] ?? null;
+  }
+
   // Las clases sin dictar de un curso, con el motivo (solo para el equipo): administración, secretaría y el profesor del curso.
   async listarSinClasesDeCurso(cursoId: string, solicitante: { rol: Rol; profesorId?: string }): Promise<{ fecha: Date; motivo?: string }[]> {
     if (solicitante.rol === "profesor") await this.verificarDuenoDelCurso(cursoId, solicitante.profesorId ?? "");

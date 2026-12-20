@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { textoDespuesDeProponer } from "../src/modules/acciones/accion.reglas";
 import { describe, test } from "node:test";
 import { EntityNotFoundError } from "../src/core/errors";
 import type { AlumnoConClave } from "../src/modules/agente/agente.contexto";
@@ -10,7 +11,7 @@ import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
 import type { AgenteRepository } from "../src/modules/agente/agente.repository";
 import { promptDelSistema } from "../src/modules/agente/agente.prompt";
 import { PresupuestoDeTokens } from "../src/modules/agente/agente.presupuesto";
-import { AgenteService, esNegativa, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
+import { AgenteService, esNegativa, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_ARME, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
 
 // Repositorio en memoria, escrito solo para estas pruebas.
 class RepoEnMemoria implements AgenteRepository {
@@ -123,11 +124,11 @@ describe("AgenteService.conversar", () => {
     // Prompt, contexto del día con sus alumnos (solo los propios), pregunta.
     assert.match((primero.mensajes[1] as { texto: string }).texto, /^Hoy es viernes 11\/12\/2026\. Alumnos a cargo: a1 Sofía\.$/);
     assert.doesNotMatch(JSON.stringify(primero.mensajes), /Lucía|al-sofia|pa-1/);
-    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "navegar_a", "mostrar_tutorial", "proponer_mensaje_al_instituto"]);
-    assert.equal(primero.opciones?.maxTokens, 300);
+    assert.deepEqual(primero.herramientas.map((h) => h.nombre), ["mis_alumnos", "cuotas_del_alumno", "horario_del_alumno", "asistencias_del_alumno", "evaluaciones_del_alumno", "notas_del_alumno", "observaciones_del_alumno", "info_instituto", "calendario", "navegar_a", "mostrar_tutorial"]);
+    assert.equal(primero.opciones?.maxTokens, 500);
 
     const segundo = llm.pedidos[1]!.mensajes;
-    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","nombre":"Sofía","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","totalPendiente":"$0","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
+    assert.deepEqual(segundo.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"alumno":"a1","nombre":"Sofía","cantidadVencidas":1,"cantidadPendientes":0,"cantidadPagadas":0,"totalVencido":"$25.000","totalPendiente":"$0","resumen":"Debe noviembre 2026 ($25.000, vencida el 10/11). Todavía no pagó ninguna cuota. Por vencer: ninguna.","cuotas":[{"mes":"noviembre 2026","estado":"vencida","monto":"$25.000","vence":"10/11"}]}' });
 
     assert.equal(repo.usos.length, 1);
     assert.deepEqual({ ...repo.usos[0], duracionMs: 0 }, {
@@ -163,9 +164,12 @@ describe("AgenteService.conversar", () => {
     assert.equal(llm.pedidos.length, 6);
   });
 
-  test("proveedores caídos: el texto de no disponible", async () => {
-    const llm = new FakeLlmClient([new LlmNoDisponibleError("limite", "ningún proveedor respondió")]);
-    const { servicio } = armar(llm);
+  test("proveedores agotados o caídos: «muchas consultas» (es pasajero); credenciales rotas: «no disponible»", async () => {
+    for (const motivo of ["limite", "servidor", "tiempo", "red"] as const) {
+      const { servicio } = armar(new FakeLlmClient([new LlmNoDisponibleError(motivo, "ningún proveedor respondió")]));
+      assert.equal((await servicio.conversar(PADRE, { mensaje: "hola" })).respuesta, TEXTO_MUCHAS_CONSULTAS, motivo);
+    }
+    const { servicio } = armar(new FakeLlmClient([new LlmNoDisponibleError("credenciales", "401")]));
     assert.equal((await servicio.conversar(PADRE, { mensaje: "hola" })).respuesta, TEXTO_NO_DISPONIBLE);
   });
 
@@ -203,8 +207,8 @@ describe("AgenteService.conversar", () => {
     const { repo, servicio } = armar(llm);
     const { conversacionId } = await servicio.conversar(SECRETARIA, { mensaje: "¿Lucía Gómez debe algo?" });
     // Primera vuelta: solo buscar; después de encontrarla, también las que llevan alumno.
-    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "notas_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial", "proponer_cobro", "proponer_mensaje_familia", "proponer_observacion_instituto", "proponer_inscripcion"]);
-    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "notas_del_curso", "resumen_cobros_mes", "navegar_a", "abrir_legajo", "mostrar_tutorial", "proponer_cobro", "proponer_mensaje_familia", "proponer_observacion_instituto", "proponer_inscripcion"]);
+    assert.deepEqual(llm.pedidos[0]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "cursos", "alumnos_por_curso", "alumnos_del_curso", "notas_del_curso", "asistencia_del_curso", "resumen_cobros_mes", "alumnos_con_mas_deuda", "alumnos_con_mas_faltas", "alumnos_en_alerta", "deuda_por_curso", "navegar_a", "mostrar_tutorial"]);
+    assert.deepEqual(llm.pedidos[1]!.herramientas.map((h) => h.nombre), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "cursos", "alumnos_por_curso", "alumnos_del_curso", "notas_del_curso", "asistencia_del_curso", "resumen_cobros_mes", "alumnos_con_mas_deuda", "alumnos_con_mas_faltas", "alumnos_en_alerta", "deuda_por_curso", "navegar_a", "abrir_legajo", "mostrar_tutorial"]);
     assert.deepEqual(repo.conversaciones.get(conversacionId)!.claves, [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }]);
 
     const r = await servicio.conversar(SECRETARIA, { conversacionId, mensaje: "¿Y qué días cursa?" });
@@ -434,7 +438,7 @@ describe("AgenteService: control de calidad del texto", () => {
   test("el tope de tokens de salida pedido es 300", async () => {
     const llm = new FakeLlmClient([texto("Hola.")]);
     await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "hola" });
-    assert.equal(llm.pedidos[0]!.opciones?.maxTokens, 300);
+    assert.equal(llm.pedidos[0]!.opciones?.maxTokens, 500);
   });
 });
 
@@ -497,10 +501,10 @@ describe("AgenteService: cuando no se puede responder", () => {
     assert.equal((await armarCon(LECTURAS_FAMILIA, llm).servicio.conversar(PADRE_DOS, { mensaje: "¿Cuánto debe Martina Gómez?" })).respuesta, "No puedo darte esa información.");
   });
 
-  test("un límite o una caída de todos los proveedores sigue diciendo que no está disponible (y queda registrado)", async () => {
+  test("un límite o una caída de todos los proveedores dice «muchas consultas» (y queda registrado)", async () => {
     const llm = new FallbackLlmClient([new FakeLlmClient([new LlmNoDisponibleError("limite", "429")], "a")]);
     const { repo, servicio } = armarCon(LECTURAS_FAMILIA, llm);
-    assert.equal((await servicio.conversar(PADRE_DOS, { mensaje: "hola" })).respuesta, TEXTO_NO_DISPONIBLE);
+    assert.equal((await servicio.conversar(PADRE_DOS, { mensaje: "hola" })).respuesta, TEXTO_MUCHAS_CONSULTAS);
     assert.equal(repo.usos[0]!.herramienta, HERRAMIENTA_CADENA);
     assert.equal(repo.usos[0]!.argumentos.motivo, "limite");
   });
@@ -591,7 +595,7 @@ describe("AgenteService: el personal que se rinde antes de buscar", () => {
       assert.equal(r.respuesta, "Todo bien por acá.", mensaje);
       assert.equal(llm.pedidos.length, 1, mensaje);
     }
-    assert.match(promptDelSistema("profesor", "telegram"), /no un saludo/);
+    assert.match(promptDelSistema("profesor", "telegram"), /Cómo está.{1,3} \+ un nombre: consultar_alumno con temas cuotas, asistencia y notas/);
   });
 
   test("la negativa larga («No puedo darte esa información; ese dato no lo podés consultar por acá…») sin haber consultado también se fuerza a consultar", async () => {
@@ -700,34 +704,112 @@ describe("AgenteService: retomar y reiniciar la conversación", () => {
   });
 });
 
-describe("AgenteService: presupuesto de tokens del sistema", () => {
-  const gasta = (tokens: number): RespuestaLlm => ({ ...texto("Hola, ¿en qué te ayudo?"), uso: { entrada: tokens, salida: 0 } });
+describe("AgenteService: cupo por minuto de cada modelo", () => {
+  const G120 = "groq/openai/gpt-oss-120b";
+  const G20 = "groq/openai/gpt-oss-20b";
+  const GQ = "groq/qwen/qwen3.8-27b";
+  const OR = "openrouter/meta/muse-ember-1.1:free";
 
-  test("la ventana desliza: lo gastado hace más de un minuto ya no cuenta", () => {
+  test("la ventana desliza y la cuenta es por eslabón: lo de uno no afecta a otro", () => {
     let t = 0;
-    const p = new PresupuestoDeTokens(5_000, () => t);
-    p.registrar(4_000);
-    assert.equal(p.haceLugar(1_500), false);
+    const p = new PresupuestoDeTokens(8_000, () => t);
+    p.registrar(G120, 5_500);
+    assert.equal(p.haceLugar(G120), false, "5.500 + 2.800 > 8.000");
+    assert.equal(p.haceLugar(G20), true, "otro modelo de Groq tiene su propio cupo");
+    assert.equal(p.usados(G20), 0);
     t = 59_999;
-    assert.equal(p.haceLugar(1_500), false);
+    assert.equal(p.haceLugar(G120), false);
     t = 60_000;
-    assert.equal(p.haceLugar(1_500), true);
-    assert.equal(p.usados(), 0);
+    assert.equal(p.haceLugar(G120), true);
+    assert.equal(p.usados(G120), 0);
   });
 
-  test("agotado: contesta amable, sin llamar al modelo; guarda nada y audita; WhatsApp no se frena", async () => {
-    const presupuesto = new PresupuestoDeTokens(3_000);
-    const llm = new FakeLlmClient([gasta(2_000), texto("Hola, ¿en qué te ayudo?", "m2")]);
-    const { repo, servicio } = armar(llm, { presupuesto });
-    assert.equal((await servicio.conversar(PADRE, { mensaje: "hola" })).respuesta, "Hola, ¿en qué te ayudo?");
-    const antes = llm.pedidos.length;
+  test("un eslabón de un proveedor sin cupo por minuto nunca se limita ni se anota", () => {
+    const p = new PresupuestoDeTokens(1_000);
+    p.registrar(OR, 50_000);
+    assert.equal(p.haceLugar(OR), true);
+    assert.equal(p.usados(OR), 0);
+  });
+
+  const conUso = (t: string, tokens: number): RespuestaLlm => ({ ...texto(t), uso: { entrada: tokens, salida: 0 } });
+
+  test("un modelo de Groq lleno se saltea y responde el siguiente de Groq (con lugar); cada llamada anota sus tokens en su eslabón", async () => {
+    const presupuesto = new PresupuestoDeTokens(8_000);
+    presupuesto.registrar(G120, 6_000); // 6.000 + 2.800 > 8.000: lleno
+    const g120 = new FakeLlmClient([conUso("desde 120b", 1_000)], G120);
+    const g20 = new FakeLlmClient([conUso("desde 20b", 1_500)], G20);
+    const { repo, servicio } = armar(new FallbackLlmClient([g120, g20]), { presupuesto });
+    const r = await servicio.conversar(PADRE, { mensaje: "hola" });
+    assert.equal(r.respuesta, "desde 20b");
+    assert.equal(g120.pedidos.length, 0, "no se llamó al lleno");
+    assert.equal(presupuesto.usados(G120), 6_000);
+    assert.equal(presupuesto.usados(G20), 1_500, "los tokens van al eslabón que respondió");
+    assert.ok(repo.usos.some((u) => u.herramienta === "limite_del_sistema" && u.resultado === "ok" && u.detalle === "se saltearon 1 eslabón(es) por cupo lleno"));
+  });
+
+  test("la decisión es por llamada: tras la primera, el eslabón que se llenó se saltea en la siguiente de la misma pregunta", async () => {
+    const presupuesto = new PresupuestoDeTokens(8_000);
+    const g120 = new FakeLlmClient([{ ...pide("cuotas_del_alumno", '{"alumno":"a1"}'), uso: { entrada: 6_000, salida: 200 } }], G120);
+    const g20 = new FakeLlmClient([conUso("Sofía no debe nada.", 1_400)], G20);
+    const { servicio } = armar(new FallbackLlmClient([g120, g20]), { presupuesto });
+    const r = await servicio.conversar(PADRE, { mensaje: "¿Debo algo?" });
+    assert.equal(r.respuesta, "Sofía no debe nada.");
+    assert.equal(g120.pedidos.length, 1);
+    assert.equal(presupuesto.usados(G120), 6_200);
+  });
+
+  test("todos los de Groq llenos y los demás no responden: contesta amable y audita el límite; WhatsApp no se frena", async () => {
+    const presupuesto = new PresupuestoDeTokens(8_000);
+    for (const e of [G120, G20, GQ]) presupuesto.registrar(e, 6_000);
+    const groqs = [G120, G20, GQ].map((n) => new FakeLlmClient([conUso("desde groq", 500), conUso("desde groq", 500)], n));
+    const openrouter = new FakeLlmClient([new LlmNoDisponibleError("limite", "cupo diario")], OR);
+    const { repo, servicio } = armar(new FallbackLlmClient([...groqs, openrouter]), { presupuesto });
     const r = await servicio.conversar(PADRE, { conversacionId: undefined, mensaje: "otra vez" });
     assert.equal(r.respuesta, TEXTO_MUCHAS_CONSULTAS);
-    assert.equal(llm.pedidos.length, antes, "no se llamó al modelo");
-    assert.ok(repo.usos.some((u) => u.herramienta === "limite_del_sistema" && u.resultado === "denegado"));
-    assert.ok(!repo.mensajes.some((m) => m.texto === "otra vez"), "la pregunta no quedó guardada");
+    assert.ok(groqs.every((g) => g.pedidos.length === 0), "no se llamó a ningún Groq");
+    assert.ok(repo.usos.some((u) => u.herramienta === "limite_del_sistema" && u.resultado === "denegado" && u.detalle === "se saltearon 3 eslabón(es) por cupo lleno"));
     const wa = await servicio.conversar({ canal: "whatsapp", rol: "padre", usuarioId: null, padreId: "pa-1", telefono: "5491100000000" } as QuienPregunta, { mensaje: "hola" });
-    assert.notEqual(wa.respuesta, TEXTO_MUCHAS_CONSULTAS);
+    assert.equal(wa.respuesta, "desde groq", "WhatsApp no tiene presupuesto: usa el primero como siempre");
+    assert.equal(presupuesto.usados(G120), 6_000, "lo de WhatsApp no se anota");
+  });
+
+  test("sin ningún eslabón salteado por cupo, un límite de toda la cadena también dice «muchas consultas»", async () => {
+    const llm = new FakeLlmClient([new LlmNoDisponibleError("limite", "429")], "groq/a");
+    const { servicio } = armar(new FallbackLlmClient([llm]), { presupuesto: new PresupuestoDeTokens(8_000) });
+    assert.equal((await servicio.conversar(PADRE, { mensaje: "hola" })).respuesta, TEXTO_MUCHAS_CONSULTAS);
+  });
+});
+
+describe("AgenteService: herramientas de acción solo cuando se pide una acción", () => {
+  const nombres = (llm: FakeLlmClient) => llm.pedidos[0]!.herramientas.map((h) => h.nombre);
+
+  test("una consulta no recibe las proponer_*; un pedido sí", async () => {
+    const consulta = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?")]);
+    await armar(consulta).servicio.conversar(PADRE, { mensaje: "¿qué día es hoy?" });
+    assert.ok(!nombres(consulta).some((n) => n.startsWith("proponer_")));
+    assert.ok(nombres(consulta).includes("cuotas_del_alumno"));
+
+    // El pedido contestado sin llamar a ninguna herramienta se repite una vez (ver «una acción pedida…»): por eso el guion trae dos respuestas.
+    const pedido = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?"), texto("Hola, ¿en qué te ayudo?")]);
+    await armar(pedido).servicio.conversar(PADRE, { mensaje: "mandale un mensaje al instituto: hoy no voy" });
+    assert.ok(nombres(pedido).includes("proponer_mensaje_al_instituto"));
+  });
+
+  test("un seguimiento («nadia sosa») conserva las acciones si el pedido venía antes", async () => {
+    const llm = new FakeLlmClient([texto("¿Qué querés que diga el mensaje?"), texto("¿Qué querés que diga el mensaje?"), texto("Hola, ¿en qué te ayudo?")]);
+    const { servicio } = armar(llm);
+    const primera = await servicio.conversar(PADRE, { mensaje: "quiero mandar un mensaje al instituto" });
+    await servicio.conversar(PADRE, { conversacionId: primera.conversacionId, mensaje: "que no vamos el viernes" });
+    assert.ok(llm.pedidos.at(-1)!.herramientas.some((h) => h.nombre === "proponer_mensaje_al_instituto"));
+  });
+
+  test("el personal: una consulta tampoco las recibe (secretaría)", async () => {
+    const llm = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?")]);
+    await armar(llm).servicio.conversar(SECRETARIA, { mensaje: "¿qué día es hoy?" });
+    assert.ok(!nombres(llm).some((n) => n.startsWith("proponer_") || n === "abrir_crear_cuenta"));
+    const pide2 = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?"), texto("Hola, ¿en qué te ayudo?")]);
+    await armar(pide2).servicio.conversar(SECRETARIA, { mensaje: "cobrale octubre a alguien" });
+    assert.ok(nombres(pide2).includes("proponer_cobro"));
   });
 });
 
@@ -844,5 +926,66 @@ describe("AgenteService: acciones del profesor", () => {
     const { servicio } = armarCon(lecturas, new FakeLlmClient([pide("proponer_sin_clases", '{"curso":"","fecha":"","motivo":"paro de transporte"}'), texto("Listo.")]));
     await servicio.conversar(PROFE, { mensaje: "Hoy no hubo clases" });
     assert.equal(pedidos[0]!.motivo, "");
+  });
+});
+
+describe("AgenteService: nunca un «Listo» inventado", () => {
+  const PROPUESTA = { type: "propuesta", id: "p1", tipo: "cobro", resumen: "Cobro de Tomás por octubre", venceEn: AHORA.toISOString() } as const;
+  const conPropuestas: LecturasDelAgente = { ...LECTURAS, proponerDelInstituto: async () => ({ ok: true, accion: PROPUESTA as never }) };
+  const LISTO = "Listo: cobro de Tomás por octubre en efectivo. Confirmá con el botón para registrarlo.";
+
+  test("«Listo, confirmá con el botón» sin haber creado ninguna propuesta se descarta y se repite una vez con las acciones ofrecidas", async () => {
+    // «Tomasav octubre efectivo» no se reconoce como pedido: las acciones no se ofrecían en el primer intento.
+    const llm = new FakeLlmClient([texto(LISTO), pide("proponer_cobro", '{"cobro":"Tomasav: octubre","medio":"efectivo"}'), texto("Listo.")]);
+    const { repo, servicio } = armarCon(conPropuestas, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "Tomasav octubre efectivo" });
+    assert.equal(r.acciones[0]?.type, "propuesta");
+    assert.equal(r.respuesta, textoDespuesDeProponer("cobro"));
+    assert.ok(!llm.pedidos[0]!.herramientas.some((h) => h.nombre === "proponer_cobro"), "en el primero no se ofrecían");
+    assert.ok(llm.pedidos[1]!.herramientas.some((h) => h.nombre === "proponer_cobro"), "en el repetido sí");
+    assert.ok(repo.usos.some((u) => u.herramienta === "control_de_calidad_de_texto" && u.detalle === "propuesta inventada" && u.resultado === "descartado"));
+  });
+
+  test("si insiste con el «Listo» inventado, se pide que lo diga con el verbo", async () => {
+    const llm = new FakeLlmClient([texto(LISTO), texto(LISTO)]);
+    const { servicio } = armarCon(conPropuestas, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "Tomasav octubre efectivo" });
+    assert.equal(r.respuesta, TEXTO_NO_ARME);
+    assert.deepEqual(r.acciones, []);
+    assert.equal(llm.pedidos.length, 2);
+  });
+
+  test("un «Listo» con una propuesta de verdad no se descarta (el texto lo pone el servidor)", async () => {
+    const llm = new FakeLlmClient([pide("proponer_cobro", '{"cobro":"Tomasav: octubre","medio":"efectivo"}'), texto("Listo.")]);
+    const { servicio } = armarCon(conPropuestas, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "necesito que le cobren a Tomasav octubre en efectivo" });
+    assert.equal(r.respuesta, textoDespuesDeProponer("cobro"));
+    assert.equal(llm.pedidos.length, 2);
+  });
+
+  test("un pedido de acción contestado sin llamar a ninguna herramienta se repite una vez indicándole que la llame", async () => {
+    const llm = new FakeLlmClient([texto("Ya le cobré octubre a Tomasav."), pide("proponer_cobro", '{"cobro":"Tomasav: todas","medio":""}'), texto("Listo.")]);
+    const { servicio } = armarCon(conPropuestas, llm);
+    const r = await servicio.conversar(SECRETARIA, { mensaje: "cobrale a Tomasav lo que debe" });
+    assert.equal(r.acciones[0]?.type, "propuesta");
+    assert.ok(llm.pedidos[1]!.mensajes.some((m) => m.rol === "sistema" && /Llamá ahora la herramienta proponer_/.test(m.texto ?? "")));
+    // Y una consulta no se empuja a nada.
+    const consulta = new FakeLlmClient([texto("Hola, ¿en qué te ayudo?")]);
+    await armarCon(conPropuestas, consulta).servicio.conversar(SECRETARIA, { mensaje: "¿qué día es hoy?" });
+    assert.equal(consulta.pedidos.length, 1);
+  });
+});
+
+describe("AgenteService: textos armados que el verificador acepta", () => {
+  test("un monto y una fecha del resumen de cuotas no se descartan; uno cambiado sí", async () => {
+    const llm = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"a1"}'), texto("Debe noviembre 2026 ($25.000, vencida el 10/11).")]);
+    const { repo, servicio } = armar(llm);
+    const r = await servicio.conversar(PADRE, { mensaje: "¿Debo algo?" });
+    assert.equal(r.respuesta, "Debe noviembre 2026 ($25.000, vencida el 10/11).");
+    assert.ok(!repo.usos.some((u) => u.resultado === "descartado"));
+    const inventada = new FakeLlmClient([pide("cuotas_del_alumno", '{"alumno":"a1"}'), texto("Pagó noviembre el 20/12.")], "m1");
+    const { repo: repo2, servicio: s2 } = armar(inventada);
+    await s2.conversar(PADRE, { mensaje: "¿Debo algo?" });
+    assert.ok(repo2.usos.some((u) => u.herramienta === "verificador_de_respuesta" && u.resultado === "descartado"));
   });
 });

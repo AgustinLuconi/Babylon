@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { LlmNoDisponibleError } from "../src/modules/agente/agente.llm";
-import { OpenAICompatibleLlmClient } from "../src/modules/agente/agente.llm.openai";
+import { OpenAICompatibleLlmClient, tipoDeLimite } from "../src/modules/agente/agente.llm.openai";
 import { opcionesDeProveedor } from "../src/modules/agente/agente.llm.elegir";
 
 const CLAVE = "CLAVE-SECRETA-DEL-PROVEEDOR";
@@ -219,6 +219,20 @@ describe("OpenAICompatibleLlmClient: errores", () => {
     assert.equal(e.motivo, "limite");
     assert.equal(e.esperarMs, 7000);
   });
+  test("429 de Groq: el motivo dice qué límite fue (por minuto, por día…) sin repetir el mensaje del proveedor", async () => {
+    const casos: [string, string][] = [
+      ["Rate limit reached for model `openai/gpt-oss-120b` in organization `org_SECRETA` on tokens per minute (TPM): Limit 8000, Used 7500, Requested 2800.", "límite de pedidos (429, tokens por minuto)"],
+      ["Rate limit reached for model `x` on tokens per day (TPD): Limit 200000, Used 199000.", "límite de pedidos (429, tokens por día)"],
+      ["Rate limit reached for model `x` on requests per day (RPD): Limit 1000, Used 1000.", "límite de pedidos (429, pedidos por día)"],
+      ["Too many requests", "límite de pedidos (429)"],
+    ];
+    for (const [mensaje, esperado] of casos) {
+      respuesta = { estado: 429, cuerpo: { error: { message: mensaje } } };
+      const e = await motivo(cliente());
+      assert.equal(e.message, `prueba: ${esperado}`);
+      assert.ok(!e.message.includes("org_SECRETA") && !e.message.includes("8000"), "nunca el texto del proveedor");
+    }
+  });
   test("503 → servidor", async () => {
     respuesta = { estado: 503, cuerpo: { error: { message: "caído" } } };
     assert.equal((await motivo(cliente())).motivo, "servidor");
@@ -244,5 +258,18 @@ describe("OpenAICompatibleLlmClient: errores", () => {
     const control = new AbortController();
     setTimeout(() => control.abort(), 50);
     await assert.rejects(cliente().chat([{ rol: "usuario", texto: "x" }], [], { signal: control.signal }), (e: unknown) => !(e instanceof LlmNoDisponibleError));
+  });
+});
+
+describe("tipoDeLimite", () => {
+  test("reconoce los identificadores de Groq y devuelve solo una frase fija", () => {
+    assert.equal(tipoDeLimite("… on tokens per minute (TPM): Limit 8000"), "tokens por minuto");
+    assert.equal(tipoDeLimite("… (RPM) …"), "pedidos por minuto");
+    assert.equal(tipoDeLimite("…tokens per day (TPD)…"), "tokens por día");
+    assert.equal(tipoDeLimite("…requests per day (RPD)…"), "pedidos por día");
+    assert.equal(tipoDeLimite("… TPH …"), "tokens por hora");
+    assert.equal(tipoDeLimite("… audio seconds per hour (ASH) …"), "audio por hora");
+    assert.equal(tipoDeLimite("Too many requests"), null);
+    assert.equal(tipoDeLimite(undefined), null);
   });
 });

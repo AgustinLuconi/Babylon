@@ -49,7 +49,7 @@ export function enteroDeEntorno(nombre: string, porDefecto: number, minimo: numb
 }
 
 // Asistente de IA: 40 mensajes cada 10 minutos por cuenta (AGENTE_LIMITE_POR_CUENTA y AGENTE_VENTANA_MINUTOS; va después de
-// authMiddleware). Aparte, el servicio tiene un presupuesto de tokens por minuto de todo el sistema.
+// authMiddleware). Aparte, el servicio lleva el cupo de tokens por minuto de cada modelo de Groq (compartido por todo el instituto).
 export const limiteAsistente = rateLimit({
   windowMs: enteroDeEntorno("AGENTE_VENTANA_MINUTOS", 10, 1, 60) * 60 * 1000,
   limit: enteroDeEntorno("AGENTE_LIMITE_POR_CUENTA", 40, 1, 1000),

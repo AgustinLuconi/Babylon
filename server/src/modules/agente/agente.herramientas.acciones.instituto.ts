@@ -1,6 +1,6 @@
 import type { TipoDelInstituto } from "./agente.acciones.instituto";
 import type { Herramienta } from "./agente.herramientas";
-import { saleDeLaPregunta } from "./agente.formato";
+import { saleDeLaPregunta, textoDelMensajeDictado } from "./agente.formato";
 
 // Las herramientas de secretaría y administración que PROPONEN una acción (tanda A3): no hacen nada. Traen solo lo que dijo la persona,
 // como texto; el servidor resuelve alumnos, cuotas, fichas y cursos, arma el resumen (los montos salen del sistema) y la persona confirma
@@ -20,6 +20,7 @@ function propuesta(nombre: string, tipo: TipoDelInstituto, descripcion: string, 
     roles: ["admin", "secretario"],
     canales: ["web", "telegram"],
     conAlumno: false,
+    esAccion: true,
     sinAuditar,
     parametros,
     validar: (args) => (claves.every((k) => args[k] === undefined || (typeof args[k] === "string" && (args[k] as string).length <= MAX)) ? null : `Los parámetros son texto de hasta ${MAX} letras.`),
@@ -30,6 +31,12 @@ function propuesta(nombre: string, tipo: TipoDelInstituto, descripcion: string, 
       if (control && ctx.pregunta !== undefined) {
         const falta = control(pedido, ctx.pregunta);
         if (falta) return { datos: { decir: falta } };
+      }
+      // El mensaje lo redacta el modelo; si suma datos que la persona no dijo, sale el respaldo sin modelo (o se pregunta).
+      if (tipo === "mensaje_familia" && pedido.texto) {
+        const redactado = textoDelMensajeDictado(pedido.texto, ctx.pregunta);
+        if ("decir" in redactado) return { datos: { decir: redactado.decir } };
+        pedido.texto = redactado.texto;
       }
       const r = await lecturas.proponerDelInstituto(
         { usuarioId: ctx.usuarioId, rol: ctx.rol, canal: ctx.canal, conversacionId: ctx.conversacionId ?? null, escrito: ctx.preguntasRecientes ?? (ctx.pregunta !== undefined ? [ctx.pregunta] : undefined), claves: ctx.alumnos.map((a) => ({ clave: a.clave, id: a.id })) },
@@ -53,10 +60,10 @@ export const HERRAMIENTAS_DE_ACCIONES_DEL_INSTITUTO: Herramienta[] = [
     cobro: { type: "string", description: "\"Alumno: meses; Alumno: meses\" (ej. \"Tomás: octubre, noviembre; Luna: todas\")" },
     medio: { type: "string", description: "efectivo, transferencia, mercadopago u otro (\"\" si no dijo)" },
   }, ["cobro"]),
-  propuesta("proponer_mensaje_familia", "mensaje_familia", "Prepara un mensaje a la familia de un alumno (o a un responsable), con el texto tal cual.", {
+  propuesta("proponer_mensaje_familia", "mensaje_familia", "Prepara un mensaje del instituto a la familia de un alumno (o a un responsable). Redactá el mensaje listo para enviar, claro y breve, en primera persona del instituto, sin \"avisale que…\". No agregues datos que la persona no dio: ni motivos, ni fechas, ni horas, ni nombres, ni números.", {
     para: { type: "string", description: "Alumno (nombre o clave) o responsable" },
-    texto: { type: "string", description: "Texto tal cual" },
-  }, ["para", "texto"], textoDe("texto", "¿Qué querés que diga el mensaje?")),
+    texto: { type: "string", description: "El mensaje redactado, sin datos nuevos" },
+  }, ["para", "texto"]),
   propuesta("proponer_observacion_instituto", "observacion", "Prepara una observación sobre un alumno, con el texto tal cual.", {
     alumno: ALUMNO,
     categoria: { type: "string", description: "académica, comportamiento, felicitación o administrativa (\"\" si no dijo)" },
@@ -82,6 +89,7 @@ export const abrirCrearCuenta: Herramienta = {
   roles: ["admin"],
   canales: ["web", "telegram"],
   conAlumno: false,
+  esAccion: true,
   sinAuditar: ["persona"],
   parametros: { persona: { type: "string", description: "Nombre de la persona o de su alumno" } },
   validar: (args) => (typeof args.persona === "string" && args.persona.trim().length >= 2 && args.persona.length <= 80 ? null : "Indicá el nombre de la persona."),

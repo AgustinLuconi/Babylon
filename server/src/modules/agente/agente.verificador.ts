@@ -3,7 +3,7 @@
 // lo inventó: la respuesta se descarta y se pregunta al siguiente eslabón de la cadena. Es la misma idea que el evaluador de
 // `scripts/agente-probar-modelos.casos.ts` (que usa `normalizarTexto` de acá), llevada a producción.
 
-export type TipoDeDato = "monto" | "hora" | "fecha" | "aula" | "cantidad";
+export type TipoDeDato = "monto" | "hora" | "fecha" | "aula" | "cantidad" | "porcentaje";
 
 export interface DatoEncontrado {
   tipo: TipoDeDato;
@@ -32,7 +32,9 @@ export function datosEnTexto(texto: string): DatoEncontrado[] {
   const datos: DatoEncontrado[] = [];
   for (const m of t.matchAll(/\$\s?(\d+)/g)) datos.push({ tipo: "monto", valor: m[1]! });
   // "17:00", "17.30", "17 hs", "17 h".
-  for (const m of t.matchAll(/\b(\d{1,2})[:.](\d{2})\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:${m[2]}` });
+  // «87 %», «87,5%», «100 por ciento».
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?) ?(?:%|por ciento\b)/g)) datos.push({ tipo: "porcentaje", valor: m[1]!.replace(",", ".") });
+  for (const m of t.matchAll(/\b(\d{1,2})[:.](\d{2})\b(?! ?%)/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:${m[2]}` });
   for (const m of t.matchAll(/\b(\d{1,2}) ?hs?\b/g)) datos.push({ tipo: "hora", valor: `${Number(m[1])}:00` });
   // "de 9 a 20" (el horario de atención se carga como texto libre).
   for (const m of t.matchAll(/\bde (\d{1,2}) a (\d{1,2})\b(?!:)/g)) {
@@ -64,10 +66,14 @@ export interface Verificacion {
 // el modelo no cuenta por su cuenta (ni el largo de una lista; sí la suma de un mismo conteo de varios alumnos). El resto tiene que aparecer tal cual.
 export function verificarRespuesta(respuesta: string, respaldo: string[], otros: string[] = []): Verificacion {
   const deHerramientas = respaldo.flatMap(datosEnTexto);
-  const conocidos = new Set([...deHerramientas, ...otros.flatMap(datosEnTexto)].map((d) => `${d.tipo}:${d.valor}`));
+  const conocidos = new Set([...deHerramientas, ...otros.flatMap(datosEnTexto)].filter((d) => d.tipo !== "porcentaje").map((d) => `${d.tipo}:${d.valor}`));
   const sumas = sumasPosibles(deHerramientas.filter((d) => d.tipo === "monto").map((d) => Number(d.valor)));
   const cantidades = cantidadesDeHerramientas(respaldo);
+  // Un porcentaje solo vale si una herramienta lo devolvió ya calculado (campo `porcentaje…`, o una frase `resumen` armada por el servidor)
+  // o si está en la pregunta o el contexto; con ±0,5 de tolerancia (el modelo puede redondear).
+  const porcentajes = [...porcentajesDeHerramientas(respaldo), ...otros.flatMap(datosEnTexto).filter((d) => d.tipo === "porcentaje").map((d) => Number(d.valor))];
   const sinRespaldo = datosEnTexto(respuesta).filter((d) => {
+    if (d.tipo === "porcentaje") return !porcentajes.some((p) => Math.abs(p - Number(d.valor)) <= 0.5);
     if (d.tipo === "cantidad") return !cantidades.has(Number(d.valor)) && !conocidos.has(`cantidad:${d.valor}`);
     if (d.tipo === "monto" && sumas.has(Number(d.valor))) return false;
     return !conocidos.has(`${d.tipo}:${d.valor}`);
@@ -79,6 +85,8 @@ export function verificarRespuesta(respuesta: string, respaldo: string[], otros:
 // sumar entre sí ("4 cuotas vencidas" con dos alumnos que tienen 2 cada uno); los de campos distintos, no.
 export function cantidadesDeHerramientas(respaldo: string[]): Set<number> {
   const porCampo = new Map<string, number[]>();
+  // Las cantidades de una frase armada por el servidor (`resumen`: «Hay 90 alumnos activos…») valen tal cual, una por una.
+  const deResumenes = new Set<number>();
   const recorrer = (v: unknown, clave = ""): void => {
     if (Array.isArray(v)) {
       for (const x of v) recorrer(x);
@@ -86,6 +94,8 @@ export function cantidadesDeHerramientas(respaldo: string[]): Set<number> {
       for (const [k, x] of Object.entries(v)) recorrer(x, k);
     } else if (typeof v === "number" && /^cantidad/i.test(clave)) {
       porCampo.set(clave, [...(porCampo.get(clave) ?? []), v]);
+    } else if (typeof v === "string" && clave === "resumen") {
+      for (const d of datosEnTexto(v)) if (d.tipo === "cantidad") deResumenes.add(Number(d.valor));
     }
   };
   for (const r of respaldo) {
@@ -95,9 +105,35 @@ export function cantidadesDeHerramientas(respaldo: string[]): Set<number> {
       // No es JSON (el contexto o la pregunta): no aporta cantidades.
     }
   }
-  const validas = new Set<number>();
+  const validas = new Set<number>(deResumenes);
   for (const valores of porCampo.values()) for (const n of sumasPosibles(valores)) validas.add(n);
   return validas;
+}
+
+// Los porcentajes que las herramientas entregan ya calculados: números (o textos como «50%») de campos cuyo nombre empieza con `porcentaje`
+// o termina en `Porcentaje`, y los de una frase `resumen`.
+export function porcentajesDeHerramientas(respaldo: string[]): number[] {
+  const encontrados: number[] = [];
+  const recorrer = (v: unknown, clave = ""): void => {
+    if (Array.isArray(v)) {
+      for (const x of v) recorrer(x, clave);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) recorrer(x, k);
+    } else if (/^porcentaje|porcentaje$/i.test(clave)) {
+      const n = typeof v === "number" ? v : typeof v === "string" ? Number(/(\d+(?:[.,]\d+)?)/.exec(v)?.[1]?.replace(",", ".")) : NaN;
+      if (Number.isFinite(n)) encontrados.push(n);
+    } else if (typeof v === "string" && clave === "resumen") {
+      for (const d of datosEnTexto(v)) if (d.tipo === "porcentaje") encontrados.push(Number(d.valor));
+    }
+  };
+  for (const r of respaldo) {
+    try {
+      recorrer(JSON.parse(r));
+    } catch {
+      // No es JSON (el contexto o la pregunta): no aporta porcentajes.
+    }
+  }
+  return encontrados;
 }
 
 // ¿La pregunta parece ser sobre un alumno? (para obligar al modelo a usar una herramienta si contestó sin ninguna).
@@ -162,12 +198,22 @@ export function problemaDeCalidad(texto: string, canal: keyof typeof MAX_CARACTE
   if (lineas.length >= 4 && new Set(lineas).size / lineas.length < 0.6) return "líneas repetidas";
   const palabras = normalizarTexto(t).match(/\p{L}+/gu) ?? [];
   // Sin las iniciales sueltas ("Sofía P.", "Mateo P."): una lista de alumnos las repite sin que nada esté descontrolado.
-  const conSentido = palabras.filter((p) => p.length > 1);
+  // Tampoco cuentan las palabras que devolvieron las herramientas en esta pregunta: una lista de 24 cursos repite «Kids», «Teens» y
+  // «alumnos» sin que nada esté descontrolado. Lo que el modelo escribe por su cuenta sigue contando.
+  const deLasHerramientas = new Set(normalizarTexto(conocidas.join(" ")).match(/\p{L}+/gu) ?? []);
+  const conSentido = palabras.filter((p) => p.length > 1 && !deLasHerramientas.has(p));
   if (conSentido.length >= 25 && new Set(conSentido).size / conSentido.length < 0.35) return "texto repetido";
-  const permitidas = new Set([...PALABRAS_COMUNES, ...(normalizarTexto(conocidas.join(" ")).match(/\p{L}+/gu) ?? [])]);
+  const permitidas = new Set([...PALABRAS_COMUNES, ...deLasHerramientas]);
   if (new Set(palabras.filter((p) => PALABRAS_EN_INGLES.has(p) && !permitidas.has(p))).size >= 2) return "en inglés";
   return null;
 }
+
+// ── «Listo» sin haber hecho nada ────────────────────────────────────────────────────────────────────────────────────────
+// El modelo a veces responde «Listo: cobro de Tomás… Confirmá con el botón» sin haber llamado a ninguna `proponer_*`: no hay propuesta ni
+// botón, y la persona cree que quedó pendiente de confirmar. Si el texto promete algo para confirmar y en esta pregunta no se creó
+// ninguna propuesta, se descarta. (El texto que pone el servidor al crear una propuesta no pasa por acá.)
+const PROMETE_UNA_PROPUESTA = /confirm\w* con el bot[oó]n|te dej[eé] (el|la|los|las) |para que (lo|la) confirmes|^\s*listo\s*[:,]/i;
+export const prometeUnaPropuesta = (texto: string): boolean => PROMETE_UNA_PROPUESTA.test(texto);
 
 // ── Nombres tal cual los devuelve la herramienta ────────────────────────────────────────────────────────────────────────
 // El modelo a veces "corrige" un nombre ("Tomásav", "Tomás av"). Los nombres que conoce el pedido (los alumnos del contexto y los

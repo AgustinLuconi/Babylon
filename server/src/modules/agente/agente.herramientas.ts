@@ -24,6 +24,8 @@ export interface CursoParaAgente {
   nombre: string;
   nivel: string;
   aula?: string;
+  // Sin dato = activo (las lecturas viejas y los profesores solo ven cursos activos).
+  estado?: "activo" | "inactivo";
   horarios: { diaSemana: string; horaInicio: string; horaFin: string }[];
 }
 
@@ -101,6 +103,21 @@ export interface CobrosParaAgente {
   pagos: { fechaPago: Date; monto: number }[];
 }
 
+// La asistencia de un curso en un día (solo nombres de estado: nunca el motivo de una ausencia). `fecha` null = el curso nunca tuvo asistencia.
+export interface AsistenciaDelCursoParaAgente {
+  fecha: Date | null;
+  registros: { alumnoId: string; estado: "presente" | "tarde" | "ausente"; justificada: boolean }[];
+  // El día está marcado «sin clases» (el motivo solo llega a administración y secretaría).
+  sinClases: { motivo?: string } | null;
+}
+
+// Las alertas abiertas de Automatizaciones, sin nombres: solo ids, regla, nivel (cuotas vencidas o largo de la racha) y desde cuándo.
+export type ReglaDeAlertaParaAgente = "deuda" | "faltas" | "riesgo" | "evaluacion";
+export interface AlertasParaAgente {
+  reglas: { regla: ReglaDeAlertaParaAgente; nombre: string; activa: boolean }[];
+  alertas: { regla: ReglaDeAlertaParaAgente; alumnoId?: string; cursoId?: string; evaluacionId?: string; nivel: number; desde: Date }[];
+}
+
 export interface LecturasDelAgente {
   // La hora del servidor (los tests la fijan).
   ahora(): Date;
@@ -121,11 +138,23 @@ export interface LecturasDelAgente {
   // Cursos del ciclo activo: los del profesor, o todos.
   cursosDelProfesor(profesorId: string): Promise<CursoParaAgente[]>;
   cursosDelCicloActivo(): Promise<CursoParaAgente[]>;
+  // Todos los del ciclo activo, también los inactivos (con `estado`). Opcional: sin ella se usan solo los activos.
+  cursosDelCicloActivoConInactivos?(): Promise<CursoParaAgente[]>;
+  // El año del ciclo activo (null si no hay).
+  anioDelCicloActivo?(): Promise<number | null>;
   // Alumnos activos del curso; con `profesorId` el service comprueba que el curso sea suyo.
   alumnosDelCurso(cursoId: string, profesorId?: string): Promise<AlumnoParaAgente[]>;
+  // Lo guardado de un curso en un día; `fecha` null = el último día con asistencia. Con rol profesor el service comprueba que el curso sea suyo.
+  // Opcional: sin ella (scripts viejos) la herramienta responde que no está disponible.
+  asistenciaDelCurso?(cursoId: string, fecha: Date | null, solicitante: { rol: Rol; profesorId?: string }): Promise<AsistenciaDelCursoParaAgente>;
   // Avisos abiertos de "asistencia sin tomar" de esa cuenta de profesor (el texto ya redactado por el sistema).
   asistenciaPendiente(usuarioId: string): Promise<string[]>;
   cobros(): Promise<CobrosParaAgente>;
+  // Alertas abiertas de Automatizaciones (solo administración y secretaría). Opcional: sin ella la herramienta responde que no está disponible.
+  alertasAbiertas?(): Promise<AlertasParaAgente>;
+  // Las ausencias de todo el instituto entre dos días (inclusive), sin motivos: solo para el ranking de faltas de administración y
+  // secretaría. Opcional: sin ella la herramienta responde que no está disponible.
+  ausenciasEntre?(desde: Date, hasta: Date): Promise<{ alumnoId: string; cursoId: string; justificada: boolean }[]>;
   alumnosDelResponsable(padreId: string): Promise<AlumnoParaAgente[]>;
   alumnos(): Promise<AlumnoParaAgente[]>;
   alumno(id: string): Promise<AlumnoParaAgente | null>;
@@ -161,6 +190,9 @@ export interface Herramienta {
   // Para el personal se ofrece `consultar_alumno` (que las usa por dentro): ofrecerle además cada una duplicaría ~700 tokens en cada
   // pedido. Un responsable sí las usa de a una.
   soloParaResponsables?: boolean;
+  // Una herramienta que PROPONE una acción (cobrar, inscribir, mandar un mensaje…): solo se ofrece al modelo cuando la persona la pide
+  // (`pideUnaAccion`, agente.intencion.ts). Ahorra ~1.000–2.000 tokens en cada consulta. Los permisos se validan igual al ejecutarla.
+  esAccion?: true;
   // Solo el personal: en `alumno` también se acepta el nombre. Si no es una clave conocida se busca con `buscar_alumno` (mismos permisos):
   // una coincidencia exacta se consulta en la misma llamada (una vuelta menos); varias, una aproximada o ninguna devuelven la búsqueda.
   aceptaNombre?: boolean;
@@ -169,6 +201,9 @@ export interface Herramienta {
   admiteTodos?: boolean;
   // Parámetros que no se guardan en la auditoría (nombres de alumnos, notas, textos dictados): se usan, pero no quedan registrados.
   sinAuditar?: string[];
+  // Solo herramientas de lectura: su `datos.respuesta` (un texto) es la respuesta completa, armada por el servidor. La pregunta termina con ese
+  // texto exacto, sin otra llamada al modelo ni verificador de datos. Si en la misma vuelta hubo otras herramientas, gana esta.
+  respondeLiteral?: true;
   // Otros parámetros (JSON Schema de cada propiedad); todos obligatorios. Pueden depender de quién pregunta (por ejemplo, las
   // pantallas a las que se puede ir según el rol).
   parametros?: Record<string, Record<string, unknown>> | ((ctx: ContextoDelAgente) => Record<string, Record<string, unknown>>);

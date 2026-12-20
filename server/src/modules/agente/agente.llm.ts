@@ -73,6 +73,13 @@ export interface OpcionesChat {
   temperatura?: number;
   // Eslabones (por `nombre`) que no deben responder esta vez: el verificador descartó lo que inventaron en esta pregunta.
   saltear?: ReadonlySet<string>;
+  // ¿Al eslabón de este `nombre` ya no le entra otra llamada en este minuto (su cupo por minuto está lleno)? La cadena lo saltea sin
+  // enfriarlo y sigue con el próximo.
+  cupoLleno?: (eslabon: string) => boolean;
+  // Epoch ms en que vence la pregunta entera: la cadena reparte lo que queda entre los eslabones que faltan (`tiempoParaEslabon`).
+  venceEn?: number;
+  // Tope de esta llamada en ms (lo pone la cadena): un corte por este tiempo es «no respondió a tiempo», no una cancelación del que llama.
+  timeoutMs?: number;
 }
 
 export interface LlmClient {

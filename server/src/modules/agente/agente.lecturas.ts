@@ -2,12 +2,14 @@ import type { AlumnoService } from "../alumnos/alumno.service";
 import type { CuotaService } from "../cuotas/cuota.service";
 import type { AsistenciaService } from "../asistencia/asistencia.service";
 import type { CalificacionService } from "../calificaciones/calificacion.service";
+import type { AutomatizacionService } from "../automatizaciones/automatizacion.service";
 import type { CicloService } from "../ciclos/ciclo.service";
 import type { ConfiguracionService } from "../configuraciones/configuracion.service";
 import type { CursoService } from "../cursos/curso.service";
 import type { NotificacionService } from "../notificaciones/notificacion.service";
 import type { ObservacionService } from "../observaciones/observacion.service";
-import { DemasiadosPedidosError } from "../../core/errors";
+import { AuthorizationError, DemasiadosPedidosError } from "../../core/errors";
+import type { Rol } from "../../core/ports";
 import type { AccionService } from "../acciones/accion.service";
 import type { AccionDelAgente } from "./agente.rutas";
 import { ProponedorDeProfesor, type QuienPropone, type TipoDeProfesor } from "./agente.acciones.profesor";
@@ -16,7 +18,7 @@ import type { ChatService } from "../chats/chat.service";
 import type { PadreService } from "../padres/padre.service";
 import type { ProfesorService } from "../profesores/profesor.service";
 import type { UsuarioService } from "../usuarios/usuario.service";
-import type { AlumnoParaAgente, CursoParaAgente, LecturasDelAgente, Solicitante } from "./agente.herramientas";
+import type { AlertasParaAgente, AlumnoParaAgente, AsistenciaDelCursoParaAgente, CursoParaAgente, ReglaDeAlertaParaAgente, LecturasDelAgente, Solicitante } from "./agente.herramientas";
 
 // Los services de los que lee el agente (los mismos que usa la API).
 export interface ServiciosDeLectura {
@@ -29,6 +31,8 @@ export interface ServiciosDeLectura {
   cicloService: CicloService;
   configuracionService: ConfiguracionService;
   notificacionService: NotificacionService;
+  // Alertas abiertas de Automatizaciones (opcional: sin él `alumnos_en_alerta` responde que no está disponible).
+  automatizacionService?: AutomatizacionService;
   // Para las acciones de secretaría y administración y la creación de cuentas asistida (opcionales: sin ellos esas herramientas no andan).
   padreService?: PadreService;
   profesorService?: ProfesorService;
@@ -140,6 +144,23 @@ export class LecturasConServices implements LecturasDelAgente {
       .map((a) => ({ fecha: a.fecha, estado: a.estado, justificada: a.justificada, ...(a.motivo ? { motivo: a.motivo } : {}) }));
   }
 
+  async asistenciaDelCurso(cursoId: string, fecha: Date | null, solicitante: { rol: Rol; profesorId?: string }): Promise<AsistenciaDelCursoParaAgente> {
+    // Un profesor solo llega a sus cursos: cada método del service lo vuelve a comprobar con este `profesorId`.
+    if (solicitante.rol === "profesor" && !solicitante.profesorId) throw new AuthorizationError("Falta la ficha del profesor");
+    const profesorId = solicitante.rol === "profesor" ? solicitante.profesorId : undefined;
+    const dia = fecha ?? (await this.s.asistenciaService.ultimaFechaConAsistencia(cursoId, profesorId));
+    if (!dia) return { fecha: null, registros: [], sinClases: null };
+    const [filas, sinClases] = await Promise.all([this.s.asistenciaService.listarDelDia(cursoId, dia, profesorId), this.s.asistenciaService.listarSinClasesDeCurso(cursoId, solicitante)]);
+    const marca = sinClases.find((c) => c.fecha.getTime() === dia.getTime());
+    // El motivo de una clase sin dictar es solo de administración y secretaría (igual que la API de asistencia).
+    const conMotivo = solicitante.rol === "admin" || solicitante.rol === "secretario";
+    return {
+      fecha: dia,
+      registros: filas.map((f) => ({ alumnoId: f.alumnoId, estado: f.estado, justificada: f.justificada })),
+      sinClases: marca ? (conMotivo && marca.motivo ? { motivo: marca.motivo } : {}) : null,
+    };
+  }
+
   // Solo publicadas: un borrador nunca le llega al modelo.
   async evaluacionesPublicadas(cursoId: string) {
     return (await this.s.calificacionService.listarEvaluacionesPorCurso(cursoId)).filter((e) => e.estado === "publicada").map((e) => ({ nombre: e.nombre, tipo: e.tipo, fecha: e.fecha }));
@@ -186,6 +207,17 @@ export class LecturasConServices implements LecturasDelAgente {
     return (await this.s.cursoService.listarPorCiclo(cicloId)).filter((c) => c.estado === "activo").map((c) => aCurso(c, []));
   }
 
+  async cursosDelCicloActivoConInactivos(): Promise<CursoParaAgente[]> {
+    const cicloId = await this.cicloActivoId();
+    if (!cicloId) return [];
+    const horarios = await this.s.cursoService.listarHorarios();
+    return (await this.s.cursoService.listarPorCiclo(cicloId)).map((c) => ({ ...aCurso(c, horarios.filter((h) => h.cursoId === c.id)), estado: c.estado }));
+  }
+
+  async anioDelCicloActivo(): Promise<number | null> {
+    return (await this.calendario())?.anio ?? null;
+  }
+
   async alumnosDelCurso(cursoId: string, profesorId?: string): Promise<AlumnoParaAgente[]> {
     return (await this.s.alumnoService.listarPorCurso(cursoId, profesorId)).filter((a) => a.estado === "activo").map(aAlumno);
   }
@@ -193,6 +225,20 @@ export class LecturasConServices implements LecturasDelAgente {
   async asistenciaPendiente(usuarioId: string): Promise<string[]> {
     const { avisos } = await this.s.notificacionService.historial({ usuarioId, rol: "profesor" }, "pendientes");
     return avisos.filter((a) => a.tipo === "asistencia_pendiente" && !a.resuelta).map((a) => a.texto);
+  }
+
+  async alertasAbiertas(): Promise<AlertasParaAgente> {
+    if (!this.s.automatizacionService) throw new Error("Falta el servicio de automatizaciones");
+    const { reglas, alertas } = await this.s.automatizacionService.alertasAbiertas();
+    const corta = (r: string): ReglaDeAlertaParaAgente => (r === "deuda_cuotas" ? "deuda" : r === "inasistencias_seguidas" ? "faltas" : r === "alumno_en_riesgo" ? "riesgo" : "evaluacion");
+    return {
+      reglas: reglas.map((r) => ({ regla: corta(r.id), nombre: r.nombre, activa: r.activa })),
+      alertas: alertas.map((a) => ({ regla: corta(a.regla), ...(a.alumnoId ? { alumnoId: a.alumnoId } : {}), ...(a.cursoId ? { cursoId: a.cursoId } : {}), ...(a.evaluacionId ? { evaluacionId: a.evaluacionId } : {}), nivel: a.nivel, desde: a.abiertaEn })),
+    };
+  }
+
+  async ausenciasEntre(desde: Date, hasta: Date) {
+    return this.s.asistenciaService.ausenciasEntre(desde, hasta);
   }
 
   async cobros() {

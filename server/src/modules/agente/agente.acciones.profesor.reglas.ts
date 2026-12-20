@@ -173,3 +173,13 @@ export const resumenDeObservacion = (alumno: string, categoria: string, texto: s
 
 export const resumenDeSinClases = (curso: string, fecha: string, motivo: string | undefined, yaMarcada: boolean) =>
   `${yaMarcada ? "Esa clase ya estaba marcada: se actualiza el motivo.\n" : ""}Marcar «sin clases» — ${curso}, ${diaMes(fecha)}.${motivo ? ` Motivo: «${motivo}».` : ""} Ese día no se toma asistencia.`;
+
+// «Publicá las notas» sin notas de cierre en borrador: se dice qué hay de verdad en el curso (evaluaciones en borrador, hasta 3) en lugar
+// de un «no hay» seco. `hayEvaluaciones` distingue «ya están publicadas» de «no hay ninguna».
+export function textoSinNotasDeCierre(periodo: string, curso: string, evaluacionesEnBorrador: string[], hayEvaluaciones: boolean): string {
+  if (evaluacionesEnBorrador.length === 0) {
+    return `No hay nada para publicar en ${curso}: no hay notas de cierre de ${periodo} en borrador y ${hayEvaluaciones ? "las evaluaciones ya están publicadas" : "no hay evaluaciones en borrador"}.`;
+  }
+  const nombres = evaluacionesEnBorrador.slice(0, 3).map((n) => `«${n}»`).join(", ");
+  return `No hay notas de cierre de ${periodo} en borrador en ${curso}. En borrador: ${nombres}. ¿Publico ${evaluacionesEnBorrador.length === 1 ? "esa" : "alguna"}?`;
+}

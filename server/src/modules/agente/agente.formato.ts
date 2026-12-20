@@ -58,6 +58,33 @@ export function cursosParecidos<T extends { nombre: string; nivel: string }>(pal
   return puntuados.filter((x) => x.hits === maximo).sort((a, b) => a.d - b.d).slice(0, 3).map((x) => x.c);
 }
 
+// El curso que nombró el personal entre los del ciclo activo (activos e inactivos). Primero entre los activos (exacto y después el que lo
+// contiene), después entre los inactivos (que existen: nunca se dice «no existe»). Si no hay ninguno, hasta 3 parecidos (los inactivos
+// marcados) y nunca la lista entera de cursos. `ayuda` es lo que se sugiere cuando no hay ni un parecido; con `unParecido`, un único
+// parecido («kits» por «Kids») se toma como el curso pedido (para consultas de lectura; una acción nunca adivina).
+export type CursoBuscado<T> = { ok: true; curso: T; inactivo: boolean } | { ok: false; decir: string };
+
+export function buscarCursoPorNombre<T extends { nombre: string; nivel: string; estado?: "activo" | "inactivo" }>(pedido: string, cursos: T[], ayuda = 'Preguntame "qué cursos hay" para ver la lista.', unParecido = false): CursoBuscado<T> {
+  const p = normalizar(pedido);
+  const etiqueta = (c: T) => (c.estado === "inactivo" ? `${c.nombre} (inactivo)` : c.nombre);
+  const enLista = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} o ${xs.at(-1)}`);
+  const elegir = (lista: T[]): T[] => {
+    const exactos = lista.filter((c) => normalizar(c.nombre) === p);
+    return exactos.length > 0 ? exactos : lista.filter((c) => normalizar(c.nombre).includes(p));
+  };
+  const activos = cursos.filter((c) => c.estado !== "inactivo");
+  const inactivos = cursos.filter((c) => c.estado === "inactivo");
+  for (const grupo of [activos, inactivos]) {
+    const coinciden = p === "" ? [] : elegir(grupo);
+    if (coinciden.length === 1) return { ok: true, curso: coinciden[0]!, inactivo: coinciden[0]!.estado === "inactivo" };
+    if (coinciden.length > 1) return { ok: false, decir: `¿De qué curso? ${enLista(coinciden.slice(0, 3).map(etiqueta))}${coinciden.length > 3 ? " u otro" : ""}.` };
+  }
+  const parecidos = cursosParecidos(p.split(/\s+/).filter(Boolean), cursos);
+  if (unParecido && parecidos.length === 1) return { ok: true, curso: parecidos[0]!, inactivo: parecidos[0]!.estado === "inactivo" };
+  if (parecidos.length > 0) return { ok: false, decir: `No encontré ese curso. ¿Te referís a ${enLista(parecidos.slice(0, 3).map(etiqueta))}?` };
+  return { ok: false, decir: `No encontré ese curso. ${ayuda}` };
+}
+
 // Telegram muestra el texto tal cual (el bot no usa parse_mode): los asteriscos, los # y las comillas invertidas del markdown se verían
 // literales. Además Telegram vuelve enlace una palabra como «test.No» (".No" es una terminación de dominio): después de un punto, una
 // pregunta o una exclamación que pega con una oración nueva se agrega el espacio que falta. No toca números ni siglas (S.A., 1.500).
@@ -112,6 +139,179 @@ export function desempatarConLoEscrito<T>(candidatos: T[], nombresDe: (c: T) => 
     const plano = planoDe(mensaje);
     const dichos = candidatos.filter((c) => nombresDe(c).some((n) => palabrasDe(n).length > 0 && plano.includes(planoDe(n))));
     if (dichos.length === 1) return dichos[0]!;
+  }
+  return null;
+}
+
+// El mensaje que se le manda al instituto o a una familia es lo que la persona quiere DECIR, no el pedido: «avisale al instituto que
+// Tomasav mañana falta» sale como «Tomasav mañana falta.». Se saca el envoltorio del pedido (verbo, «un mensaje», destinatario,
+// «diciendo», «que») solo si queda texto (2 palabras o más); no se cambia ninguna otra palabra. Siempre empieza en mayúscula y termina
+// con un signo de cierre.
+const VERBOS_DE_PEDIDO = new Set([
+  "avisa", "avisale", "avisales", "avisar", "avisarle", "avisarles",
+  "decile", "deciles", "deci", "decir", "decirle", "decirles",
+  "contale", "contales", "conta", "contar", "contarle", "contarles",
+  "mandale", "mandales", "manda", "mandar", "mandarle", "mandarles",
+  "escribile", "escribiles", "escribi", "escribir", "escribirle", "escribirles",
+  "preguntale", "preguntales", "pregunta", "preguntar", "preguntarle", "preguntarles",
+]);
+const GERUNDIOS = new Set(["diciendo", "diciendole", "diciendoles", "avisando", "avisandole", "avisandoles", "contandole", "contandoles", "comentandole", "comentandoles"]);
+const DESTINOS_CON_DE = new Set(["familia", "mama", "madre", "papa", "padre", "responsable", "tutor", "padres"]);
+const DESTINOS_SOLOS = new Set(["administracion", "secretaria", "direccion", "familia", "instituto", "padres"]);
+
+export function limpiarMensajeDictado(texto: string): string {
+  const original = texto.trim().replace(/\s+/g, " ");
+  if (original === "") return original;
+  const tokens = original.split(" ");
+  const n = tokens.map((t) => normalizar(t).replace(/[^\p{L}\p{N}]/gu, ""));
+  let i = 0;
+  const resto = (): string[] => tokens.slice(i);
+  if (!VERBOS_DE_PEDIDO.has(n[0]!)) return cerrar(original);
+  i = 1;
+  if (n[i] === "un" && (n[i + 1] === "mensaje" || n[i + 1] === "aviso")) i += 2;
+  // Destinatario: «al instituto», «a la administración», «a la familia (de X)», «a los padres (de X)», «al papá de X»…
+  const articulo = n[i] === "al" ? 1 : n[i] === "a" && (n[i + 1] === "la" || n[i + 1] === "los") ? 2 : 0;
+  if (articulo > 0) {
+    const nucleo = n[i + articulo] ?? "";
+    if (n[i + articulo + 1] === "de" && DESTINOS_CON_DE.has(nucleo)) {
+      // «de X» (hasta 3 palabras) termina en «que» o en un gerundio; sin ellos no se sabe dónde acaba el nombre: no se toca nada.
+      let fin = -1;
+      for (let k = 1; k <= 4; k++) {
+        const p = n[i + articulo + 1 + k];
+        if (p === undefined) break;
+        if (p === "que" || GERUNDIOS.has(p)) { fin = i + articulo + 1 + k; break; }
+      }
+      if (fin < 0) return cerrar(original);
+      i = fin;
+    } else if (DESTINOS_SOLOS.has(nucleo) || DESTINOS_CON_DE.has(nucleo)) {
+      i += articulo + 1;
+    }
+  }
+  if (GERUNDIOS.has(n[i] ?? "")) i++;
+  if (n[i] === "que") i++;
+  const queda = resto();
+  if (queda.length < 2) return original;
+  return cerrar(queda.join(" "));
+}
+
+export function cerrar(texto: string): string {
+  const t = texto.trim();
+  if (t === "") return t;
+  const conMayuscula = t.charAt(0).toLocaleUpperCase("es") + t.slice(1);
+  return /[.!?…)]$/.test(conMayuscula) ? conMayuscula : `${conMayuscula}.`;
+}
+
+// El mensaje lo redacta el modelo («Hola, les aviso que Tomasav mañana va a faltar.») pero no puede sumar DATOS que la persona no dio.
+// `datosNuevosDelMensaje` devuelve los datos del texto que no salen de la pregunta (vacío = bien); el resto de la redacción (verbos,
+// saludos, conectores: «asistir», «habrá», «comento») queda libre. Todo se compara sin tildes ni mayúsculas. Se controla:
+//  - Una palabra con dígitos (18:30, 25/11, un monto): tiene que estar tal cual (sin puntuación) en la pregunta.
+//  - Un día de la semana, un mes o una palabra de tiempo (hoy, mañana, ayer, semana, mes, finde, feriado…): tiene que salir de la pregunta.
+//  - Un nombre propio (mayúscula inicial que no abre una oración y no es un saludo o el nombre del instituto): igual raíz que una palabra
+//    de la pregunta. «Tomás» no es «Tomasav».
+//  - Un motivo (lo que sigue a «porque», «ya que», «debido», «causa», «motivo» hasta el fin de la oración): sus palabras de 4 letras
+//    o más (salvo las de redacción) tienen que salir de la pregunta.
+export const PALABRAS_DE_REDACCION_PERMITIDAS: readonly string[] = [
+  "hola", "buenas", "buen", "buenos", "dia", "dias", "tardes", "noches", "saludos", "gracias", "muchas", "atentamente", "cordial",
+  "aviso", "avisamos", "avisarles", "avisarte", "avisar", "queria", "queriamos", "quiero", "queremos", "informar", "informamos",
+  "contarles", "comentarles", "escribo", "escribimos", "porque", "pero", "tambien", "igual", "cuando", "desde", "hasta", "entonces",
+  "solo", "sobre", "para", "como", "esta", "este", "estos", "estas", "esto", "ese", "eso", "esa", "vamos", "puede", "pueden", "podra",
+  "podran", "poder", "sera", "seran", "estar", "estara", "tener", "tiene", "tienen", "hacer",
+  "instituto", "familia", "clase", "clases", "cuota", "cuotas", "mensaje", "consulta",
+];
+const PERMITIDAS = new Set(PALABRAS_DE_REDACCION_PERMITIDAS);
+const NOMBRES_DE_REDACCION = new Set(["babylon", "instituto", "ingles", "hola", "buenas", "buenos", "buen", "saludos", "gracias"]);
+const PALABRAS_DE_TIEMPO = new Set([
+  "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo", ...MESES,
+  "hoy", "manana", "ayer", "anteayer", "antier", "pasado", "semana", "semanas", "mes", "meses", "finde", "feriado", "feriados",
+]);
+const ABRE_MOTIVO = new Set(["porque", "debido", "causa", "motivo"]);
+const TERMINACIONES = ["aremos", "eremos", "ando", "iendo", "aron", "ieron", "ara", "era", "ira", "aba", "ia", "ar", "er", "ir", "an", "en", "on", "as", "es", "os", "a", "e", "o", "s", "r", "n"];
+
+function raizDe(palabra: string): string {
+  for (const t of TERMINACIONES) if (palabra.length - t.length >= 3 && palabra.endsWith(t)) return palabra.slice(0, -t.length);
+  return palabra;
+}
+
+const sinPuntuacion = (t: string) => normalizar(t).replace(/[^\p{L}\p{N}]/gu, "");
+
+export function datosNuevosDelMensaje(texto: string, pregunta: string): string[] {
+  const deLaPregunta = normalizar(pregunta).split(/\s+/).map(sinPuntuacion).filter(Boolean);
+  const literales = new Set(deLaPregunta);
+  const palabrasPregunta = palabrasDe(pregunta);
+  const raices = new Set(palabrasPregunta.filter((p) => p.length >= 3).map(raizDe));
+  const sale = (p: string) => palabrasPregunta.includes(p) || literales.has(p) || raices.has(raizDe(p));
+  const nuevos: string[] = [];
+  let enMotivo = false;
+  let abreOracion = true;
+  let anterior = "";
+  for (const crudo of texto.split(/\s+/)) {
+    const entera = sinPuntuacion(crudo);
+    const eraInicio = abreOracion;
+    // Una oración termina en un token que acaba con . ! ? o …; la que viene después abre otra.
+    abreOracion = /[.!?…]["»”)]*$/.test(crudo);
+    if (entera === "") continue;
+    const yaQue = anterior === "ya" && entera === "que";
+    const abre = ABRE_MOTIVO.has(entera) || yaQue;
+    const dentroDelMotivo = enMotivo;
+    anterior = entera;
+    if (abreOracion) enMotivo = false;
+    if (abre) enMotivo = !abreOracion;
+    if (/\d/.test(entera)) {
+      if (!literales.has(entera) && !palabrasPregunta.includes(entera)) nuevos.push(crudo);
+      continue;
+    }
+    const palabra = entera;
+    if (PALABRAS_DE_TIEMPO.has(palabra)) {
+      if (!sale(palabra)) nuevos.push(palabra);
+      continue;
+    }
+    const mayuscula = /^[¿¡"«(]*\p{Lu}/u.test(crudo);
+    if (mayuscula && !eraInicio && !crudo.startsWith("¿") && !crudo.startsWith("¡") && !NOMBRES_DE_REDACCION.has(palabra)) {
+      if (!sale(palabra)) nuevos.push(palabra);
+      continue;
+    }
+    if (dentroDelMotivo && !abre && palabra.length >= 4 && !PERMITIDAS.has(palabra) && !sale(palabra)) nuevos.push(palabra);
+  }
+  return nuevos;
+}
+
+export const TEXTO_QUE_DIGA_EL_MENSAJE = "¿Qué querés que diga el mensaje?";
+
+// El texto final de un mensaje dictado: el del modelo si no suma datos; si suma, el respaldo sin modelo (el último mensaje de la persona
+// sin el «avisale al…»); si tampoco queda contenido, hay que preguntar. Sin pregunta (un script) se usa el texto tal cual.
+export function textoDelMensajeDictado(texto: string, pregunta: string | undefined): { texto: string } | { decir: string } {
+  if (pregunta === undefined) return { texto: limpiarMensajeDictado(texto) };
+  const nuevos = datosNuevosDelMensaje(texto, pregunta);
+  if (nuevos.length === 0) return { texto: cerrar(texto.replace(/\s+/g, " ")) };
+  console.warn(`[agente] mensaje redactado descartado: ${nuevos.length} dato(s) que no dijo la persona`);
+  const original = pregunta.trim().replace(/\s+/g, " ");
+  const limpio = limpiarMensajeDictado(pregunta);
+  const primero = normalizar(original.split(" ")[0] ?? "").replace(/[^\p{L}\p{N}]/gu, "");
+  // Sin contenido: nada que decir, o un pedido del que no se pudo sacar el envoltorio («avisale al instituto»).
+  const sinCambios = palabrasDe(limpio).join(" ") === palabrasDe(original).join(" ");
+  if (limpio === "" || (sinCambios && VERBOS_DE_PEDIDO.has(primero))) return { decir: TEXTO_QUE_DIGA_EL_MENSAJE };
+  return { texto: limpio };
+}
+
+// ¿Aparece alguna fecha, de alguna forma, en lo que dijo la persona? («hoy», «ayer», un día de la semana, 17/12, «el 17», «17 de diciembre»,
+// 2026-12-17). El modelo no puede traer una fecha que la persona no dijo.
+export function fechaDichaEnLaPregunta(pregunta: string): boolean {
+  const q = normalizar(pregunta);
+  if (/\b(hoy|ayer|anteayer|antier|antes de ayer)\b/.test(q)) return true;
+  if (/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(q)) return true;
+  if (/\b\d{4}-\d{2}-\d{2}\b/.test(q)) return true;
+  if (/\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/.test(q)) return true;
+  if (new RegExp(`\\b\\d{1,2}\\s+de\\s+(${MESES.join("|")})\\b`).test(q)) return true;
+  return /\b(el|del|dia)\s+\d{1,2}\b/.test(q);
+}
+
+// El último día anterior a `hoy` (AAAA-MM-DD) en que hubo clases, hasta `maxDias` hacia atrás; `sinClases(fecha)` dice por qué no hay (null = hay).
+export function ultimoDiaConClases(hoy: string, sinClases: (fecha: string) => string | null, maxDias = 400): string | null {
+  const d = new Date(`${hoy}T00:00:00.000Z`);
+  for (let k = 1; k <= maxDias; k++) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    const f = d.toISOString().slice(0, 10);
+    if (sinClases(f) === null) return f;
   }
   return null;
 }

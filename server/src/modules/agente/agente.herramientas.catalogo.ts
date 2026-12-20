@@ -7,7 +7,7 @@ import { HERRAMIENTAS_DE_ACCIONES } from "./agente.herramientas.acciones";
 import { HERRAMIENTAS_DE_ACCIONES_DEL_PROFESOR } from "./agente.herramientas.acciones.profesor";
 import { abrirCrearCuenta, HERRAMIENTAS_DE_ACCIONES_DEL_INSTITUTO } from "./agente.herramientas.acciones.instituto";
 import { HERRAMIENTAS_DEL_EQUIPO } from "./agente.herramientas.equipo";
-import type { AlumnoParaAgente, Herramienta, LecturasDelAgente } from "./agente.herramientas";
+import type { AlumnoParaAgente, CuotaParaAgente, Herramienta, LecturasDelAgente } from "./agente.herramientas";
 
 // Las herramientas de la Fase 2. Todas de lectura y todas devuelven lo mínimo: nunca DNI, teléfono, email, dirección,
 // observaciones médicas ni datos de otras familias. Montos y fechas ya formateados, así el modelo no hace cuentas.
@@ -47,6 +47,24 @@ const misAlumnos: Herramienta = {
   },
 };
 
+// La frase de las cuotas, armada por el servidor con los meses en palabras: así el modelo la repite y no cambia el mes ni la fecha («pagó noviembre el
+// 20/12» cuando en realidad pagó octubre). Solo las últimas 6 cuotas, como la lista; las vencidas y por vencer, todas.
+export function resumenDeCuotas(cuotas: CuotaParaAgente[]): string {
+  if (cuotas.length === 0) return "No tiene cuotas.";
+  const mes = (c: CuotaParaAgente) => `${MESES[c.mes - 1]} ${c.anio}`;
+  const orden = (a: CuotaParaAgente, b: CuotaParaAgente) => a.anio - b.anio || a.mes - b.mes;
+  const enLista = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} y ${xs.at(-1)}`);
+  const vencidas = cuotas.filter((c) => c.estado === "vencida").sort(orden);
+  const porVencer = cuotas.filter((c) => c.estado === "pendiente").sort(orden);
+  const pagadas = [...cuotas].filter((c) => c.estado === "pagada").sort((a, b) => orden(b, a)).slice(0, 6).reverse();
+  const partes = [
+    vencidas.length > 0 ? `Debe ${enLista(vencidas.map((c) => `${mes(c)} (${formatearMonto(c.montoFinal)}, vencida el ${formatearFecha(c.vencimiento)})`))}.` : "No debe ninguna cuota vencida.",
+    pagadas.length > 0 ? `Pagó ${enLista(pagadas.map((c) => `${mes(c)}${c.fechaPago ? ` el ${formatearFecha(c.fechaPago)}` : ""}`))}.` : "Todavía no pagó ninguna cuota.",
+    porVencer.length > 0 ? `Por vencer: ${enLista(porVencer.map((c) => `${mes(c)} (${formatearMonto(c.montoFinal)}, vence el ${formatearFecha(c.vencimiento)})`))}.` : "Por vencer: ninguna.",
+  ];
+  return partes.join(" ");
+}
+
 const cuotasDelAlumno: Herramienta = {
   nombre: "cuotas_del_alumno",
   soloParaResponsables: true,
@@ -72,6 +90,8 @@ const cuotasDelAlumno: Herramienta = {
         cantidadPagadas: cuotas.filter((c) => c.estado === "pagada").length,
         totalVencido: formatearMonto(adeudadas.reduce((t, c) => t + c.montoFinal, 0)),
         totalPendiente: formatearMonto(porVencer.reduce((t, c) => t + c.montoFinal, 0)),
+        // La frase ya armada: se repite tal cual (los meses, montos y fechas no se cambian).
+        resumen: resumenDeCuotas(cuotas),
         cuotas: ultimas.map((c) => ({
           mes: `${MESES[c.mes - 1]} ${c.anio}`,
           estado: c.estado,

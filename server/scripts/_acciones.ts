@@ -19,8 +19,11 @@ import { accionMensajeAlInstituto, RegistroDeAcciones } from "../src/modules/acc
 import { accionesDelProfesor } from "../src/modules/acciones/accion.profesor";
 import { accionesDelInstituto } from "../src/modules/acciones/accion.instituto";
 import { TEXTO_CUENTA_POR_TELEGRAM, TEXTO_FORMULARIO_ABIERTO } from "../src/modules/agente/agente.herramientas.acciones.instituto";
+import { periodoDeFecha } from "../src/modules/acciones/accion.profesor.reglas";
+import { hoyISOEnArgentina } from "../src/core/fechas";
 import { esMesLectivo } from "../src/modules/ciclos/ciclo.calendario";
 import { calendarioDelCiclo, motivoSinClases } from "../src/modules/ciclos/ciclo.calendario";
+import { motivoFueraDeHorario } from "../src/modules/cursos/curso.diasDeClase";
 import { container } from "../src/container";
 import { ejecutarHerramienta } from "../src/modules/agente/agente.herramientas";
 import { HERRAMIENTAS } from "../src/modules/agente/agente.herramientas.catalogo";
@@ -221,7 +224,7 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     ok("13. la herramienta responde «listo» sin ids ni resumen para el modelo", h.contenido, JSON.stringify({ listo: true, decir: "Te dejé el mensaje para que lo confirmes." }));
     ok("13. …y la acción de la propuesta viaja aparte", h.resultado === "ok" ? `${h.acciones?.[0]?.type} ${h.acciones?.length}` : "no ok", "propuesta 1");
     const accion = h.resultado === "ok" ? h.acciones?.[0] : undefined;
-    ok("13. el resumen de la acción es el del servidor", accion?.type === "propuesta" ? accion.resumen : "", "Mandar este mensaje al instituto (Mensajes):\n\n«Llego tarde mañana»");
+    ok("13. el resumen de la acción es el del servidor", accion?.type === "propuesta" ? accion.resumen : "", "Mandar este mensaje al instituto (Mensajes):\n\n«Llego tarde mañana.»");
     ok("13. la propuesta quedó atada a la conversación", accion?.type === "propuesta" ? (await filaDe(accion.id)).conversacionId : "", "conv-herramienta");
     ok("13. todavía no se mandó", (await mensajes()).includes("Llego tarde mañana"), false);
     ok("13. un texto vacío es un error para el modelo (no propone)", (await ejecutarHerramienta(HERRAMIENTAS, ctx, "proponer_mensaje_al_instituto", '{"texto":"  "}', lecturas)).resultado, "error");
@@ -242,9 +245,9 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     ok("14. trae la propuesta como única acción", `${r14.acciones.length} ${a14?.type}`, "1 propuesta");
     const f14 = a14?.type === "propuesta" ? await filaDe(a14.id) : null;
     ok("14. la propuesta es de la conversación del asistente", f14?.conversacionId, r14.conversacionId);
-    ok("14. el modelo nunca vio el id de la propuesta ni la ejecutó", si(JSON.stringify(llm.pedidos).includes(f14?.id ?? "?")) + " " + (await mensajes()).includes("Sofía no va el viernes"), "no false");
+    ok("14. el modelo nunca vio el id de la propuesta ni la ejecutó", si(JSON.stringify(llm.pedidos).includes(f14?.id ?? "?")) + " " + (await mensajes()).includes("Sofía no va el viernes."), "no false");
     const c14 = a14?.type === "propuesta" ? await acciones.confirmar(a14.id, web) : null;
-    ok("14. al confirmar, el mensaje llega a Mensajes", `${c14?.estado} ${(await mensajes()).includes("Sofía no va el viernes")}`, "confirmada true");
+    ok("14. al confirmar, el mensaje llega a Mensajes", `${c14?.estado} ${(await mensajes()).includes("Sofía no va el viernes.")}`, "confirmada true");
     ok("14. la auditoría de la conversación tiene la herramienta y la confirmación", (await prisma.usoHerramientaAgente.findMany({ where: { conversacionId: r14.conversacionId }, select: { herramienta: true }, orderBy: { creadoEn: "asc" } })).map((u) => u.herramienta).filter((x) => x !== "uso_de_tokens"), ["proponer_mensaje_al_instituto", "confirmar_propuesta"]);
 
     // ===== Tanda A2: acciones del profesor =====
@@ -255,8 +258,10 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     const diaAnterior = (f: string) => new Date(new Date(`${f}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
     // Los últimos días con clases hasta hoy (nunca «hoy» a ciegas: puede estar fuera del ciclo).
     const dias: string[] = [];
-    for (let d = hoy < calendario.fin ? hoy : calendario.fin; dias.length < 4 && d >= calendario.inicio; d = diaAnterior(d)) if (motivoSinClases(d, calendario) === null) dias.push(d);
-    if (dias.length < 4) throw new Error("El ciclo activo no tiene 4 días con clases hasta hoy");
+    // Con clases del calendario Y en un día de la semana de los horarios del curso (Pruebaav Kids: martes y jueves).
+    const diasDelCurso = (await prisma.horario.findMany({ where: { cursoId: m.cursoId } })).map((h) => h.diaSemana);
+    for (let d = hoy < calendario.fin ? hoy : calendario.fin; dias.length < 4 && d >= calendario.inicio; d = diaAnterior(d)) if (motivoSinClases(d, calendario) === null && motivoFueraDeHorario(d, diasDelCurso) === null) dias.push(d);
+    if (dias.length < 4) throw new Error("El ciclo activo no tiene 4 días de clase del curso hasta hoy");
     const [d1, d2, d3, d4] = dias as [string, string, string, string];
     const dm = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
     const dia = (f: string) => new Date(`${f}T00:00:00.000Z`);
@@ -321,6 +326,31 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
       await acciones.cancelar(idDe(rJ), profe);
       await prisma.asistencia.delete({ where: { id: `${P}-asist-fuera` } });
     }
+    // Sin fecha dicha: la última clase real del curso hasta hoy inclusive (calendario del ciclo y horarios del curso).
+    class ConHoy extends LecturasConServices {
+      constructor(servicios: ConstructorParameters<typeof LecturasConServices>[0], private readonly instante: Date) {
+        super(servicios);
+      }
+      override ahora() {
+        return this.instante;
+      }
+    }
+    const servicios = { alumnoService: container.alumnoService, cursoService: container.cursoService, cuotaService: container.cuotaService, asistenciaService: container.asistenciaService, calificacionService: container.calificacionService, observacionService: container.observacionService, cicloService: container.cicloService, configuracionService: container.configuracionService, notificacionService: container.notificacionService, accionService: acciones, familias: container.familiasConAviso };
+    const conHoy = (iso: string) => new ConHoy(servicios, new Date(iso));
+    const lecturasHoyFuera = conHoy(`${fueraDelCiclo}T15:00:00.000Z`);
+    const rHoyFuera = await ejecutarHerramienta(HERRAMIENTAS, ctxProfe, "proponer_asistencia", JSON.stringify({ curso: "", fecha: "", ausentes: "Lunaav", tarde: "" }), lecturasHoyFuera);
+    ok("15. hoy fuera del ciclo y ninguna clase anterior: pide la fecha", decirDe(rHoyFuera), "Decime la fecha de la clase.");
+    const rHoyFuera2 = await ejecutarHerramienta(HERRAMIENTAS, ctxProfe, "proponer_sin_clases", JSON.stringify({ curso: "", fecha: "", motivo: "" }), lecturasHoyFuera);
+    ok("15. lo mismo al marcar «sin clases»", decirDe(rHoyFuera2), "Decime la fecha de la clase.");
+    const rHoyClase = await ejecutarHerramienta(HERRAMIENTAS, ctxProfe, "proponer_asistencia", JSON.stringify({ curso: "", fecha: "", ausentes: "", tarde: "" }), conHoy(`${d1}T15:00:00.000Z`));
+    ok("15. hoy es día de clase: la asistencia sin fecha es la de hoy", resumenDe(rHoyClase).includes(`${dm(d1)}:`), true);
+    await acciones.cancelar(idDe(rHoyClase), profe);
+    // El día siguiente a una clase (martes→miércoles, jueves→viernes) no tiene clase: la última real es la de ayer.
+    const diaSiguiente = new Date(dia(d1).getTime() + 86_400_000).toISOString().slice(0, 10);
+    const rAyer = await ejecutarHerramienta(HERRAMIENTAS, ctxProfe, "proponer_asistencia", JSON.stringify({ curso: "", fecha: "", ausentes: "", tarde: "" }), conHoy(`${diaSiguiente}T15:00:00.000Z`));
+    ok("15. hoy no es día de clase del curso: la última clase real (no «hoy» a ciegas)", resumenDe(rAyer).includes(`${dm(d1)}:`), true);
+    await acciones.cancelar(idDe(rAyer), profe);
+    ok("15. con fecha dicha en un día fuera de los horarios del curso: el motivo del horario", decirDe(await herr("proponer_asistencia", { curso: "", fecha: new Date(dia(d1).getTime() - 86_400_000).toISOString().slice(0, 10), ausentes: "", tarde: "" })).startsWith("Ese día no hay clases: Pruebaav Kids no tiene clase los "), true);
     ok("15. con otros roles o por WhatsApp la herramienta no existe (denegado)", `${(await ejecutarHerramienta(HERRAMIENTAS, { ...ctxProfe, rol: "padre" }, "proponer_asistencia", "{}", lecturasA2)).resultado} ${(await ejecutarHerramienta(HERRAMIENTAS, { ...ctxProfe, canal: "whatsapp" }, "proponer_asistencia", "{}", lecturasA2)).resultado}`, "denegado denegado");
     ok("15. la auditoría de la herramienta no guarda nombres (solo curso y fecha)", si(JSON.stringify(await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.profe, herramienta: "proponer_asistencia" }, select: { argumentos: true } })).includes("Lunaav")), "no");
     await limpiarFilas();
@@ -339,6 +369,15 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     await prisma.asistencia.updateMany({ where: { cursoId: m.cursoId, fecha: dia(d1), alumnoId: m.hijo2 }, data: { estado: "presente" } });
     const c16 = await acciones.confirmar(idDe(r16b), profe);
     ok("16. si el día cambió mientras tanto: no se guarda nada y se avisa", `${c16.estado} · ${c16.texto} · ${(await filasAsistencia(d1)).join(" ")}`, "fallida · Mientras tanto cambió algo: pedímelo de nuevo. · hijo1:ausente hijo2:presente");
+    // Sin fecha: la última falta sin justificar (no «hoy»), y la fecha que el modelo trae sin que la persona la diga se ignora.
+    await prisma.asistencia.updateMany({ where: { cursoId: m.cursoId, fecha: dia(d1), alumnoId: m.hijo2 }, data: { estado: "presente" } });
+    const rSinFecha = await herr("proponer_justificacion", { alumno: "Tomás", fecha: "", motivo: "faringitis" });
+    ok("16. sin fecha se justifica la última falta sin justificar", resumenDe(rSinFecha).split("\n")[0], `Justificar la falta de Tomasav Pruebaav del ${dm(d1)} (Pruebaav Kids)`);
+    await acciones.cancelar(idDe(rSinFecha), profe);
+    const rFechaAjena = await ejecutarHerramienta(HERRAMIENTAS, { ...ctxProfe, pregunta: "justificá la falta de Tomás, tuvo faringitis" }, "proponer_justificacion", JSON.stringify({ alumno: "Tomás", fecha: "2026-01-05", motivo: "faringitis" }), lecturasA2);
+    ok("16. una fecha que la persona no dijo se ignora", resumenDe(rFechaAjena).split("\n")[0], `Justificar la falta de Tomasav Pruebaav del ${dm(d1)} (Pruebaav Kids)`);
+    await acciones.cancelar(idDe(rFechaAjena), profe);
+    ok("16. sin faltas sin justificar lo dice", decirDe(await herr("proponer_justificacion", { alumno: "Luna", fecha: "", motivo: "x" })), "Lunaav no tiene faltas sin justificar en Pruebaav Kids.");
     await prisma.asistencia.deleteMany({ where: { cursoId: m.cursoId } });
     await limpiarFilas();
 
@@ -398,15 +437,22 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     await acciones.cancelar(idDe(r19b), profe);
     // Notas de cierre
     await container.calificacionService.cargarNotasCierre([{ alumnoId: m.hijo1, cursoId: m.cursoId, periodo: "noviembre", nota: "8" }, { alumnoId: m.hijo2, cursoId: m.cursoId, periodo: "noviembre", nota: "7" }], m.profesorId);
-    ok("19. sin período se pregunta", decirDe(await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "" })), "¿De qué período: julio o noviembre?");
-    ok("19. un período sin notas de cierre en borrador no propone", decirDe(await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "julio" })), "No hay notas de cierre en borrador de julio en Pruebaav Kids.");
+    // Sin período dicho se usa el de hoy (enero–julio → julio, agosto–diciembre → noviembre) y el que trae el modelo solo vale si la persona lo dijo.
+    const perHoy = periodoDeFecha(hoyISOEnArgentina());
+    const rSinPeriodo = await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "" });
+    ok("19. sin período se usa el de hoy", perHoy === "noviembre" ? resumenDe(rSinPeriodo).split(":")[0] : decirDe(rSinPeriodo).split(" en borrador")[0], perHoy === "noviembre" ? "Publicar las notas de cierre de noviembre de Pruebaav Kids" : "No hay notas de cierre de julio");
+    if (perHoy === "noviembre") await acciones.cancelar(idDe(rSinPeriodo), profe);
+    const rIgnorado = await ejecutarHerramienta(HERRAMIENTAS, { ...ctxProfe, pregunta: "publicá las notas de Pruebaav Kids" }, "proponer_publicacion", JSON.stringify({ que: "cierre", curso: "", evaluacion: "", periodo: perHoy === "noviembre" ? "julio" : "noviembre" }), lecturasA2);
+    ok("19. un período que la persona no dijo se ignora", perHoy === "noviembre" ? resumenDe(rIgnorado).split(":")[0] : decirDe(rIgnorado).split(" en borrador")[0], perHoy === "noviembre" ? "Publicar las notas de cierre de noviembre de Pruebaav Kids" : "No hay notas de cierre de julio");
+    if (perHoy === "noviembre") await acciones.cancelar(idDe(rIgnorado), profe);
+    ok("19. un período sin notas de cierre en borrador no propone", decirDe(await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "julio" })), "No hay notas de cierre de julio en borrador en Pruebaav Kids. En borrador: «Unit 4 test». ¿Publico esa?");
     const r19c = await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "noviembre" });
     ok("19. el resumen de las notas de cierre", resumenDe(r19c), "Publicar las notas de cierre de noviembre de Pruebaav Kids: 2 en borrador. Se le avisa a 1 familia.");
     const cierres = async () => (await prisma.notaCierre.findMany({ where: { cursoId: m.cursoId } })).map((n) => n.estado).sort().join();
     ok("19. proponer no publica nada", await cierres(), "borrador,borrador");
     ok("19. el resultado del cierre también", (await acciones.confirmar(idDe(r19c), profe)).texto, "Listo: notas de cierre publicadas. Se le avisó a 1 familia.");
     ok("19. confirmar publica las dos", await cierres(), "publicada,publicada");
-    ok("19. ya no hay nada en borrador: sin propuesta", decirDe(await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "noviembre" })), "No hay notas de cierre en borrador de noviembre en Pruebaav Kids.");
+    ok("19. ya no hay nada en borrador: sin propuesta", decirDe(await herr("proponer_publicacion", { que: "cierre", curso: "", evaluacion: "", periodo: "noviembre" })), "No hay notas de cierre de noviembre en borrador en Pruebaav Kids. En borrador: «Unit 4 test». ¿Publico esa?");
 
     // 20. Observación: el texto va tal cual; de la profesora; categorías
     const textoObs = "Participó mucho hoy y ayudó a sus compañeros: «muy bien».";
@@ -605,7 +651,7 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     await limpiarFilas();
 
     // 25. Mensaje a una familia: llega a Mensajes como del instituto, a nombre de quien confirma
-    const textoMsg = "Mañana no hay clases por el paro de transporte";
+    const textoMsg = "Mañana no hay clases por el paro de transporte.";
     const ctxMsg = { ...ctxSecre, pregunta: `Mandale un mensaje a la mamá de Tomasav: ${textoMsg}` };
     const r25 = await herr3("proponer_mensaje_familia", { para: "Tomasav", texto: textoMsg }, ctxMsg);
     ok("25. el resumen: la familia, sus alumnos activos y el texto tal cual", resumen3(r25), `Mensaje a Pruebaav padre (responsable de Lunaav Pruebaav y Tomasav Pruebaav):\n«${textoMsg}»`);
@@ -615,6 +661,11 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     ok("25. confirmar manda el mensaje y lo dice", `${c25.estado} · ${c25.texto} · ${(await mensajes()).includes(textoMsg)}`, "confirmada · Listo: mensaje enviado. · true");
     const msg25 = await prisma.mensaje.findFirstOrThrow({ where: { texto: textoMsg, chat: { padreId: m.padreId } } });
     ok("25. es del instituto, de la cuenta de la secretaria (no «el sistema»)", `${msg25.emisorId === m.secre} ${msg25.rolEmisor} ${JSON.stringify(autores.at(-1))}`, `true secretario ${JSON.stringify({ usuarioId: m.secre, rol: "secretario" })}`);
+    const pedido25 = "Decile a la familia de Tomasav que mañana no hay clases por el paro";
+    const r25redactada = await herr3("proponer_mensaje_familia", { para: "Tomasav", texto: "Hola, les avisamos que mañana no hay clases por el paro" }, { ...ctxMsg, pregunta: pedido25 });
+    ok("25. el mensaje redactado por el modelo (sin datos nuevos) se usa tal cual", resumen3(r25redactada).split("\n").slice(1).join("\n"), "«Hola, les avisamos que mañana no hay clases por el paro.»");
+    const r25limpia = await herr3("proponer_mensaje_familia", { para: "Tomasav", texto: "Hola, les avisamos que mañana no hay clases a las 18:30 por el paro" }, { ...ctxMsg, pregunta: pedido25 });
+    ok("25. si el modelo suma un dato que la persona no dijo (una hora), sale el pedido sin su envoltorio", resumen3(r25limpia).split("\n").slice(1).join("\n"), "«Mañana no hay clases por el paro.»");
     const r25b = await herr3("proponer_mensaje_familia", { para: "Pruebaav padre", texto: textoMsg }, ctxMsg);
     ok("25. también por el nombre del responsable", resumen3(r25b).split("\n")[0], "Mensaje a Pruebaav padre (responsable de Lunaav Pruebaav y Tomasav Pruebaav):");
     ok("25. un texto que no salió de la pregunta pide el texto y no propone", decir3(await herr3("proponer_mensaje_familia", { para: "Tomasav", texto: "Les recordamos que la cuota vence el viernes" }, ctxMsg)), "¿Qué querés que diga el mensaje?");
@@ -693,6 +744,15 @@ const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => (
     ok("27. un nombre que no está en ningún mensaje se pregunta", decir3(await herr3("proponer_inscripcion", { nombre: "Roberto", apellido: "Gutiérrez", curso: "Pruebaav Kids", responsable: "Pruebaav padre", vinculo: "madre" }, ctxVarios)), "¿Cómo se llama el alumno (nombre y apellido)?");
     ok("27. un responsable que no existe se avisa antes de preguntar el nombre", decir3(await herr3("proponer_inscripcion", { nombre: "", apellido: "", curso: "", responsable: "Zzqxwv Nadie", vinculo: "" }, { ...ctxSecre, pregunta: "Inscribí a alguien, responsable Zzqxwv Nadie" })), "No encontré esa ficha de responsable. Si es nuevo, inscribilo desde Alumnos → Inscribir alumno.");
     ok("27. sin desempate escrito el responsable ambiguo se pregunta", si(decir3(await herr3("proponer_inscripcion", { nombre: "Zoeav", apellido: "Pruebaav", curso: "Pruebaav Kids", responsable: "Pruebaav", vinculo: "madre" }, { ...ctxSecre, pregunta: "Zoeav Pruebaav", preguntasRecientes: ["Zoeav Pruebaav"] })).startsWith("¿")), "sí");
+    // 27c. Un curso inactivo se avisa ANTES de pedir o resolver el responsable (aunque el responsable ni exista)
+    await prisma.curso.update({ where: { id: m.cursoId }, data: { estado: "inactivo" } });
+    try {
+      ok("27. un curso inactivo se avisa antes de pedir el responsable", decir3(await herr3("proponer_inscripcion", { nombre: "Zoeav", apellido: "Pruebaav", curso: "Pruebaav Kids", responsable: "", vinculo: "" }, { ...ctxSecre, pregunta: "Inscribí a Zoeav Pruebaav en Pruebaav Kids" })), "El curso Pruebaav Kids está inactivo: no se puede inscribir ahí.");
+      ok("27. …también con un responsable que no existe", decir3(await herr3("proponer_inscripcion", { nombre: "Zoeav", apellido: "Pruebaav", curso: "Pruebaav Kids", responsable: "Zzqxwv Nadie", vinculo: "" }, { ...ctxSecre, pregunta: "Inscribí a Zoeav Pruebaav en Pruebaav Kids" })), "El curso Pruebaav Kids está inactivo: no se puede inscribir ahí.");
+    } finally {
+      await prisma.curso.update({ where: { id: m.cursoId }, data: { estado: "activo" } });
+    }
+    ok("27. con el curso activo vuelve a pedir el responsable", decir3(await herr3("proponer_inscripcion", { nombre: "Zoeav", apellido: "Pruebaav", curso: "Pruebaav Kids", responsable: "", vinculo: "" }, { ...ctxSecre, pregunta: "Inscribí a Zoeav Pruebaav en Pruebaav Kids" })), "¿Quién es el responsable? Tiene que ser una ficha que ya exista.");
     // Cambia algo entre proponer y confirmar: el curso deja de estar activo
     const r27b = await herr3("proponer_inscripcion", { ...pedidoIns, nombre: "Mariano" }, { ...ctxIns, pregunta: "Inscribí a Mariano Pruebaav en Pruebaav Kids, Pruebaav padre, madre" });
     await prisma.curso.update({ where: { id: m.cursoId }, data: { estado: "inactivo" } });

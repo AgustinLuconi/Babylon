@@ -15,6 +15,7 @@ import { armarRegistrosDeAsistencia, contarFamiliasConAviso, huellaDeAsistencia,
 import type { AccionService } from "../acciones/accion.service";
 import { calendarioDelCiclo, motivoSinClases } from "../ciclos/ciclo.calendario";
 import type { CicloService } from "../ciclos/ciclo.service";
+import { motivoFueraDeHorario } from "../cursos/curso.diasDeClase";
 import type { CursoService } from "../cursos/curso.service";
 import {
   nombreCompleto,
@@ -35,7 +36,9 @@ import {
   type PersonaDeLista,
 } from "./agente.acciones.profesor.reglas";
 import { elegirEvaluacion } from "./agente.herramientas.equipo";
-import { formatearFecha } from "./agente.formato";
+import { formatearFecha, ultimoDiaConClases } from "./agente.formato";
+import { textoSinNotasDeCierre } from "./agente.acciones.profesor.reglas";
+import type { AsistenciaService } from "../asistencia/asistencia.service";
 
 // Las propuestas del profesor (tanda A2). El modelo solo trae lo que dijo la persona (textos); acá el servidor lo resuelve contra los
 // cursos y la nómina de ESA cuenta, comprueba lo que se puede comprobar con una lectura (día sin clases, fecha futura, evaluación ya
@@ -49,9 +52,10 @@ export interface QuienPropone {
 }
 export type Propuesto = { ok: true; propuesta: { id: string; tipo: string; resumen: string; venceEn: Date } } | { ok: false; texto: string };
 
-export interface ServiciosDelProponedor extends Omit<ServiciosDeAccionesDelProfesor, "profesorService"> {
+export interface ServiciosDelProponedor extends Omit<ServiciosDeAccionesDelProfesor, "profesorService" | "asistenciaService"> {
+  asistenciaService: ServiciosDeAccionesDelProfesor["asistenciaService"] & Pick<AsistenciaService, "ultimaFaltaSinJustificar">;
   accionService: Pick<AccionService, "proponer">;
-  cursoService: Pick<CursoService, "listarPorProfesor">;
+  cursoService: Pick<CursoService, "listarPorProfesor" | "buscarConHorarios">;
   cicloService: Pick<CicloService, "buscarActivo" | "listarCiclos">;
 }
 
@@ -142,9 +146,33 @@ export class ProponedorDeProfesor {
     }
   }
 
+  // Por qué ese día el curso no tiene clase (null = hay): el calendario del ciclo y los días de la semana de sus horarios.
   private async motivoSinClases(curso: CursoDelProfesor, fecha: string): Promise<string | null> {
+    return (await this.sinClasesDelCurso(curso))(fecha);
+  }
+
+  private async sinClasesDelCurso(curso: CursoDelProfesor): Promise<(fecha: string) => string | null> {
     const ciclo = (await this.s.cicloService.listarCiclos()).find((c) => c.id === curso.cicloId);
-    return ciclo ? motivoSinClases(fecha, calendarioDelCiclo(ciclo, ciclo.pausas)) : null;
+    const dias = ((await this.s.cursoService.buscarConHorarios(curso.id))?.horarios ?? []).map((h) => h.diaSemana);
+    const calendario = ciclo ? calendarioDelCiclo(ciclo, ciclo.pausas) : null;
+    return (fecha) => (calendario ? motivoSinClases(fecha, calendario) : null) ?? motivoFueraDeHorario(fecha, dias, curso.nombre);
+  }
+
+  // El texto de un día sin clases: el motivo ya viene como frase (el del horario) o como nombre (el del calendario): una sola forma.
+  private textoDeDiaSinClases(motivo: string): string {
+    return `Ese día no hay clases: ${motivo.replace(/\.$/, "")}.`;
+  }
+
+  // La fecha de una clase: la que dijo la persona o, sin fecha, la última clase real del curso hasta hoy inclusive (día con clases del
+  // calendario y con horario del curso, hasta 400 días hacia atrás).
+  private async fechaDeClase(curso: CursoDelProfesor, texto: string): Promise<{ fecha: string } | string> {
+    if (texto.trim() !== "") return this.fecha(texto, "asistencia");
+    const sinClases = await this.sinClasesDelCurso(curso);
+    // `ultimoDiaConClases` mira desde el día anterior al que se le da: se le da mañana para incluir hoy.
+    const manana = new Date(`${this.hoy()}T00:00:00.000Z`);
+    manana.setUTCDate(manana.getUTCDate() + 1);
+    const ultima = ultimoDiaConClases(manana.toISOString().slice(0, 10), sinClases);
+    return ultima ? { fecha: ultima } : "Decime la fecha de la clase.";
   }
 
   private async claseMarcada(curso: CursoDelProfesor, fecha: string, profesorId: string) {
@@ -161,7 +189,7 @@ export class ProponedorDeProfesor {
   private async asistencia(quien: QuienPropone, p: Pedido): Promise<Propuesto> {
     const c = await this.delCurso(quien, p.curso ?? "");
     if (typeof c === "string") return falla(c);
-    const f = this.fecha(p.fecha ?? "", "asistencia");
+    const f = await this.fechaDeClase(c.curso, p.fecha ?? "");
     if (typeof f === "string") return falla(f);
     const dia = new Date(`${f.fecha}T00:00:00.000Z`);
     if (await this.claseMarcada(c.curso, f.fecha, quien.profesorId)) return falla("Esa clase está marcada como «sin clases»: quitá la marca desde la app para tomar asistencia.");
@@ -170,7 +198,7 @@ export class ProponedorDeProfesor {
     // Corregir lo ya guardado siempre se puede; crear algún registro nuevo solo un día con clases (la regla de registrarAsistenciaMasiva).
     const conRegistro = new Set(guardadas.map((g) => g.alumnoId));
     const sinClases = c.nomina.some((a) => !conRegistro.has(a.id)) ? await this.motivoSinClases(c.curso, f.fecha) : null;
-    if (sinClases) return falla(`Ese día no hay clases: ${sinClases}.`);
+    if (sinClases) return falla(this.textoDeDiaSinClases(sinClases));
     const elegir = (texto: string) => {
       const ids: string[] = [];
       for (const nombre of separarNombres(texto)) {
@@ -199,10 +227,19 @@ export class ProponedorDeProfesor {
     const motivo = (p.motivo ?? "").trim();
     if (motivo === "") return falla("¿Cuál es el motivo de la falta?");
     if (motivo.length > 200) return falla("El motivo admite hasta 200 letras.");
-    const f = this.fecha(p.fecha ?? "", "asistencia");
-    if (typeof f === "string") return falla(f);
+    const conFecha = (p.fecha ?? "").trim() !== "";
+    const dicha = conFecha ? this.fecha(p.fecha ?? "", "asistencia") : null;
+    if (typeof dicha === "string") return falla(dicha);
     const a = await this.alumnoDeSusCursos(quien, p.alumno ?? "");
     if (typeof a === "string") return falla(a);
+    // Sin fecha: la falta más nueva que todavía no está justificada (no «hoy», que casi nunca es el día de la falta).
+    let f: { fecha: string };
+    if (dicha) f = dicha;
+    else {
+      const ultima = await this.s.asistenciaService.ultimaFaltaSinJustificar(a.curso.id, a.alumno.id, quien.profesorId);
+      if (!ultima) return falla(`${a.alumno.nombre} no tiene faltas sin justificar en ${a.curso.nombre}.`);
+      f = { fecha: ultima.fecha.toISOString().slice(0, 10) };
+    }
     const guardadas = await this.s.asistenciaService.listarDelDia(a.curso.id, new Date(`${f.fecha}T00:00:00.000Z`), quien.profesorId);
     const suya = guardadas.find((g) => g.alumnoId === a.alumno.id);
     const diaMes = `${f.fecha.slice(8, 10)}/${f.fecha.slice(5, 7)}`;
@@ -280,10 +317,15 @@ export class ProponedorDeProfesor {
       const familias = await this.familias(c.curso.id, quien.profesorId, conNotaIds);
       return this.guardar(quien, TIPO_PUBLICAR, { que, cursoId: c.curso.id, evaluacionId: e.id }, resumenDePublicacionDeEvaluacion(e.nombre, c.curso.nombre, conNota, Math.max(0, c.nomina.length - conNota), familias));
     }
-    const periodo = (p.periodo ?? "").trim();
+    // Sin período dicho, el de hoy (enero–julio → julio, agosto–diciembre → noviembre).
+    const dicho = (p.periodo ?? "").trim();
+    const periodo = dicho === "" ? periodoDeFecha(this.hoy()) : dicho;
     if (periodo !== "julio" && periodo !== "noviembre") return falla("¿De qué período: julio o noviembre?");
     const enBorrador = (await this.s.calificacionService.listarNotasCierrePorCurso(c.curso.id, periodo, quien.profesorId)).filter((n) => n.estado === "borrador");
-    if (enBorrador.length === 0) return falla(`No hay notas de cierre en borrador de ${periodo} en ${c.curso.nombre}.`);
+    if (enBorrador.length === 0) {
+      const evaluaciones = (await this.s.calificacionService.listarEvaluacionesPorCurso(c.curso.id, quien.profesorId)).sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
+      return falla(textoSinNotasDeCierre(periodo, c.curso.nombre, evaluaciones.filter((e) => e.estado === "borrador").map((e) => e.nombre), evaluaciones.length > 0));
+    }
     return this.guardar(quien, TIPO_PUBLICAR, { que, cursoId: c.curso.id, periodo, ids: enBorrador.map((n) => n.id) }, resumenDePublicacionDeCierre(periodo, c.curso.nombre, enBorrador.length, await this.familias(c.curso.id, quien.profesorId, enBorrador.map((n) => n.alumnoId))));
   }
 
@@ -302,7 +344,7 @@ export class ProponedorDeProfesor {
   private async sinClases(quien: QuienPropone, p: Pedido): Promise<Propuesto> {
     const c = await this.delCurso(quien, p.curso ?? "");
     if (typeof c === "string") return falla(c);
-    const f = this.fecha(p.fecha ?? "", "asistencia");
+    const f = await this.fechaDeClase(c.curso, p.fecha ?? "");
     if (typeof f === "string") return falla(f);
     const motivo = (p.motivo ?? "").trim();
     if (motivo.length > 200) return falla("El motivo admite hasta 200 letras.");
@@ -310,7 +352,7 @@ export class ProponedorDeProfesor {
     if (marcada && (marcada.motivo ?? "") === motivo) return falla(`Esa clase ya está marcada como «sin clases» (${formatearFecha(marcada.fecha)}).`);
     if (!marcada) {
       const sinClases = await this.motivoSinClases(c.curso, f.fecha);
-      if (sinClases) return falla(`Ese día no hay clases: ${sinClases}.`);
+      if (sinClases) return falla(this.textoDeDiaSinClases(sinClases));
       if ((await this.s.asistenciaService.listarDelDia(c.curso.id, new Date(`${f.fecha}T00:00:00.000Z`), quien.profesorId)).length > 0) return falla("Ese día ya tiene asistencia guardada: no se puede marcar como «sin clases».");
     }
     return this.guardar(quien, TIPO_SIN_CLASES, { cursoId: c.curso.id, fecha: f.fecha, ...(motivo ? { motivo } : {}) }, resumenDeSinClases(c.curso.nombre, f.fecha, motivo || undefined, marcada !== undefined));

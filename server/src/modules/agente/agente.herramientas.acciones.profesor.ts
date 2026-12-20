@@ -1,6 +1,6 @@
 import type { TipoDeProfesor } from "./agente.acciones.profesor";
 import type { Herramienta } from "./agente.herramientas";
-import { notaSaleDeLaPregunta, saleDeLaPregunta } from "./agente.formato";
+import { fechaDichaEnLaPregunta, normalizar, notaSaleDeLaPregunta, saleDeLaPregunta } from "./agente.formato";
 
 // Las herramientas del profesor que PROPONEN una acción (tanda A2): no hacen nada. Traen solo lo que dijo la persona, como texto; el
 // servidor resuelve curso, alumnos y evaluación entre lo que esa cuenta ve, arma el resumen y la persona confirma con un botón. Cortas a
@@ -32,6 +32,7 @@ function propuesta(nombre: string, tipo: TipoDeProfesor, descripcion: string, pa
     roles: ["profesor"],
     canales: ["web", "telegram"],
     conAlumno: false,
+    esAccion: true,
     sinAuditar,
     parametros,
     validar: (args) => (claves.every((k) => args[k] === undefined || (typeof args[k] === "string" && (args[k] as string).length <= MAX)) ? null : `Los parámetros son texto de hasta ${MAX} letras.`),
@@ -46,6 +47,10 @@ function propuesta(nombre: string, tipo: TipoDeProfesor, descripcion: string, pa
       }
       // El motivo de «sin clases» es opcional: si no salió de lo que dijo la persona, se propone sin motivo.
       if (tipo === "sin_clases" && pedido.motivo && pregunta !== undefined && !saleDeLaPregunta(pedido.motivo, pregunta)) pedido.motivo = "";
+      // Lo que decide la persona, no el modelo: el período solo vale si dijo «julio» o «noviembre» (si no, el de hoy) y la fecha de una
+      // justificación solo si dijo alguna (si no, la última falta sin justificar).
+      if (tipo === "publicar" && pregunta !== undefined && pedido.periodo && !normalizar(pregunta).includes(normalizar(pedido.periodo))) pedido.periodo = "";
+      if (tipo === "justificar" && pregunta !== undefined && pedido.fecha && !fechaDichaEnLaPregunta(pregunta)) pedido.fecha = "";
       const r = await lecturas.proponerDeProfesor({ usuarioId: ctx.usuarioId, profesorId: ctx.profesorId, canal: ctx.canal, conversacionId: ctx.conversacionId ?? null }, tipo, pedido);
       // Algo ambiguo, inexistente o rechazado por una regla: nada de acción, y el modelo repite la pregunta o el motivo tal cual.
       if (!r.ok) return { datos: { decir: r.texto } };
@@ -66,7 +71,7 @@ export const HERRAMIENTAS_DE_ACCIONES_DEL_PROFESOR: Herramienta[] = [
   }, ["ausentes", "tarde"]),
   propuesta("proponer_justificacion", "justificar", "Prepara justificar la falta de un alumno.", {
     alumno: { type: "string", description: "Nombre" },
-    fecha: { type: "string", description: "AAAA-MM-DD de la falta (\"\" = hoy)" },
+    fecha: { type: "string", description: "AAAA-MM-DD de la falta (\"\" = la última sin justificar)" },
     motivo: { type: "string", description: "Motivo" },
   }, ["alumno", "motivo"], (p, q) => (saleDeLaPregunta(p.motivo ?? "", q) && (p.motivo ?? "").trim() !== "" ? null : `¿Cuál es el motivo de la falta de ${nombreDe(p)}?`)),
   propuesta("proponer_evaluacion", "evaluacion", "Prepara crear una evaluación (queda en borrador).", {
@@ -84,7 +89,7 @@ export const HERRAMIENTAS_DE_ACCIONES_DEL_PROFESOR: Herramienta[] = [
     que: { type: "string", enum: ["evaluacion", "cierre"] },
     curso: CURSO,
     evaluacion: { type: "string", description: "Nombre (\"\" = la última sin publicar)" },
-    periodo: { type: "string", description: "julio o noviembre (solo cierre)" },
+    periodo: { type: "string", description: "julio o noviembre, solo si lo dijo (solo cierre)" },
   }, []),
   propuesta("proponer_observacion", "observacion", "Prepara una observación sobre un alumno, con el texto tal cual.", {
     alumno: { type: "string", description: "Nombre" },

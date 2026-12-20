@@ -3,7 +3,9 @@ import { describe, test } from "node:test";
 import { AuthorizationError } from "../src/core/errors";
 import { asignarClaves, type ContextoDelAgente } from "../src/modules/agente/agente.contexto";
 import { definicionParaElModelo, ejecutarHerramienta, herramientasDisponibles, type AlumnoParaAgente, type LecturasDelAgente } from "../src/modules/agente/agente.herramientas";
-import { formatearFecha, formatearMonto, HERRAMIENTAS } from "../src/modules/agente/agente.herramientas.catalogo";
+import { formatearFecha, formatearMonto, HERRAMIENTAS, resumenDeCuotas } from "../src/modules/agente/agente.herramientas.catalogo";
+import { interpretarFecha } from "../src/modules/agente/agente.herramientas.equipo";
+import { prometeUnaPropuesta, verificarRespuesta } from "../src/modules/agente/agente.verificador";
 
 // Datos inventados: dos familias y un curso.
 const ALUMNOS: AlumnoParaAgente[] = [
@@ -138,15 +140,22 @@ describe("qué herramientas se ofrecen", () => {
       "mostrar_tutorial",
       "proponer_mensaje_al_instituto",
     ]);
-    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "alumnos_del_curso", "notas_del_curso", "resumen_cobros_mes", "navegar_a", "mostrar_tutorial", "proponer_cobro", "proponer_mensaje_familia", "proponer_observacion_instituto", "proponer_inscripcion"]);
+    assert.deepEqual(nombres(SECRETARIA), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "cursos", "alumnos_por_curso", "alumnos_del_curso", "notas_del_curso", "asistencia_del_curso", "resumen_cobros_mes", "alumnos_con_mas_deuda", "alumnos_con_mas_faltas", "alumnos_en_alerta", "deuda_por_curso", "navegar_a", "mostrar_tutorial", "proponer_cobro", "proponer_mensaje_familia", "proponer_observacion_instituto", "proponer_inscripcion"]);
     assert.deepEqual(nombres({ ...SECRETARIA, alumnos: [{ clave: "a1", id: "al-ajeno", nombreDePila: "Lucía" }] }), [
       "buscar_alumno",
       "consultar_alumno",
       "info_instituto",
       "calendario",
+      "cursos",
+      "alumnos_por_curso",
       "alumnos_del_curso",
       "notas_del_curso",
+      "asistencia_del_curso",
       "resumen_cobros_mes",
+      "alumnos_con_mas_deuda",
+      "alumnos_con_mas_faltas",
+      "alumnos_en_alerta",
+      "deuda_por_curso",
       "navegar_a",
       "abrir_legajo",
       "mostrar_tutorial",
@@ -155,7 +164,7 @@ describe("qué herramientas se ofrecen", () => {
       "proponer_observacion_instituto",
       "proponer_inscripcion",
     ]);
-    assert.deepEqual(nombres(PROFESOR), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "notas_del_curso", "asistencia_pendiente", "navegar_a", "mostrar_tutorial", "proponer_asistencia", "proponer_justificacion", "proponer_evaluacion", "proponer_notas", "proponer_publicacion", "proponer_observacion", "proponer_sin_clases"]);
+    assert.deepEqual(nombres(PROFESOR), ["buscar_alumno", "consultar_alumno", "info_instituto", "calendario", "mis_cursos", "alumnos_del_curso", "notas_del_curso", "asistencia_del_curso", "asistencia_pendiente", "navegar_a", "mostrar_tutorial", "proponer_asistencia", "proponer_justificacion", "proponer_evaluacion", "proponer_notas", "proponer_publicacion", "proponer_observacion", "proponer_sin_clases"]);
     // Las acciones del profesor no se ofrecen a otros roles ni por WhatsApp.
     for (const ctx of [PADRE, { ...PROFESOR, canal: "whatsapp" as const }, { ...SECRETARIA, canal: "whatsapp" as const }]) assert.ok(!nombres(ctx).some((n) => n.startsWith("proponer_") && n !== "proponer_mensaje_al_instituto"));
     // Las del instituto, solo para administración y secretaría (y no las del profesor).
@@ -544,8 +553,9 @@ describe("herramientas de la Fase 2b", () => {
     assert.deepEqual(alumnos.datos.alumnos[0], { alumno: "a1", nombre: "Lucía G." });
     assert.ok(alumnos.r.resultado === "ok" && alumnos.r.alumnos?.length === 3, "el profesor recibe una clave por alumno de su curso (para asistencia, notas y sus observaciones)");
     const ajeno = (await dato(PROFESOR, "alumnos_del_curso", '{"curso":"Teens A1"}')).datos;
-    assert.equal(ajeno.error, "No encontré ese curso.");
-    assert.deepEqual(ajeno.cursosDisponibles, ["Kids 2"]);
+    // Nunca la lista entera: sin parecidos, solo cómo pedirla.
+    assert.equal(ajeno.decir, 'No encontré ese curso. Preguntame "cuáles son mis cursos" para ver la lista.');
+    assert.equal(ajeno.cursosDisponibles, undefined);
     assert.equal((await ejecutarHerramienta(HERRAMIENTAS, { ...PROFESOR, profesorId: undefined }, "mis_cursos", "{}", lecturas())).resultado, "denegado");
   });
 
@@ -555,7 +565,8 @@ describe("herramientas de la Fase 2b", () => {
     assert.deepEqual(datos.alumnos.map((a: { alumno: string }) => a.alumno), ["a1", "a2", "a3"]);
     assert.ok(r.resultado === "ok" && r.alumnos?.length === 3);
     const sinCurso = (await dato(SECRETARIA, "alumnos_del_curso", '{"curso":"Inexistente"}')).datos;
-    assert.deepEqual(sinCurso.cursosDisponibles, ["Kids 2", "Teens A1"]);
+    assert.equal(sinCurso.decir, 'No encontré ese curso. Preguntame "qué cursos hay" para ver la lista.');
+    assert.equal(sinCurso.cursosDisponibles, undefined);
     assert.equal((await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "alumnos_del_curso", '{"curso":"x"}', lecturas())).resultado, "error");
   });
 
@@ -624,7 +635,7 @@ describe("notas_del_curso", () => {
     assert.equal(datos(await correr(sec, { curso: "Kids 2", evaluacion: "" })).curso, "Kids 2");
     assert.equal(datos(await correr(sec, { curso: "kits", evaluacion: "" })).curso, "Kids 2");
     assert.equal(datos(await correr(sec, { curso: "", evaluacion: "" })).decir, "¿De qué curso? Hay: Kids 2 y Teens A1.");
-    assert.equal(datos(await correr(sec, { curso: "Cambridge", evaluacion: "" })).decir, "No encontré ese curso.");
+    assert.equal(datos(await correr(sec, { curso: "Cambridge", evaluacion: "" })).decir, 'No encontré ese curso. Preguntame "qué cursos hay" para ver la lista.');
   });
 
   test("un profesor no ve cursos ajenos: no aparecen ni se consultan, y sin ficha se le niega", async () => {
@@ -673,5 +684,243 @@ describe("navegar_a: solo pantallas del rol, cada una con lo que contiene", () =
 
   test("la documentación del padre aclara que es de autorizaciones y documentos (no de datos del instituto)", () => {
     assert.match(def(PADRE as never).properties.destino.description, /documentacion: autorización de imagen y documentos de tus hijos/);
+  });
+});
+
+describe("cursos y curso inactivo / no encontrado", () => {
+  const ADMIN: ContextoDelAgente = { canal: "web", rol: "admin", usuarioId: "us-1", alumnos: [] };
+  const CURSOS = [
+    { id: "cu-kids", nombre: "Kids 2", nivel: "Kids", horarios: [], estado: "activo" as const },
+    { id: "cu-teens", nombre: "Teens A1", nivel: "Teens", horarios: [], estado: "activo" as const },
+    { id: "cu-b1", nombre: "Adults B1", nivel: "Adults", horarios: [], estado: "inactivo" as const },
+    { id: "cu-b2", nombre: "Adults B2", nivel: "Adults", horarios: [], estado: "inactivo" as const },
+    { id: "cu-vacio", nombre: "Cambridge Prep", nivel: "Cambridge", horarios: [], estado: "activo" as const },
+  ];
+  const alumnos = [
+    ...ALUMNOS,
+    { id: "al-b1a", nombre: "Ana", apellido: "Rey", estado: "activo" as const, cursoId: "cu-b1" },
+    { id: "al-b1b", nombre: "Beto", apellido: "Sol", estado: "activo" as const, cursoId: "cu-b1" },
+    { id: "al-b1c", nombre: "Cora", apellido: "Paz", estado: "inactivo" as const, cursoId: "cu-b1" },
+    { id: "al-teens", nombre: "Dani", apellido: "Luz", estado: "activo" as const, cursoId: "cu-teens" },
+  ];
+  const extra: Partial<LecturasDelAgente> = {
+    cursosDelCicloActivoConInactivos: async () => CURSOS,
+    cursosDelCicloActivo: async () => CURSOS.filter((c) => c.estado === "activo"),
+    anioDelCicloActivo: async () => 2026,
+    alumnos: async () => alumnos,
+    alumnosDelCurso: async (cursoId) => alumnos.filter((a) => a.cursoId === cursoId && a.estado === "activo"),
+  };
+  const correr = async (ctx: ContextoDelAgente, nombre: string, args: Record<string, unknown> = {}) => {
+    const r = await ejecutarHerramienta(HERRAMIENTAS, ctx, nombre, JSON.stringify(args), lecturas(extra));
+    assert.equal(r.resultado, "ok");
+    return JSON.parse(r.contenido);
+  };
+
+  test("cursos: totales del ciclo activo, activos ordenados, y solo los inactivos que aún tienen alumnos; sin nombres de alumnos", async () => {
+    for (const ctx of [SECRETARIA, ADMIN]) {
+      const d = await correr(ctx, "cursos");
+      assert.equal(d.cicloAnio, 2026);
+      assert.equal(d.cantidadCursosActivos, 3);
+      // Activos con estado "activo" en el instituto: 3 con curso Kids 2 (sofía, mateo, lucía), 2 en B1 y 1 en Teens A1.
+      assert.equal(d.cantidadAlumnosActivos, 3 + 2 + 1);
+      assert.equal(d.cantidadAlumnosEnCursosActivos, 3 + 1);
+      assert.deepEqual(d.cursos, [
+        { nombre: "Cambridge Prep", nivel: "Cambridge", cantidadAlumnos: 0 },
+        { nombre: "Kids 2", nivel: "Kids", cantidadAlumnos: 3 },
+        { nombre: "Teens A1", nivel: "Teens", cantidadAlumnos: 1 },
+      ]);
+      // Adults B2 está inactivo y vacío: no figura; Adults B1 sí, con sus 2 alumnos activos.
+      assert.deepEqual(d.cursosInactivos, [{ nombre: "Adults B1", cantidadAlumnos: 2 }]);
+      assert.equal(d.aviso, "También hay cursos inactivos con alumnos: Adults B1 (2).");
+      assert.ok(!/Sofía|Mateo|Ana|Beto|Pérez/.test(JSON.stringify(d)), "nada de nombres de alumnos");
+    }
+  });
+
+  test("cursos: solo administración y secretaría (no el profesor ni la familia ni por WhatsApp)", () => {
+    assert.ok(nombres(SECRETARIA).includes("cursos"));
+    assert.ok(nombres(ADMIN).includes("cursos"));
+    assert.ok(!nombres(PROFESOR).includes("cursos"));
+    assert.ok(!nombres(PADRE).includes("cursos"));
+    assert.ok(!nombres({ ...SECRETARIA, canal: "whatsapp" }).includes("cursos"));
+  });
+
+  test("un curso inactivo existe: administración y secretaría ven sus alumnos con una nota, nunca «no existe»", async () => {
+    for (const ctx of [SECRETARIA, ADMIN]) {
+      const d = await correr(ctx, "alumnos_del_curso", { curso: "Adults B1" });
+      assert.equal(d.curso, "Adults B1");
+      assert.equal(d.estado, "inactivo");
+      assert.equal(d.nota, "El curso Adults B1 está inactivo.");
+      assert.equal(d.cantidadAlumnos, 2);
+      assert.equal(d.decir, undefined);
+    }
+    // Uno activo no lleva la marca.
+    assert.equal((await correr(SECRETARIA, "alumnos_del_curso", { curso: "Teens A1" })).estado, undefined);
+  });
+
+  test("curso no encontrado: hasta 3 parecidos (los inactivos marcados) y nunca la lista entera", async () => {
+    const d = await correr(SECRETARIA, "alumnos_del_curso", { curso: "Adolts" });
+    assert.equal(d.decir, "No encontré ese curso. ¿Te referís a Adults B1 (inactivo) o Adults B2 (inactivo)?");
+    assert.equal(d.cursosDisponibles, undefined);
+    assert.equal(d.error, undefined);
+    const nada = await correr(SECRETARIA, "alumnos_del_curso", { curso: "Zzzz yyyy" });
+    assert.equal(nada.decir, 'No encontré ese curso. Preguntame "qué cursos hay" para ver la lista.');
+    // Con más de tres cursos parecidos, nunca se listan más de tres.
+    const muchos = Array.from({ length: 8 }, (_, i) => ({ id: `cu-${i}`, nombre: `Teens ${i}`, nivel: "Teens", horarios: [], estado: "activo" as const }));
+    const r = await ejecutarHerramienta(HERRAMIENTAS, SECRETARIA, "alumnos_del_curso", '{"curso":"Tins"}', lecturas({ ...extra, cursosDelCicloActivoConInactivos: async () => muchos }));
+    const m = JSON.parse(r.contenido);
+    assert.ok(m.decir.startsWith("No encontré ese curso. ¿Te referís a "));
+    assert.ok((m.decir.match(/Teens \d/g) ?? []).length <= 3);
+  });
+
+  test("dos cursos con el mismo nombre parcial: pregunta con hasta 3, no la lista", async () => {
+    const d = await correr(SECRETARIA, "alumnos_del_curso", { curso: "Adults" });
+    assert.equal(d.decir, "¿De qué curso? Adults B1 (inactivo) o Adults B2 (inactivo).");
+  });
+
+  test("notas_del_curso con un curso inactivo también lo reconoce", async () => {
+    const d = await correr({ ...SECRETARIA, canal: "telegram" }, "notas_del_curso", { curso: "Adults B1", evaluacion: "" });
+    assert.equal(d.curso, "Adults B1");
+    assert.equal(d.estado, "inactivo");
+    assert.equal(d.nota, "El curso Adults B1 está inactivo.");
+  });
+});
+
+describe("asistencia_del_curso", () => {
+  const AYER = new Date(Date.UTC(2026, 11, 10)); // «hoy» de las lecturas de prueba es el 11/12/2026
+  const asistenciaFalsa = (guardado: Record<string, { registros: { alumnoId: string; estado: "presente" | "tarde" | "ausente"; justificada: boolean }[]; sinClases?: { motivo?: string } }>, pedidos: { cursoId: string; fecha: Date | null; rol: string }[] = []): Partial<LecturasDelAgente> => ({
+    asistenciaDelCurso: async (cursoId, fecha, solicitante) => {
+      pedidos.push({ cursoId, fecha, rol: solicitante.rol });
+      if (solicitante.rol === "profesor" && (solicitante.profesorId !== "pr-1" || cursoId !== "cu-kids")) throw new AuthorizationError("ajeno");
+      const dia = fecha ?? new Date(Date.UTC(2026, 11, 9)); // la última con asistencia
+      const g = guardado[dia.toISOString().slice(0, 10)];
+      if (!g) return { fecha: fecha === null ? null : dia, registros: [], sinClases: null };
+      return { fecha: dia, registros: g.registros, sinClases: g.sinClases ? (solicitante.rol === "profesor" ? {} : g.sinClases) : null };
+    },
+  });
+  const GUARDADO = {
+    "2026-12-10": {
+      registros: [
+        { alumnoId: "al-sofia", estado: "ausente" as const, justificada: false },
+        { alumnoId: "al-mateo", estado: "tarde" as const, justificada: false },
+        { alumnoId: "al-ajeno", estado: "presente" as const, justificada: false },
+        { alumnoId: "al-viejo", estado: "ausente" as const, justificada: true }, // egresado: no es de la nómina
+      ],
+    },
+    "2026-12-09": { registros: [{ alumnoId: "al-ajeno", estado: "ausente" as const, justificada: true }] },
+    "2026-12-04": { registros: [], sinClases: { motivo: "Corte de luz" } },
+  };
+  const correr = (ctx: ContextoDelAgente, args: Record<string, unknown>, extra: Partial<LecturasDelAgente> = asistenciaFalsa(GUARDADO)) =>
+    ejecutarHerramienta(HERRAMIENTAS, { ...ctx, canal: "telegram" }, "asistencia_del_curso", JSON.stringify(args), lecturas(extra));
+  const datos = (r: Awaited<ReturnType<typeof correr>>) => JSON.parse(r.contenido);
+
+  test("«ayer»: cantidades y quién faltó o llegó tarde, con nombre y letra del apellido, sin claves ni motivos", async () => {
+    const pedidos: { cursoId: string; fecha: Date | null; rol: string }[] = [];
+    const r = await correr(PROFESOR, { curso: "", fecha: "ayer" }, asistenciaFalsa(GUARDADO, pedidos));
+    assert.equal(r.resultado, "ok");
+    assert.deepEqual(datos(r), {
+      curso: "Kids 2",
+      fecha: "10/12",
+      cantidadPresentes: 1,
+      cantidadAusentes: 1,
+      cantidadTardes: 1,
+      ausentes: [{ nombre: "Sofía P.", justificada: false }],
+      tardes: ["Mateo P."],
+    });
+    assert.equal(pedidos[0]!.fecha?.getTime(), AYER.getTime());
+    assert.doesNotMatch(r.contenido, /motivo|al-|"alumno"/);
+  });
+
+  test("sin fecha: la última clase con asistencia (null a las lecturas)", async () => {
+    const pedidos: { cursoId: string; fecha: Date | null; rol: string }[] = [];
+    const d = datos(await correr(PROFESOR, { curso: "Kids 2", fecha: "" }, asistenciaFalsa(GUARDADO, pedidos)));
+    assert.equal(pedidos[0]!.fecha, null);
+    assert.equal(d.fecha, "09/12");
+    assert.deepEqual(d.ausentes, [{ nombre: "Lucía G.", justificada: true }]);
+  });
+
+  test("sin asistencia cargada ese día, o nunca: lo dice", async () => {
+    assert.equal(datos(await correr(PROFESOR, { curso: "Kids 2", fecha: "hoy" })).decir, "No hay asistencia cargada de Kids 2 el 11/12.");
+    assert.equal(datos(await correr(PROFESOR, { curso: "Kids 2", fecha: "" }, asistenciaFalsa({}))).decir, "No hay asistencia cargada de Kids 2.");
+  });
+
+  test("clase marcada «sin clases»: el motivo es solo de administración y secretaría", async () => {
+    const profe = datos(await correr(PROFESOR, { curso: "Kids 2", fecha: "04/12" }));
+    assert.deepEqual(profe, { curso: "Kids 2", fecha: "04/12", sinClases: true });
+    const admin = datos(await correr(SECRETARIA, { curso: "Kids 2", fecha: "2026-12-04" }));
+    assert.deepEqual(admin, { curso: "Kids 2", fecha: "04/12", sinClases: true, motivo: "Corte de luz" });
+  });
+
+  test("un profesor no llega a un curso ajeno (no lo encuentra y el service lo vuelve a negar); administración elige curso", async () => {
+    assert.equal(datos(await correr({ ...PROFESOR, profesorId: "pr-2" }, { curso: "Kids 2", fecha: "ayer" })).decir, "No encontré ese curso.");
+    const pedidos: { cursoId: string; fecha: Date | null; rol: string }[] = [];
+    const negado = await correr(PROFESOR, { curso: "Kids 2", fecha: "ayer" }, { ...asistenciaFalsa(GUARDADO, pedidos), cursosDelProfesor: async () => [{ id: "cu-ajeno", nombre: "Kids 2", nivel: "Kids", horarios: [] }] });
+    assert.notEqual(negado.resultado, "ok", "si el service niega, la herramienta no entrega nada");
+    assert.equal(datos(await correr(SECRETARIA, { curso: "", fecha: "ayer" })).decir, "¿De qué curso? Hay: Kids 2 y Teens A1.");
+    assert.equal(datos(await correr(SECRETARIA, { curso: "Kids 2", fecha: "ayer" })).cantidadAusentes, 1);
+    // Un curso parecido no se toma por el pedido (no se muestra la asistencia de otro curso): se pregunta.
+    assert.equal(datos(await correr(SECRETARIA, { curso: "kits", fecha: "ayer" })).decir, "No encontré ese curso. ¿Te referís a Kids 2?");
+  });
+
+  test("una fecha que no se entiende o no existe se pregunta; no se ofrece por WhatsApp ni a un padre", async () => {
+    for (const fecha of ["el otro día", "31/02", "2026-13-01"]) assert.match(datos(await correr(PROFESOR, { curso: "", fecha })).decir, /No entendí la fecha/, fecha);
+    assert.ok(!nombres({ ...PROFESOR, canal: "whatsapp" }).includes("asistencia_del_curso"));
+    assert.ok(!nombres(PADRE).includes("asistencia_del_curso"));
+  });
+});
+
+describe("interpretarFecha", () => {
+  const ahora = new Date("2026-12-11T01:30:00Z"); // en Argentina todavía es el 10/12 a la noche
+  const dia = (d: Date | null | "invalida") => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
+  test("hoy y ayer en hora de Argentina, nunca la del servidor", () => {
+    assert.equal(dia(interpretarFecha("hoy", ahora)), "2026-12-10");
+    assert.equal(dia(interpretarFecha("Ayer", ahora)), "2026-12-09");
+    assert.equal(dia(interpretarFecha("anteayer", ahora)), "2026-12-08");
+  });
+  test("AAAA-MM-DD, DD/MM (año actual) y DD/MM/AAAA", () => {
+    assert.equal(dia(interpretarFecha("2026-12-04", ahora)), "2026-12-04");
+    assert.equal(dia(interpretarFecha("4/12", ahora)), "2026-12-04");
+    assert.equal(dia(interpretarFecha("04/12/25", ahora)), "2025-12-04");
+    assert.equal(dia(interpretarFecha("", ahora)), null);
+    assert.equal(dia(interpretarFecha(undefined, ahora)), null);
+    assert.equal(dia(interpretarFecha("31/02", ahora)), "invalida");
+    assert.equal(dia(interpretarFecha("mañana", ahora)), "invalida");
+  });
+});
+
+describe("textos armados por el servidor (resumen)", () => {
+  const cuota = (mes: number, estado: "pendiente" | "pagada" | "vencida", extra: Partial<{ fechaPago: Date }> = {}) => ({ mes, anio: 2026, estado, montoFinal: 35000, vencimiento: new Date(Date.UTC(2026, mes - 1, 10)), ...extra });
+
+  test("cuotas: debe, pagó y por vencer, con los meses en palabras", () => {
+    assert.equal(
+      resumenDeCuotas([cuota(10, "pagada", { fechaPago: new Date(Date.UTC(2026, 11, 20)) }), cuota(11, "vencida")]),
+      "Debe noviembre 2026 ($35.000, vencida el 10/11). Pagó octubre 2026 el 20/12. Por vencer: ninguna.",
+    );
+    assert.equal(resumenDeCuotas([cuota(9, "vencida"), cuota(11, "vencida"), cuota(12, "pendiente")]), "Debe septiembre 2026 ($35.000, vencida el 10/09) y noviembre 2026 ($35.000, vencida el 10/11). Todavía no pagó ninguna cuota. Por vencer: diciembre 2026 ($35.000, vence el 10/12).");
+    assert.equal(resumenDeCuotas([]), "No tiene cuotas.");
+    assert.match(resumenDeCuotas([cuota(10, "pagada", { fechaPago: new Date(Date.UTC(2026, 9, 5)) })]), /^No debe ninguna cuota vencida\./);
+  });
+
+  test("cuotas_del_alumno y cursos entregan el resumen y el verificador acepta lo que sale de él", async () => {
+    const r = await ejecutarHerramienta(HERRAMIENTAS, { ...PADRE }, "cuotas_del_alumno", '{"alumno":"a1"}', lecturas());
+    const d = JSON.parse(r.contenido);
+    assert.equal(typeof d.resumen, "string");
+    assert.equal(verificarRespuesta(d.resumen, [r.contenido]).ok, true);
+    assert.equal(verificarRespuesta("Pagó noviembre el 20/12.", [r.contenido]).ok, false, "una fecha que no está se descarta");
+
+    const alumnosMuchos: AlumnoParaAgente[] = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, nombre: `N${i}`, apellido: "A", estado: "activo" as const, cursoId: i < 3 ? "cu-kids" : "cu-viejo" }));
+    const c = await ejecutarHerramienta(HERRAMIENTAS, { ...SECRETARIA, canal: "telegram" }, "cursos", "{}", lecturas({
+      alumnos: async () => alumnosMuchos,
+      cursosDelCicloActivoConInactivos: async () => [{ id: "cu-kids", nombre: "Kids 2", nivel: "Kids", horarios: [] }, { id: "cu-viejo", nombre: "Adults B1", nivel: "Adults", horarios: [], estado: "inactivo" }],
+    }));
+    const dc = JSON.parse(c.contenido);
+    assert.equal(dc.resumen, "Hay 5 alumnos activos: 3 en cursos activos y 2 en cursos inactivos. Hay 1 cursos activos.");
+    assert.equal(verificarRespuesta("Hay 5 alumnos activos: 3 en cursos activos y 2 en cursos inactivos.", [c.contenido]).ok, true);
+    const sinInactivos = JSON.parse((await ejecutarHerramienta(HERRAMIENTAS, { ...SECRETARIA, canal: "telegram" }, "cursos", "{}", lecturas())).contenido);
+    assert.doesNotMatch(sinInactivos.resumen, /inactivos/);
+  });
+
+  test("«Listo, confirmá con el botón» sin propuesta se detecta; una respuesta normal no", () => {
+    for (const t of ["Listo: cobro de Tomás por octubre en efectivo. Confirmá con el botón para registrarlo.", "Te dejé la propuesta para que la confirmes.", "listo, te dejé el cobro", "Para que lo confirmes, tocá el botón."]) assert.equal(prometeUnaPropuesta(t), true, t);
+    for (const t of ["Tomás debe noviembre.", "No encontré ese alumno.", "Hay 3 cursos listos para empezar."]) assert.equal(prometeUnaPropuesta(t), false, t);
   });
 });

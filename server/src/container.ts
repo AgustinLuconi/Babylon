@@ -245,9 +245,10 @@ const agenteService = new AgenteService(llm, agenteRepository, new LecturasConSe
     cicloService,
     configuracionService,
     notificacionService,
+    automatizacionService,
   }),
   undefined,
-  { presupuesto: new PresupuestoDeTokens(enteroDeEntorno("AGENTE_TOKENS_POR_MINUTO", 16_000, 1_000, 1_000_000)) },
+  { presupuesto: new PresupuestoDeTokens(enteroDeEntorno("AGENTE_TOKENS_POR_MINUTO", 8_000, 1_000, 1_000_000)) },
 );
 // El bot de Telegram contesta consultas con el mismo asistente (canal `telegram`: el mismo verificador y las mismas herramientas de lectura).
 telegramService.conectarAsistente(new AsistenteParaTelegram(agenteService, padreService, observacionService, profesorService));
