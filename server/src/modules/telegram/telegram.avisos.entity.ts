@@ -60,10 +60,21 @@ export interface ConexionDeAviso {
 
 // Los botones fijos bajo un aviso («b:<acción>:<id del envío>»): ver las notas, el detalle de la deuda, las faltas o la observación del
 // aviso, y silenciar ese tipo. Son de lectura: los resuelve el servidor desde la base, sin modelo.
-export type AccionDeBotonDeAviso = "notas" | "deuda" | "faltas" | "observacion" | "silenciar";
+// «pague» («Ya pagué», solo deuda) y «motivo» («Avisar el motivo», solo faltas) no leen: preparan un mensaje al instituto que la persona confirma.
+export type AccionDeBotonDeAviso = "notas" | "deuda" | "faltas" | "observacion" | "silenciar" | "pague" | "motivo";
 
 // Lo que Telegram necesita de los avisos para responder esos botones (lo implementa AvisosTelegramService; telegram.service no lo importa).
 export interface BotonesDeAvisos {
   // El texto de respuesta, o null si el aviso no es de esa cuenta, ya no corresponde o la cuenta no trabaja como responsable.
   responder(usuarioId: string, rol: Rol, accion: AccionDeBotonDeAviso, envioId: string): Promise<string | null>;
+  // Los botones «Ya pagué» y «Avisar el motivo»: las mismas comprobaciones que los de lectura (el aviso es de esa cuenta, ya salió, el alumno
+  // sigue a su cargo, la cuenta está activa y trabaja como responsable) y los datos de hoy para armar el mensaje; null si no corresponde.
+  datosParaAccion(usuarioId: string, rol: Rol, accion: "pague" | "motivo", envioId: string): Promise<DatosParaAccionDeAviso | null>;
+}
+
+export interface DatosParaAccionDeAviso {
+  alumno: string;
+  propio: boolean;
+  // Solo «Ya pagué»: los meses de las cuotas vencidas de hoy ("octubre", "noviembre"); vacío si ya no hay ninguna.
+  meses: string[];
 }

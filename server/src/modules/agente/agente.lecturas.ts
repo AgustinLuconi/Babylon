@@ -7,6 +7,15 @@ import type { ConfiguracionService } from "../configuraciones/configuracion.serv
 import type { CursoService } from "../cursos/curso.service";
 import type { NotificacionService } from "../notificaciones/notificacion.service";
 import type { ObservacionService } from "../observaciones/observacion.service";
+import { DemasiadosPedidosError } from "../../core/errors";
+import type { AccionService } from "../acciones/accion.service";
+import type { AccionDelAgente } from "./agente.rutas";
+import { ProponedorDeProfesor, type QuienPropone, type TipoDeProfesor } from "./agente.acciones.profesor";
+import { ProponedorDelInstituto, type QuienProponeDelInstituto, type TipoDelInstituto } from "./agente.acciones.instituto";
+import type { ChatService } from "../chats/chat.service";
+import type { PadreService } from "../padres/padre.service";
+import type { ProfesorService } from "../profesores/profesor.service";
+import type { UsuarioService } from "../usuarios/usuario.service";
 import type { AlumnoParaAgente, CursoParaAgente, LecturasDelAgente, Solicitante } from "./agente.herramientas";
 
 // Los services de los que lee el agente (los mismos que usa la API).
@@ -20,15 +29,61 @@ export interface ServiciosDeLectura {
   cicloService: CicloService;
   configuracionService: ConfiguracionService;
   notificacionService: NotificacionService;
+  // Para las acciones de secretaría y administración y la creación de cuentas asistida (opcionales: sin ellos esas herramientas no andan).
+  padreService?: PadreService;
+  profesorService?: ProfesorService;
+  usuarioService?: UsuarioService;
+  chatService?: ChatService;
+  // El motor de acciones (opcional: sin él el asistente no puede proponer nada).
+  accionService?: AccionService;
+  // Los responsables con cuenta activa, para decir a cuántas familias les llega un aviso de notas (opcional).
+  familias?: import("../acciones/accion.profesor").FamiliasConAviso;
 }
 
 // Las lecturas de las herramientas, sobre los services de siempre (mismas reglas que la API). Solo copia los campos que las
 // herramientas usan: DNI, teléfonos, emails y direcciones nunca entran al módulo del agente.
 export class LecturasConServices implements LecturasDelAgente {
-  constructor(private readonly s: ServiciosDeLectura) {}
+  private readonly proponedorDeProfesor: ProponedorDeProfesor | null;
+  private readonly proponedorDelInstituto: ProponedorDelInstituto | null;
+
+  constructor(private readonly s: ServiciosDeLectura) {
+    this.proponedorDeProfesor = s.accionService ? new ProponedorDeProfesor({ ...s, accionService: s.accionService }, () => this.ahora()) : null;
+    this.proponedorDelInstituto = s.accionService && s.padreService && s.profesorService && s.usuarioService && s.chatService ? new ProponedorDelInstituto({ ...s, accionService: s.accionService, padreService: s.padreService, profesorService: s.profesorService, usuarioService: s.usuarioService, chatService: s.chatService }, () => this.ahora()) : null;
+  }
 
   ahora(): Date {
     return new Date();
+  }
+
+  async proponerMensajeAlInstituto(quien: { usuarioId: string; padreId: string; canal: "web" | "telegram"; conversacionId: string | null }, texto: string): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }> {
+    if (!this.s.accionService) return { ok: false, texto: "Por ahora no puedo preparar mensajes desde acá. Escribile al instituto desde Mensajes en la app." };
+    try {
+      const p = await this.s.accionService.proponerMensajeAlInstituto(quien, texto);
+      return { ok: true, accion: { type: "propuesta", id: p.id, tipo: p.tipo, resumen: p.resumen, venceEn: p.venceEn.toISOString() } };
+    } catch (error) {
+      // Un tope (por día en Telegram o por hora): el texto ya está pensado para la persona.
+      if (error instanceof DemasiadosPedidosError) return { ok: false, texto: error.message };
+      throw error;
+    }
+  }
+
+  async proponerDeProfesor(quien: QuienPropone, tipo: TipoDeProfesor, pedido: Record<string, string>): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }> {
+    if (!this.proponedorDeProfesor) return { ok: false, texto: "Por ahora no puedo preparar eso desde acá. Hacelo desde la app." };
+    const r = await this.proponedorDeProfesor.proponer(quien, tipo, pedido);
+    if (!r.ok) return r;
+    return { ok: true, accion: { type: "propuesta", id: r.propuesta.id, tipo: r.propuesta.tipo, resumen: r.propuesta.resumen, venceEn: r.propuesta.venceEn.toISOString() } };
+  }
+
+  async proponerDelInstituto(quien: QuienProponeDelInstituto, tipo: TipoDelInstituto, pedido: Record<string, string>): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }> {
+    if (!this.proponedorDelInstituto) return { ok: false, texto: "Por ahora no puedo preparar eso desde acá. Hacelo desde la app." };
+    const r = await this.proponedorDelInstituto.proponer(quien, tipo, pedido);
+    if (!r.ok) return r;
+    return { ok: true, accion: { type: "propuesta", id: r.propuesta.id, tipo: r.propuesta.tipo, resumen: r.propuesta.resumen, venceEn: r.propuesta.venceEn.toISOString() } };
+  }
+
+  async abrirCrearCuenta(persona: string, claves: { clave: string; id: string }[]): Promise<{ ok: true; clave: string } | { ok: false; texto: string }> {
+    if (!this.proponedorDelInstituto) return { ok: false, texto: "Por ahora no puedo hacer eso desde acá. Hacelo desde Usuarios → Sin cuenta." };
+    return this.proponedorDelInstituto.abrirCrearCuenta(persona, claves);
   }
 
   async alumnosDelResponsable(padreId: string): Promise<AlumnoParaAgente[]> {
@@ -88,6 +143,14 @@ export class LecturasConServices implements LecturasDelAgente {
   // Solo publicadas: un borrador nunca le llega al modelo.
   async evaluacionesPublicadas(cursoId: string) {
     return (await this.s.calificacionService.listarEvaluacionesPorCurso(cursoId)).filter((e) => e.estado === "publicada").map((e) => ({ nombre: e.nombre, tipo: e.tipo, fecha: e.fecha }));
+  }
+
+  async evaluacionesDelCurso(cursoId: string, profesorId?: string) {
+    return (await this.s.calificacionService.listarEvaluacionesPorCurso(cursoId, profesorId)).map((e) => ({ id: e.id, nombre: e.nombre, tipo: e.tipo, fecha: e.fecha, estado: e.estado }));
+  }
+
+  async notasDeEvaluacion(evaluacionId: string, profesorId?: string) {
+    return (await this.s.calificacionService.listarCalificacionesDeEvaluacion(evaluacionId, profesorId)).map((c) => ({ alumnoId: c.alumnoId, nota: c.nota }));
   }
 
   async notas(alumnoId: string, cursoId: string, solicitante: Solicitante) {

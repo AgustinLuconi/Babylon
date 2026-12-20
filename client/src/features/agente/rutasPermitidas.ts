@@ -21,3 +21,11 @@ export function rutaPermitida(rol: Rol, ruta: unknown): ruta is string {
   if (RUTAS_PERMITIDAS[rol].includes(ruta)) return true;
   return (rol === "admin" || rol === "secretario") && LEGAJO.test(ruta) && ruta !== "/alumnos/inscribir";
 }
+
+// La ficha de «Sin cuenta» a la que el asistente le abre el formulario de crear cuenta («padre:<id>» o «profesor:<id>»). Mismo patrón que
+// el servidor (`REGLA_DE_CLAVE_DE_CUENTA`); la prueba las compara. Es un id, no un dato personal.
+export const REGLA_DE_CLAVE_DE_CUENTA = /^(padre|profesor):[\w-]+$/;
+export const esClaveDeCuenta = (clave: unknown): clave is string => typeof clave === "string" && clave.length <= 120 && REGLA_DE_CLAVE_DE_CUENTA.test(clave);
+
+// A dónde navega el asistente para crear una cuenta (solo el administrador).
+export const rutaDeCrearCuenta = (clave: string): string => `/usuarios?pestana=sin-cuenta&crear=${encodeURIComponent(clave)}`;

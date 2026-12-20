@@ -7,6 +7,10 @@ const HORARIO = '{"alumno":"a2","curso":"Teens A1","nivel":"Teens A1","aula":"Au
 const CONTEXTO = "Hoy es viernes 11/12/2026. Alumnos a cargo: a1 Sofía, a2 Mateo.";
 
 describe("datosEnTexto", () => {
+  test("«aula asignada» y similares no nombran ningún aula: no son un dato a verificar", () => {
+    assert.deepEqual(datosEnTexto("Tiene un aula asignada y otra aula correspondiente."), []);
+    assert.deepEqual(datosEnTexto("Aula 4"), [{ tipo: "aula", valor: "4" }]);
+  });
   test("montos, horas, fechas, aulas y cantidades, con sus formas de escribirse", () => {
     const d = datosEnTexto("Debe **$25.000** desde el 10 de noviembre (vence 10/11); clase 18:00 a 19.30 y a las 20 hs en el Aula 4. Tiene dos cuotas vencidas y 3 faltas.");
     assert.deepEqual(

@@ -53,7 +53,6 @@ export class OpenAICompatibleLlmClient implements LlmClient {
           model: this.model,
           messages: mensajes.map((m) => this.aMensajeOpenAI(m)),
           ...(herramientas.length > 0 ? { tools: herramientas.map(aHerramientaOpenAI) } : {}),
-          ...(herramientas.length > 0 && opciones.herramientaObligatoria ? { tool_choice: "required" as const } : {}),
           ...(opciones.temperatura !== undefined && !this.sinTemperatura ? { temperature: opciones.temperatura } : {}),
           // `max_tokens` y no `max_completion_tokens`: es el que aceptan todos los compatibles.
           ...(opciones.maxTokens !== undefined ? { max_tokens: Math.max(opciones.maxTokens, this.maxTokensMinimo) } : {}),

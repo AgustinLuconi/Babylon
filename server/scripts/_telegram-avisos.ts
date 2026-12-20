@@ -109,16 +109,18 @@ const conectar = (usuarioId: string, chatId: string) => prisma.vinculoTelegram.c
     const despues = await envios();
     const idDe = (alumnoId: string) => despues.find((e) => e.alumnoId === alumnoId)!.id;
     ok(
-      "…con un «Ver detalle» por hermano, «Silenciar este tipo» y el botón «Ver en la app» a las cuotas",
+      "…con un «Ver detalle» y un «Ya pagué» por hermano, «Silenciar este tipo» y el botón «Ver en la app» a las cuotas",
       JSON.stringify(msj[0]?.botones),
       JSON.stringify([
         [{ texto: "Ver detalle de Lunaav", datos: `b:d:${idDe(m.hijo2)}` }],
         [{ texto: "Ver detalle de Tomasav", datos: `b:d:${idDe(m.hijo1)}` }],
-        [{ texto: "Silenciar este tipo", datos: (msj[0]?.botones as any)?.[2]?.[0]?.datos }],
+        [{ texto: "Ya pagué de Lunaav", datos: `b:y:${idDe(m.hijo2)}` }],
+        [{ texto: "Ya pagué de Tomasav", datos: `b:y:${idDe(m.hijo1)}` }],
+        [{ texto: "Silenciar este tipo", datos: (msj[0]?.botones as any)?.[4]?.[0]?.datos }],
         [{ texto: "Ver en la app", url: "https://babylon.test/mis-hijos/cuotas" }],
       ]),
     );
-    ok("el botón de silenciar lleva el id de uno de los dos envíos", despues.some((e) => `b:s:${e.id}` === (msj[0]?.botones as any)?.[2]?.[0]?.datos), true);
+    ok("el botón de silenciar lleva el id de uno de los dos envíos", despues.some((e) => `b:s:${e.id}` === (msj[0]?.botones as any)?.[4]?.[0]?.datos), true);
     ok("los dos avisos quedan enviados, el segundo agrupado con el primero", `${despues.map((e) => e.estado).join(",")} ${despues[1]?.agrupadoCon === despues[0]?.id}`, "enviado,enviado true");
     ok("no vuelve a mandarse", await avisos.enviarPendientes(AHORA), 0);
     ok("otra familia no recibió nada", aChat(CHAT_AJENO).length, 0);

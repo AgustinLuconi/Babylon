@@ -77,3 +77,41 @@ export function textoPlanoParaTelegram(texto: string): string {
 
 // "Sofía P." para distinguir a dos alumnos sin dar el apellido completo.
 export const nombreCorto = (nombre: string, apellido: string) => `${nombre.trim().split(/\s+/)[0] ?? ""} ${apellido.trim().charAt(0)}.`;
+
+// Lo dictado (un motivo, el texto de una observación, un nombre) tiene que salir del mensaje de la persona: el modelo no lo inventa.
+// Se normaliza (minúsculas, sin tildes ni puntuación) y todas las palabras de 3 letras o más del valor tienen que estar en la pregunta.
+// Tolerancia: una palabra distinta por cada 6 del valor, y una letra de diferencia solo en palabras de 6 o más (un plural o un error al
+// escribir; «falta» no se confunde con «faltó»).
+const palabrasDe = (t: string) => normalizar(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+export function saleDeLaPregunta(valor: string, pregunta: string): boolean {
+  const suyas = palabrasDe(valor).filter((p) => p.length >= 3);
+  if (suyas.length === 0) return true;
+  const deLaPregunta = palabrasDe(pregunta);
+  const conjunto = new Set(deLaPregunta);
+  const faltan = suyas.filter((p) => !conjunto.has(p) && !(p.length >= 6 && deLaPregunta.some((q) => q.length >= 6 && distanciaDeEdicion(p, q) <= 1))).length;
+  return faltan <= Math.floor(suyas.length / 6);
+}
+
+// Cada nota dicha tiene que aparecer como número en la pregunta («9», «7,5» o «7.5»).
+export function notaSaleDeLaPregunta(nota: string, pregunta: string): boolean {
+  const n = nota.trim().replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(n)) return false;
+  const numeros = (pregunta.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => Number(x.replace(",", ".")));
+  return numeros.includes(Number(n));
+}
+
+// Desempate con lo que la persona escribió: entre varios candidatos, el único cuyo nombre completo (en cualquiera de sus formas, sin
+// tildes ni mayúsculas, espacios colapsados) aparece entero en alguno de los mensajes recientes (el actual primero). Si en un mensaje
+// aparecen dos o ninguno se mira el siguiente; sin un único candidato en ninguno, null (se sigue preguntando).
+const planoDe = (t: string) => ` ${palabrasDe(t).join(" ")} `;
+
+export function desempatarConLoEscrito<T>(candidatos: T[], nombresDe: (c: T) => string[], mensajes: string[]): T | null {
+  if (candidatos.length < 2) return candidatos[0] ?? null;
+  for (const mensaje of mensajes) {
+    const plano = planoDe(mensaje);
+    const dichos = candidatos.filter((c) => nombresDe(c).some((n) => palabrasDe(n).length > 0 && plano.includes(planoDe(n))));
+    if (dichos.length === 1) return dichos[0]!;
+  }
+  return null;
+}

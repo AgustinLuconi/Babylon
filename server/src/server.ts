@@ -36,6 +36,8 @@ import { whatsappRoutes } from "./modules/whatsapp/whatsapp.routes";
 import { telegramRoutes } from "./modules/telegram/telegram.routes";
 import { iniciarTelegram } from "./modules/telegram/telegram.scheduler";
 import { agenteRoutes } from "./modules/agente/agente.routes";
+import { accionRoutes } from "./modules/acciones/accion.routes";
+import { iniciarAcciones } from "./modules/acciones/accion.scheduler";
 import { iniciarLimpiezaDelAgente } from "./modules/agente/agente.scheduler";
 import { whatsappWebhookRoutes } from "./modules/whatsapp/whatsapp.webhook.routes";
 
@@ -76,6 +78,7 @@ app.use("/api/automatizaciones", automatizacionRoutes(container.automatizacionCo
 app.use("/api/whatsapp", whatsappRoutes(container.whatsappController));
 app.use("/api/telegram", telegramRoutes(container.telegramController));
 app.use("/api/agente", agenteRoutes(container.agenteController));
+app.use("/api/acciones", accionRoutes(container.accionController));
 app.use("/api/tiempo-real", tiempoRealRoutes(container.canalEnVivo, container.validadorDeSesion));
 
 app.use(errorHandler);
@@ -89,5 +92,6 @@ app.listen(config.PORT, "0.0.0.0", () => {
   iniciarWhatsapp(container.whatsappService);
   iniciarTelegram(container.entornoTelegram, container.clienteTelegram, container.telegramService, container.avisosTelegramService);
   iniciarLimpiezaDelAgente(container.agenteRepository);
+  iniciarAcciones(container.accionService, (vencidas) => container.telegramService.cerrarPropuestasVencidas(vencidas));
   container.activarEnvioInmediato();
 });

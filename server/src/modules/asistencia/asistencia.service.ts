@@ -153,6 +153,12 @@ export class AsistenciaService {
     await this.anuncios.publicar("datos.cambiaron", { dato: "asistencia", accion, ids: { cursoIds: [cursoId], alumnoIds } }, tx);
   }
 
+  // Lo ya guardado de un curso en un día (para que el asistente muestre «antes» y no pise nada sin avisar). Con `profesorId`, el curso tiene que ser suyo.
+  async listarDelDia(cursoId: string, fecha: Date, profesorId?: string): Promise<Asistencia[]> {
+    if (profesorId) await this.verificarDuenoDelCurso(cursoId, profesorId);
+    return this.asistenciaRepo.findByCursoFecha(cursoId, fecha);
+  }
+
   // Las clases sin dictar de un curso, con el motivo (solo para el equipo): administración, secretaría y el profesor del curso.
   async listarSinClasesDeCurso(cursoId: string, solicitante: { rol: Rol; profesorId?: string }): Promise<{ fecha: Date; motivo?: string }[]> {
     if (solicitante.rol === "profesor") await this.verificarDuenoDelCurso(cursoId, solicitante.profesorId ?? "");

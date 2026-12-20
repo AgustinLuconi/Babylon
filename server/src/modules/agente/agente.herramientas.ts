@@ -2,6 +2,8 @@ import { AuthorizationError } from "../../core/errors";
 import type { Rol } from "../../core/ports";
 import type { AlumnoConClave, CanalAgente, ContextoDelAgente } from "./agente.contexto";
 import type { HerramientaLlm } from "./agente.llm";
+import type { QuienPropone, TipoDeProfesor } from "./agente.acciones.profesor";
+import type { QuienProponeDelInstituto, TipoDelInstituto } from "./agente.acciones.instituto";
 import type { AccionDelAgente } from "./agente.rutas";
 
 // Lo que las herramientas leen. Lo implementa `container.ts` con los services de siempre (nunca Prisma directo): así las
@@ -39,6 +41,19 @@ export interface AsistenciaParaAgente {
   estado: "presente" | "tarde" | "ausente";
   justificada: boolean;
   motivo?: string;
+}
+
+// Una evaluación de un curso para el personal (incluye borradores: la app se los muestra) y las notas cargadas en ella.
+export interface EvaluacionDeCursoParaAgente {
+  id: string;
+  nombre: string;
+  tipo: string;
+  fecha: Date;
+  estado: string;
+}
+export interface NotaDeEvaluacionParaAgente {
+  alumnoId: string;
+  nota: string;
 }
 
 export interface EvaluacionParaAgente {
@@ -96,6 +111,10 @@ export interface LecturasDelAgente {
   asistencias(alumnoId: string, cursoId: string, solicitante: Solicitante): Promise<AsistenciaParaAgente[]>;
   // Solo evaluaciones publicadas (nunca borradores).
   evaluacionesPublicadas(cursoId: string): Promise<EvaluacionParaAgente[]>;
+  // Para el personal: todas las evaluaciones del curso (también borradores) y las notas de una; con `profesorId` el service comprueba
+  // que el curso sea suyo.
+  evaluacionesDelCurso(cursoId: string, profesorId?: string): Promise<EvaluacionDeCursoParaAgente[]>;
+  notasDeEvaluacion(evaluacionId: string, profesorId?: string): Promise<NotaDeEvaluacionParaAgente[]>;
   // Solo notas de evaluaciones publicadas, del curso pedido.
   notas(alumnoId: string, cursoId: string, solicitante: Solicitante): Promise<NotaParaAgente[]>;
   observaciones(alumnoId: string, solicitante: Solicitante): Promise<ObservacionParaAgente[]>;
@@ -114,6 +133,15 @@ export interface LecturasDelAgente {
   cursos(): Promise<CursoParaAgente[]>;
   // Con el mismo `Solicitante` que usa el controller: un padre solo recibe las de sus hijos (el service lo vuelve a comprobar).
   cuotas(alumnoId: string, solicitante: Solicitante): Promise<CuotaParaAgente[]>;
+  // Las acciones que el asistente puede PROPONER (módulo acciones/); la persona confirma con un botón. Opcional: sin el motor de acciones
+  // (los scripts viejos que arman las lecturas a mano) la herramienta responde que no está disponible. `ok: false` = un tope o un rechazo.
+  proponerMensajeAlInstituto?(quien: { usuarioId: string; padreId: string; canal: "web" | "telegram"; conversacionId: string | null }, texto: string): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }>;
+  // Las del profesor (tanda A2): el pedido trae solo textos; el servidor resuelve curso, alumnos y evaluación entre lo que ESA cuenta ve.
+  proponerDeProfesor?(quien: QuienPropone, tipo: TipoDeProfesor, pedido: Record<string, string>): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }>;
+  // Las de secretaría y administración (tanda A3): cobro, mensaje a una familia, observación e inscripción con un responsable existente.
+  proponerDelInstituto?(quien: QuienProponeDelInstituto, tipo: TipoDelInstituto, pedido: Record<string, string>): Promise<{ ok: true; accion: AccionDelAgente } | { ok: false; texto: string }>;
+  // Crear cuenta asistida (solo administración): a qué ficha de «Sin cuenta» abrirle el formulario. No ejecuta nada.
+  abrirCrearCuenta?(persona: string, claves: { clave: string; id: string }[]): Promise<{ ok: true; clave: string } | { ok: false; texto: string }>;
 }
 
 export interface ArgumentosDeHerramienta {
@@ -133,9 +161,14 @@ export interface Herramienta {
   // Para el personal se ofrece `consultar_alumno` (que las usa por dentro): ofrecerle además cada una duplicaría ~700 tokens en cada
   // pedido. Un responsable sí las usa de a una.
   soloParaResponsables?: boolean;
+  // Solo el personal: en `alumno` también se acepta el nombre. Si no es una clave conocida se busca con `buscar_alumno` (mismos permisos):
+  // una coincidencia exacta se consulta en la misma llamada (una vuelta menos); varias, una aproximada o ninguna devuelven la búsqueda.
+  aceptaNombre?: boolean;
   // Un responsable con más de un alumno puede pedir `alumno: "todos"`: la herramienta corre para cada uno y devuelve una entrada por
   // alumno (así "¿cuánto debo?" nunca mira solo a uno de los hijos).
   admiteTodos?: boolean;
+  // Parámetros que no se guardan en la auditoría (nombres de alumnos, notas, textos dictados): se usan, pero no quedan registrados.
+  sinAuditar?: string[];
   // Otros parámetros (JSON Schema de cada propiedad); todos obligatorios. Pueden depender de quién pregunta (por ejemplo, las
   // pantallas a las que se puede ir según el rol).
   parametros?: Record<string, Record<string, unknown>> | ((ctx: ContextoDelAgente) => Record<string, Record<string, unknown>>);
@@ -157,12 +190,13 @@ export interface ResultadoDeEjecucion {
 // Las que corresponden a este rol y canal, y que se pueden usar con lo que hay en el contexto. Solo esas se le mandan al
 // modelo: una que no está acá, si el modelo la pide igual, se rechaza (`denegado`).
 export function herramientasDisponibles(catalogo: Herramienta[], ctx: ContextoDelAgente): Herramienta[] {
-  return catalogo.filter((h) => h.roles.includes(ctx.rol) && h.canales.includes(ctx.canal) && (!h.conAlumno || ctx.alumnos.length > 0) && !(h.soloParaResponsables && ctx.rol !== "padre"));
+  return catalogo.filter((h) => h.roles.includes(ctx.rol) && h.canales.includes(ctx.canal) && (!h.conAlumno || ctx.alumnos.length > 0 || aceptaNombre(h, ctx)) && !(h.soloParaResponsables && ctx.rol !== "padre"));
 }
 
 export function definicionParaElModelo(h: Herramienta, ctx: ContextoDelAgente): HerramientaLlm {
   const propiedades: Record<string, unknown> = { ...parametrosDe(h, ctx) };
-  if (h.conAlumno) propiedades.alumno = { type: "string", enum: [...ctx.alumnos.map((a) => a.clave), ...(aceptaTodos(h, ctx) ? [TODOS_LOS_ALUMNOS] : [])] };
+  if (h.conAlumno && aceptaNombre(h, ctx)) propiedades.alumno = { type: "string", description: "Clave (a1) o nombre del alumno" };
+  else if (h.conAlumno) propiedades.alumno = { type: "string", enum: [...ctx.alumnos.map((a) => a.clave), ...(aceptaTodos(h, ctx) ? [TODOS_LOS_ALUMNOS] : [])] };
   return {
     nombre: h.nombre,
     descripcion: h.descripcion,
@@ -171,6 +205,7 @@ export function definicionParaElModelo(h: Herramienta, ctx: ContextoDelAgente): 
 }
 
 export const TODOS_LOS_ALUMNOS = "todos";
+const aceptaNombre = (h: Herramienta, ctx: ContextoDelAgente) => h.aceptaNombre === true && ctx.rol !== "padre";
 const aceptaTodos = (h: Herramienta, ctx: ContextoDelAgente) => h.admiteTodos === true && ctx.rol === "padre" && ctx.alumnos.length > 1;
 
 const parametrosDe = (h: Herramienta, ctx: ContextoDelAgente) => (typeof h.parametros === "function" ? h.parametros(ctx) : (h.parametros ?? {}));
@@ -199,9 +234,10 @@ export async function ejecutarHerramienta(
   } catch {
     return { resultado: "error", contenido: aJson({ error: "Argumentos inválidos." }), argumentos: {}, detalle: "argumentos que no son JSON" };
   }
-  const auditables = soloConocidos(herramienta, args, ctx);
+  const conocidos = soloConocidos(herramienta, args, ctx);
+  const auditables = Object.fromEntries(Object.entries(conocidos).filter(([k]) => !herramienta.sinAuditar?.includes(k)));
 
-  const final: ArgumentosDeHerramienta = { ...auditables };
+  const final: ArgumentosDeHerramienta = { ...conocidos };
   if (herramienta.conAlumno && args.alumno === TODOS_LOS_ALUMNOS && aceptaTodos(herramienta, ctx)) {
     try {
       const datos: unknown[] = [];
@@ -212,9 +248,17 @@ export async function ejecutarHerramienta(
       return { resultado: "error", contenido: aJson(ERROR_AL_CONSULTAR), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
     }
   }
+  let porNombre: { alumnos: AlumnoConClave[] } | null = null;
   if (herramienta.conAlumno) {
-    const alumno = ctx.alumnos.find((a) => a.clave === args.alumno);
-    // Una clave inventada o de otra conversación no existe en el contexto: nunca se llega a un id ajeno.
+    let alumno = ctx.alumnos.find((a) => a.clave === args.alumno);
+    // Una clave inventada o de otra conversación no existe en el contexto: nunca se llega a un id ajeno. Si la herramienta acepta
+    // nombres, lo que no es una clave conocida se busca como nombre (con los permisos de `buscar_alumno`).
+    if (!alumno && aceptaNombre(herramienta, ctx) && typeof args.alumno === "string") {
+      const busqueda = await resolverPorNombre(catalogo, ctx, args.alumno, lecturas);
+      if ("respuesta" in busqueda) return { ...busqueda.respuesta, argumentos: auditables };
+      alumno = busqueda.alumno;
+      porNombre = { alumnos: busqueda.alumnos };
+    }
     if (!alumno) return { resultado: "denegado", contenido: aJson({ error: "Ese alumno no está en esta conversación.", decir: "No encontré a ese alumno: decime su nombre." }), argumentos: auditables, detalle: "clave de alumno desconocida" };
     final.alumno = alumno;
   }
@@ -223,12 +267,35 @@ export async function ejecutarHerramienta(
 
   try {
     const r = await herramienta.ejecutar(ctx, final, lecturas);
-    return { resultado: "ok", contenido: aJson(r.datos), argumentos: auditables, ...(r.alumnos ? { alumnos: r.alumnos } : {}), ...(r.publicos ? { publicos: r.publicos } : {}), ...(r.acciones ? { acciones: r.acciones } : {}) };
+    const alumnosNuevos = r.alumnos ?? porNombre?.alumnos;
+    return { resultado: "ok", contenido: aJson(r.datos), argumentos: auditables, ...(alumnosNuevos ? { alumnos: alumnosNuevos } : {}), ...(r.publicos ? { publicos: r.publicos } : {}), ...(r.acciones ? { acciones: r.acciones } : {}) };
   } catch (error) {
     // Un permiso que el service (o la herramienta) negó: queda como denegado, igual que en la API.
     if (error instanceof AuthorizationError) return { resultado: "denegado", contenido: aJson(sinPermiso(ctx)), argumentos: auditables, detalle: "el service negó el acceso" };
     // El mensaje del error no va al modelo (puede nombrar ids o datos); a la auditoría, solo su tipo.
     return { resultado: "error", contenido: aJson(ERROR_AL_CONSULTAR), argumentos: auditables, detalle: error instanceof Error ? error.name : "error" };
+  }
+}
+
+// Un nombre en vez de una clave: se busca con `buscar_alumno` (mismos permisos: el profesor solo ve sus cursos). Una sola coincidencia
+// exacta se usa; con varias, una aproximada o ninguna, el resultado de la búsqueda (candidatos con clave y `decir`) vuelve al modelo.
+async function resolverPorNombre(catalogo: Herramienta[], ctx: ContextoDelAgente, texto: string, lecturas: LecturasDelAgente):
+  Promise<{ alumno: AlumnoConClave; alumnos: AlumnoConClave[] } | { respuesta: ResultadoDeHerramienta }> {
+  const buscar = catalogo.find((h) => h.nombre === "buscar_alumno");
+  const argumentos = { texto };
+  const noEncontrado = { respuesta: { resultado: "denegado" as const, contenido: aJson({ error: "Ese alumno no está en esta conversación.", decir: "No encontré a ese alumno: decime su nombre." }), argumentos, detalle: "clave de alumno desconocida" } };
+  if (!buscar) return noEncontrado;
+  const problema = buscar.validar?.(argumentos, ctx) ?? null;
+  if (problema) return { respuesta: { resultado: "error", contenido: aJson({ error: problema }), argumentos, detalle: problema } };
+  try {
+    const r = await buscar.ejecutar(ctx, argumentos as ArgumentosDeHerramienta, lecturas);
+    const datos = r.datos as { encontrados?: { alumno: string }[]; aproximado?: boolean; decir?: string; hayMas?: boolean };
+    const unico = datos.encontrados?.length === 1 && !datos.aproximado && !datos.decir && !datos.hayMas ? r.alumnos?.find((a) => a.clave === datos.encontrados![0]!.alumno) : undefined;
+    if (unico && r.alumnos) return { alumno: unico, alumnos: r.alumnos };
+    return { respuesta: { resultado: "ok", contenido: aJson(r.datos), argumentos, ...(r.alumnos ? { alumnos: r.alumnos } : {}) } };
+  } catch (error) {
+    if (error instanceof AuthorizationError) return { respuesta: { resultado: "denegado", contenido: aJson(sinPermiso(ctx)), argumentos, detalle: "el service negó el acceso" } };
+    return { respuesta: { resultado: "error", contenido: aJson(ERROR_AL_CONSULTAR), argumentos, detalle: error instanceof Error ? error.name : "error" } };
   }
 }
 

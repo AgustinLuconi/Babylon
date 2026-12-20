@@ -17,6 +17,13 @@ export interface ContextoDelAgente {
   usuarioId: string | null;
   padreId?: string;
   profesorId?: string;
+  // La conversación en curso (la pone AgenteService): las propuestas del asistente quedan atadas a ella para la auditoría.
+  conversacionId?: string;
+  // El mensaje de la persona en esta pregunta (lo pone AgenteService): lo dictado (motivos, textos, notas) tiene que salir de acá.
+  pregunta?: string;
+  // Lo que la persona escribió en esta conversación: la pregunta actual primero y luego sus mensajes anteriores (solo los suyos, hasta 6).
+  // Sirve para nombres y desempates; los textos dictados se siguen controlando contra la pregunta actual solamente.
+  preguntasRecientes?: string[];
   // Las únicas claves que el modelo puede usar: para un responsable, sus alumnos; para el instituto, los que encontró
   // `buscar_alumno` en esta conversación.
   alumnos: AlumnoConClave[];

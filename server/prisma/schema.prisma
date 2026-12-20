@@ -836,3 +836,29 @@ model EnvioTelegram {
   @@index([estado, proximoIntentoEn])
   @@index([usuarioId, tipo, estado])
 }
+
+// Acciones del asistente (módulo acciones/): lo que el asistente propone y la persona confirma con un botón. Estado interno del
+// asistente (como ConversacionAgente): sin FK a la cuenta, se borra a los 90 días. `datos` es exactamente lo que se ejecuta.
+model PropuestaDeAccion {
+  id                String    @id
+  tipo              String
+  usuarioId         String
+  rol               Rol
+  // "web" | "telegram"
+  canal             String
+  conversacionId    String?
+  datos             Json
+  resumen           String
+  // "pendiente" | "ejecutando" | "confirmada" | "fallida" | "cancelada" | "vencida"
+  estado            String
+  creadaEn          DateTime
+  venceEn           DateTime
+  // Cuándo se tomó para ejecutar (para dar por fallida una que quedó colgada).
+  tomadaEn          DateTime?
+  resueltaEn        DateTime?
+  detalle           String?
+  mensajeTelegramId Int?
+
+  @@index([usuarioId, estado])
+  @@index([estado, venceEn])
+}

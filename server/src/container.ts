@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { configurarValidadorDeSesion } from "./core/middlewares/authMiddleware";
 import { prisma } from "./core/database";
 import { PrismaUnitOfWork } from "./core/adapters/PrismaUnitOfWork";
@@ -84,6 +85,13 @@ import { AvisosTelegramService } from "./modules/telegram/telegram.avisos.servic
 import { PrismaAvisosTelegramRepository } from "./modules/telegram/telegram.avisos.repository.prisma";
 import { PrismaDestinosDeTelegram } from "./modules/telegram/telegram.destinos.prisma";
 import { TelegramController } from "./modules/telegram/telegram.controller";
+import { AccionService } from "./modules/acciones/accion.service";
+import { PrismaAccionRepository } from "./modules/acciones/accion.repository.prisma";
+import { accionMensajeAlInstituto, RegistroDeAcciones } from "./modules/acciones/accion.tipos";
+import { accionesDelProfesor } from "./modules/acciones/accion.profesor";
+import { accionesDelInstituto } from "./modules/acciones/accion.instituto";
+import { AccionController } from "./modules/acciones/accion.controller";
+import { AccionesParaTelegram } from "./modules/acciones/accion.telegram";
 import { leerEntornoLlm } from "./modules/agente/agente.entorno";
 import { elegirLlmClient } from "./modules/agente/agente.llm.elegir";
 import { AgenteController } from "./modules/agente/agente.controller";
@@ -91,6 +99,9 @@ import { LecturasConServices } from "./modules/agente/agente.lecturas";
 import { PrismaAgenteRepository } from "./modules/agente/agente.repository.prisma";
 import { AgenteService } from "./modules/agente/agente.service";
 import { AsistenteParaTelegram } from "./modules/agente/agente.telegram";
+import { VozParaTelegram } from "./modules/agente/agente.voz";
+import { leerEntornoDeVoz } from "./modules/agente/agente.voz.entorno";
+import { TranscriptorGroq } from "./modules/agente/agente.transcriptor.groq";
 import { PresupuestoDeTokens } from "./modules/agente/agente.presupuesto";
 import { enteroDeEntorno } from "./core/middlewares/limitesDePedidos";
 
@@ -203,7 +214,28 @@ suscribirAvisosTelegram(tablero, avisosTelegramService);
 // Cambiar de proveedor es solo esto y `.env`; el agente, sus herramientas y sus prompts no lo conocen.
 const llm = elegirLlmClient(leerEntornoLlm());
 const agenteRepository = new PrismaAgenteRepository(prisma);
+// Acciones que el asistente propone y la persona confirma con un botón (web y Telegram). Cada una llama al caso de uso de siempre.
+const familiasConAviso = {
+  // Mismo criterio de los avisos de notas: responsables con cuenta activa y rol padre.
+  async padresConCuentaActiva() {
+    const activas = new Set((await usuarioService.listarUsuarios()).filter((u) => u.estado === "activo" && u.roles.includes("padre")).map((u) => u.id));
+    return new Set((await padreService.listarPadres()).filter((p) => p.usuarioId && activas.has(p.usuarioId)).map((p) => p.id));
+  },
+};
+const accionService = new AccionService(
+  new PrismaAccionRepository(prisma),
+  new RegistroDeAcciones([accionMensajeAlInstituto(chatService, padreService), ...accionesDelProfesor({ profesorService, alumnoService, asistenciaService, calificacionService, observacionService, familias: familiasConAviso }), ...accionesDelInstituto({ cuotaService, chatService, padreService, alumnoService, observacionService, cursoService, cicloService })]),
+  usuarioRepository,
+  unitOfWork,
+  { registrar: (u) => agenteRepository.registrarUso({ id: randomUUID(), conversacionId: u.conversacionId, usuarioId: u.usuarioId, telefono: null, rol: u.rol, canal: u.canal, herramienta: u.herramienta, argumentos: u.argumentos, resultado: u.resultado, detalle: u.detalle, duracionMs: 0, creadoEn: u.ahora }) },
+);
 const agenteService = new AgenteService(llm, agenteRepository, new LecturasConServices({
+    accionService,
+    familias: familiasConAviso,
+    padreService,
+    profesorService,
+    usuarioService,
+    chatService,
     alumnoService,
     cursoService,
     cuotaService,
@@ -220,6 +252,10 @@ const agenteService = new AgenteService(llm, agenteRepository, new LecturasConSe
 // El bot de Telegram contesta consultas con el mismo asistente (canal `telegram`: el mismo verificador y las mismas herramientas de lectura).
 telegramService.conectarAsistente(new AsistenteParaTelegram(agenteService, padreService, observacionService, profesorService));
 telegramService.conectarAvisos(avisosTelegramService);
+telegramService.conectarAcciones(new AccionesParaTelegram(accionService, padreService));
+// Notas de voz: Whisper de Groq con la misma GROQ_API_KEY del asistente (sin clave, el bot responde que todavía no puede escuchar audios).
+const entornoVoz = leerEntornoDeVoz();
+telegramService.conectarVoz(new VozParaTelegram(entornoVoz.claveGroq ? new TranscriptorGroq(entornoVoz.claveGroq) : null, entornoVoz));
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -259,8 +295,10 @@ export const container = {
   asistenciaService,
   calificacionService,
   observacionService,
-  // Expuesto para verificar el asistente de Telegram contra la base.
+  // Expuesto para verificar el asistente de Telegram contra la base (y las acciones de secretaría que escriben a las familias).
+  chatService,
   padreService,
+  familiasConAviso,
   profesorService,
   // Expuesto para la depuración diaria de sesiones y para verificar los flujos.
   usuarioService,
@@ -290,5 +328,8 @@ export const container = {
   clienteTelegram,
   entornoTelegram,
   agenteController: new AgenteController(agenteService, padreService, profesorService),
+  // Expuestos para server.ts (tarea de vencimiento) y para verificar el motor de acciones.
+  accionService,
+  accionController: new AccionController(accionService),
   whatsappWebhookController: new WhatsappWebhookController(whatsappService, entornoWhatsapp),
 };

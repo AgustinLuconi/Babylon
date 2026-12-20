@@ -28,7 +28,8 @@ export interface ConexionLlm {
 
 // Cada eslabón de la cadena es un modelo: dos modelos del mismo proveedor (`GROQ_MODEL="a,b"`) son dos eslabones, cada uno
 // con su propio cupo y su propio enfriamiento.
-export type EntornoLlm = { modo: "apagado" } | { modo: "fake" } | { modo: "fallback"; cadena: ConexionLlm[]; timeoutMs: number };
+export type EsfuerzoDeRazonamiento = "low" | "medium" | "high";
+export type EntornoLlm = { modo: "apagado" } | { modo: "fake" } | { modo: "fallback"; cadena: ConexionLlm[]; timeoutMs: number; esfuerzoGptOss: EsfuerzoDeRazonamiento };
 
 // Un texto vacío o de puros espacios cuenta como "no vino".
 const opcional = z.preprocess((v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined), z.string().optional());
@@ -43,6 +44,8 @@ const esquema = z.object({
     return n;
   }),
   LLM_FALLBACK_ORDEN: opcional,
+  // Cuánto razonan los gpt-oss de Groq antes de contestar: menos razonamiento es una respuesta más rápida (por defecto, low).
+  LLM_GPT_OSS_ESFUERZO: opcional.pipe(z.enum(["low", "medium", "high"], { message: "debe ser low, medium o high (o vacío)" }).optional()),
   GROQ_API_KEY: opcional,
   GROQ_MODEL: opcional,
   GEMINI_API_KEY: opcional,
@@ -78,7 +81,7 @@ export function leerEntornoLlm(env: NodeJS.ProcessEnv = process.env): EntornoLlm
     case "fake":
       return { modo: "fake" };
     case "fallback":
-      return { modo: "fallback", cadena: ordenDeRespaldo(e.LLM_FALLBACK_ORDEN).flatMap((p) => conexiones(p, e)), timeoutMs: e.LLM_TIMEOUT_MS };
+      return { modo: "fallback", cadena: ordenDeRespaldo(e.LLM_FALLBACK_ORDEN).flatMap((p) => conexiones(p, e)), timeoutMs: e.LLM_TIMEOUT_MS, esfuerzoGptOss: e.LLM_GPT_OSS_ESFUERZO ?? "low" };
   }
 }
 

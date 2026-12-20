@@ -4,6 +4,7 @@ import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { cn } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useAsistente } from "../hooks/useAsistente";
+import { TarjetaDePropuesta } from "./TarjetaDePropuesta";
 import { MAX_MENSAJE_ASISTENTE } from "../types";
 
 const EJEMPLOS: Record<string, string> = {
@@ -28,7 +29,7 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
   const fin = useRef<HTMLDivElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   // En el celular el panel tapa la pantalla: al llevarte a otra, se cierra para que la veas.
-  const { mensajes, enviar, nuevaConversacion, pensando } = useAsistente(
+  const { mensajes, enviar, nuevaConversacion, pensando, confirmarPropuesta, cancelarPropuesta, resolviendoPropuesta } = useAsistente(
     () => {
       if (window.matchMedia("(max-width: 767px)").matches) onCerrar();
     },
@@ -93,14 +94,21 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
           </p>
         )}
         {mensajes.map((m) => (
-          <div key={m.id} className={cn("flex", m.autor === "usuario" ? "justify-end" : "justify-start")}>
-            <div
-              data-asistente={m.autor === "usuario" ? "mensaje-propio" : m.error ? "error" : "mensaje"}
-              className={cn("max-w-[85%] whitespace-pre-wrap rounded-md px-3 py-2 text-[13.5px] leading-snug", m.autor === "usuario" ? "text-white" : m.error ? "border" : "bg-muted")}
-              style={m.autor === "usuario" ? { background: "var(--brand)" } : m.error ? { borderColor: "var(--danger)", color: "var(--danger)", background: "var(--danger-soft)" } : undefined}
-            >
-              {m.texto}
+          <div key={m.id} className="space-y-2">
+            <div className={cn("flex", m.autor === "usuario" ? "justify-end" : "justify-start")}>
+              <div
+                data-asistente={m.autor === "usuario" ? "mensaje-propio" : m.error ? "error" : "mensaje"}
+                className={cn("max-w-[85%] whitespace-pre-wrap rounded-md px-3 py-2 text-[13.5px] leading-snug", m.autor === "usuario" ? "text-white" : m.error ? "border" : "bg-muted")}
+                style={m.autor === "usuario" ? { background: "var(--brand)" } : m.error ? { borderColor: "var(--danger)", color: "var(--danger)", background: "var(--danger-soft)" } : undefined}
+              >
+                {m.texto}
+              </div>
             </div>
+            {m.propuesta && (
+              <div className="flex justify-start">
+                <TarjetaDePropuesta propuesta={m.propuesta} ocupada={resolviendoPropuesta} onConfirmar={() => confirmarPropuesta(m.propuesta!.id)} onCancelar={() => cancelarPropuesta(m.propuesta!.id)} />
+              </div>
+            )}
           </div>
         ))}
         {pensando && (

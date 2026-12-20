@@ -39,17 +39,23 @@ export function leerComando(texto: string | undefined): { comando: string; argum
 }
 
 // Datos de los botones (la doc: 1 a 64 bytes). "c:<id del código>:si|no" confirma o cancela la conexión; "r:<rol>" elige el rol.
-export type BotonDelBot = { tipo: "conectar"; codigoId: string; acepta: boolean } | { tipo: "rol"; rol: Rol } | { tipo: "observacion"; id: string } | { tipo: "aviso"; accion: AccionDeBotonDeAviso; envioId: string };
+export type BotonDelBot = { tipo: "conectar"; codigoId: string; acepta: boolean } | { tipo: "rol"; rol: Rol } | { tipo: "observacion"; id: string } | { tipo: "aviso"; accion: AccionDeBotonDeAviso; envioId: string }
+  // «p:<id de la propuesta>:si|no»: confirma o cancela una acción que propuso el asistente.
+  | { tipo: "accion"; id: string; acepta: boolean };
 
 const ROLES: Rol[] = ["admin", "secretario", "profesor", "padre"];
 
 export const datosDeConectar = (codigoId: string, acepta: boolean) => `c:${codigoId}:${acepta ? "si" : "no"}`;
 export const datosDeRol = (rol: Rol) => `r:${rol}`;
+// El id de una propuesta es un UUID sin guiones (32): «p:» + id + «:si» entra de sobra en los 64 bytes.
+export const datosDeAccion = (id: string, acepta: boolean) => `p:${id}:${acepta ? "si" : "no"}`;
 
 export function leerBoton(datos: string | undefined): BotonDelBot | null {
   if (!datos) return null;
   const c = /^c:([A-Za-z0-9-]{1,40}):(si|no)$/.exec(datos);
   if (c) return { tipo: "conectar", codigoId: c[1], acepta: c[2] === "si" };
+  const p = /^p:([A-Za-z0-9]{1,40}):(si|no)$/.exec(datos);
+  if (p) return { tipo: "accion", id: p[1], acepta: p[2] === "si" };
   const o = /^ob:([A-Za-z0-9_-]{1,60})$/.exec(datos);
   if (o) return { tipo: "observacion", id: o[1] };
   const av = leerBotonDeAviso(datos);

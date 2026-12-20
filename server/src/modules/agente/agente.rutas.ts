@@ -70,7 +70,18 @@ export function rutaDeDestino(rol: Rol, clave: string): string | null {
 export const rutaDeLegajo = (alumnoId: string): string => `/alumnos/${encodeURIComponent(alumnoId)}`;
 
 // `observaciones` es solo de Telegram: el servidor la convierte en botones «Ver observación» (el texto no pasa por el modelo).
+// `propuesta` es una acción que el asistente propone y la persona confirma con un botón (módulo acciones/): el servidor arma el resumen
+// y el modelo nunca lo ve ni la ejecuta; si conviven con otras acciones, la propuesta tiene prioridad.
 export type AccionDelAgente =
   | { type: "navigate"; path: string }
+  | { type: "propuesta"; id: string; tipo: string; resumen: string; venceEn: string }
   | { type: "tutorial"; id: string }
+  // Abrir el formulario de crear cuenta de una ficha de «Sin cuenta» (solo administración, solo web): la contraseña no pasa por el chat.
+  | { type: "crear_cuenta"; clave: string }
   | { type: "observaciones"; items: { id: string; etiqueta: string }[] };
+
+// La acción que viaja al cliente de una respuesta: la propuesta si hay una; si no, la última.
+export function accionFinal(acciones: AccionDelAgente[]): AccionDelAgente[] {
+  const propuesta = [...acciones].reverse().find((a) => a.type === "propuesta");
+  return propuesta ? [propuesta] : acciones.slice(-1);
+}

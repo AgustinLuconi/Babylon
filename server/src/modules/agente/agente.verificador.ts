@@ -43,7 +43,8 @@ export function datosEnTexto(texto: string): DatoEncontrado[] {
   for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})\\b`, "g"))) {
     datos.push({ tipo: "fecha", valor: `${dosDigitos(m[1]!)}/${dosDigitos(MESES.indexOf(m[2]!) + 1)}` });
   }
-  for (const m of t.matchAll(/\baula (\w+)/g)) datos.push({ tipo: "aula", valor: m[1]! });
+  // «aula asignada», «aula correspondiente»…: una palabra suelta que no nombra ningún aula no es un dato.
+  for (const m of t.matchAll(/\baula (\w+)/g)) if (!/^(asignad|indicad|correspondient|disponible|habitual|fij|nuev|anterior|actual|propi|que|de|del|en|para|y|o|no|a)/.test(m[1]!)) datos.push({ tipo: "aula", valor: m[1]! });
   for (const m of t.matchAll(new RegExp(`\\b(\\d+|${Object.keys(NUMEROS).join("|")}) (?:\\w+ )?(${COSAS_CONTABLES})\\b`, "g"))) {
     const n = /^\d+$/.test(m[1]!) ? Number(m[1]) : NUMEROS[m[1]!]!;
     datos.push({ tipo: "cantidad", valor: String(n) });

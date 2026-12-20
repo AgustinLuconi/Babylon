@@ -74,6 +74,8 @@ export async function limpiarMundo(prisma: PrismaClient): Promise<void> {
   // Los niveles que crean las baterías de niveles (después de los cursos que los usan). Sin mirar mayúsculas: las pruebas
   // renombran un nivel a "PRUEBAAV …" para probar que el nombre se compara sin mirarlas.
   await prisma.nivel.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { nombre: { startsWith: "Pruebaav", mode: "insensitive" } }] } });
+  // Propuestas del asistente de las cuentas de prueba (no tienen FK a la cuenta).
+  await prisma.propuestaDeAccion.deleteMany({ where: { usuarioId: { startsWith: P } } });
   await prisma.mensaje.deleteMany({ where: { chat: { padreId: { in: padreIds } } } });
   await prisma.chat.deleteMany({ where: { padreId: { in: padreIds } } });
   await prisma.padre.deleteMany({ where: { id: { in: padreIds } } });

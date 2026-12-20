@@ -8,7 +8,7 @@
 
 // El vocabulario cerrado de áreas. Una etiqueta que no esté acá es un error (lo controla la prueba pura).
 export const AREAS = [
-  "agente", "alumnos", "asistencia", "automatizaciones", "calificaciones", "cambios-en-vivo", "chats", "ciclos", "configuracion",
+  "acciones", "agente", "alumnos", "asistencia", "automatizaciones", "calificaciones", "cambios-en-vivo", "chats", "ciclos", "configuracion",
   "cuotas", "cursos", "documentos", "niveles", "notificaciones", "observaciones", "padres", "profesores", "reportes",
   "usuarios", "sesiones", "whatsapp", "tiempo-real", "version", "menu", "formularios", "validacion", "filtros", "rutas", "tutoriales",
   "telegram",
@@ -16,7 +16,7 @@ export const AREAS = [
 
 // Carpeta de módulo del servidor → áreas que activa.
 export const AREAS_DE_MODULO = {
-  agente: ["agente"], alumnos: ["alumnos"], asistencia: ["asistencia"], automatizaciones: ["automatizaciones"], calificaciones: ["calificaciones"],
+  acciones: ["acciones", "agente", "telegram", "chats"], agente: ["agente"], alumnos: ["alumnos"], asistencia: ["asistencia"], automatizaciones: ["automatizaciones"], calificaciones: ["calificaciones"],
   cambios: ["cambios-en-vivo"], chats: ["chats"], ciclos: ["ciclos"], configuraciones: ["configuracion"], cuotas: ["cuotas"],
   cursos: ["cursos"], documentos: ["documentos"], niveles: ["niveles"], notificaciones: ["notificaciones"],
   observaciones: ["observaciones"], padres: ["padres"], profesores: ["profesores"], reportes: ["reportes"],

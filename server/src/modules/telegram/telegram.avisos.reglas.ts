@@ -114,19 +114,19 @@ export const RUTA_DEL_AVISO: Record<TipoDeAviso, string> = {
 };
 
 // ── Botones fijos bajo el aviso (lectura) ───────────────────────────────────────────────────────────────────────────────
-export const datosDeBotonDeAviso = (accion: AccionDeBotonDeAviso, envioId: string) => `b:${{ notas: "n", deuda: "d", faltas: "f", observacion: "o", silenciar: "s" }[accion]}:${envioId}`;
-const ACCION_DE_LETRA: Record<string, AccionDeBotonDeAviso> = { n: "notas", d: "deuda", f: "faltas", o: "observacion", s: "silenciar" };
+export const datosDeBotonDeAviso = (accion: AccionDeBotonDeAviso, envioId: string) => `b:${{ notas: "n", deuda: "d", faltas: "f", observacion: "o", silenciar: "s", pague: "y", motivo: "m" }[accion]}:${envioId}`;
+const ACCION_DE_LETRA: Record<string, AccionDeBotonDeAviso> = { n: "notas", d: "deuda", f: "faltas", o: "observacion", s: "silenciar", y: "pague", m: "motivo" };
 // callback_data: 1 a 64 bytes. Un id de envío es un UUID (36).
 export function leerBotonDeAviso(datos: string): { accion: AccionDeBotonDeAviso; envioId: string } | null {
-  const m = /^b:([ndfos]):([A-Za-z0-9-]{1,40})$/.exec(datos);
+  const m = /^b:([ndfosym]):([A-Za-z0-9-]{1,40})$/.exec(datos);
   return m ? { accion: ACCION_DE_LETRA[m[1]], envioId: m[2] } : null;
 }
 
 const ETIQUETA_DEL_BOTON: Record<TipoDeAviso, string> = { notas: "Ver notas", deuda: "Ver detalle", faltas: "Ver faltas", observaciones: "Ver observación" };
 const ACCION_DEL_TIPO: Record<TipoDeAviso, AccionDeBotonDeAviso> = { notas: "notas", deuda: "deuda", faltas: "faltas", observaciones: "observacion" };
 
-// Un botón de lectura por aviso (con el nombre del alumno si el mensaje junta a más de uno o a más de un aviso), «Silenciar este tipo»
-// y, si hay dirección pública, «Ver en la app».
+// Un botón de lectura por aviso (con el nombre del alumno si el mensaje junta a más de uno o a más de un aviso), en deuda «Ya pagué» y
+// en faltas «Avisar el motivo» (uno por aviso, después de los de lectura), «Silenciar este tipo» y, si hay dirección pública, «Ver en la app».
 export function botonesDelAviso(tipo: TipoDeAviso, avisos: { envioId: string; alumno: string; propio: boolean; fecha?: string }[], urlApp?: string): Boton[][] {
   const varios = avisos.length > 1;
   const filas = avisos.map((a) => {
@@ -134,6 +134,11 @@ export function botonesDelAviso(tipo: TipoDeAviso, avisos: { envioId: string; al
     const de = varios && !a.propio ? ` de ${a.alumno}` : "";
     return [{ texto: `${ETIQUETA_DEL_BOTON[tipo]}${fecha}${de}`.slice(0, 60), datos: datosDeBotonDeAviso(ACCION_DEL_TIPO[tipo], a.envioId) }];
   });
+  const accionDelTipo = tipo === "deuda" ? ("pague" as const) : tipo === "faltas" ? ("motivo" as const) : null;
+  if (accionDelTipo) {
+    const etiqueta = accionDelTipo === "pague" ? "Ya pagué" : "Avisar el motivo";
+    for (const a of avisos) filas.push([{ texto: `${etiqueta}${varios && !a.propio ? ` de ${a.alumno}` : ""}`.slice(0, 60), datos: datosDeBotonDeAviso(accionDelTipo, a.envioId) }]);
+  }
   filas.push([{ texto: "Silenciar este tipo", datos: datosDeBotonDeAviso("silenciar", avisos[0].envioId) }]);
   return urlApp ? [...filas, [{ texto: "Ver en la app", url: urlApp }]] : filas;
 }
@@ -168,3 +173,15 @@ export function textoDeObservacion(o: { fecha: Date; categoria: string; autor: s
 
 export const textoDeSilenciado = (etiqueta: string) => `Listo: no te mando más avisos de «${etiqueta}». Podés volver a activarlos en Mi cuenta → Telegram, en la app.`;
 export const dd_mm_de = dd_mm;
+
+// ── Los dos mensajes al instituto que arman los botones (la persona los ve enteros antes de confirmar) ───────────────────
+// «Ya pagué»: texto fijo del servidor. Los meses son los de las cuotas vencidas de hoy; si ya no hay vencidas, sin meses.
+export function textoDeYaPague(d: { alumno: string; propio: boolean; meses: string[] }): string {
+  const meses = d.meses.length > 0 ? ` de ${enumerar(d.meses)}` : "";
+  const cuotas = d.propio ? `mis cuotas${meses}` : d.meses.length > 0 ? `las cuotas${meses} de ${d.alumno}` : `las cuotas de ${d.alumno}`;
+  return `Aviso que ya pagué ${cuotas}. Si no las ven acreditadas, avísenme.`;
+}
+
+// «Avisar el motivo»: lo que escribió (o dijo) la persona va tal cual, detrás de un encabezado fijo. No justifica la falta: eso lo decide el profesor.
+export const textoDeMotivo = (d: { alumno: string; propio: boolean }, motivo: string): string => `${d.propio ? "Motivo de mis faltas" : `Motivo de las faltas de ${d.alumno}`}: ${motivo}`;
+export const preguntaDelMotivo = (d: { alumno: string; propio: boolean }): string => `Escribime (o mandame un audio con) el motivo de ${d.propio ? "tus faltas" : `las faltas de ${d.alumno}`}.`;

@@ -66,6 +66,8 @@ const LECTURAS: LecturasDelAgente = {
     { fecha: new Date(Date.UTC(2026, 10, 12)), estado: "tarde", justificada: false },
   ],
   evaluacionesPublicadas: async () => [{ nombre: "Unit 4 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 11, 15)) }],
+  evaluacionesDelCurso: async () => [],
+  notasDeEvaluacion: async () => [],
   notas: async () => [
     { evaluacion: "Unit 3 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 10, 10)), nota: "8" },
     { evaluacion: "Unit 2 test", tipo: "examen", fecha: new Date(Date.UTC(2026, 9, 10)), nota: "7" },
@@ -111,7 +113,8 @@ class Medidor implements LlmClient {
     this.nombre = interno.nombre;
   }
   async chat(m: MensajeLlm[], h: HerramientaLlm[], o?: OpcionesChat): Promise<RespuestaLlm> {
-    if (o?.herramientaObligatoria) this.obligadas++;
+    // La indicación de consultar una herramienta es el último mensaje del pedido que la sigue.
+    if (m.at(-1)?.rol === "sistema" && (m.at(-1) as { texto?: string }).texto?.startsWith("Todavía no consultaste")) this.obligadas++;
     const r = await this.interno.chat(m, h, o);
     if (r.llamadas.length === 0) this.ultimoTexto = r.texto ?? "";
     this.llamadas++;
@@ -181,7 +184,7 @@ function opcion(nombre: string): string | undefined {
         descartadas += repo.descartes.length;
         obligadas += medidor.obligadas;
         for (const d of repo.descartes) console.log(`   ↳ DESCARTADA: ${d.replace(/\s+/g, " ").slice(0, 150)}`);
-        if (medidor.obligadas) console.log(`   ↳ se le exigió una herramienta`);
+        if (medidor.obligadas) console.log(`   ↳ se le indicó consultar una herramienta`);
         console.log(`${`[${conv.quien.rol}] ${pregunta}`.slice(0, 37).padEnd(38)}${String(medidor.llamadas).padStart(7)}  ${String(medidor.entrada).padStart(7)}  ${String(medidor.salida).padStart(6)}  ${String(total).padStart(5)}  ${respuesta.slice(0, 70)}`);
         // ~1.500 tokens por pregunta contra 8.000 por minuto de cada modelo de Groq.
         await esperar(Number(opcion("pausa") ?? 12000));
@@ -190,7 +193,7 @@ function opcion(nombre: string): string | undefined {
     const conDatos = filas.filter((t) => t > 0);
     const promedio = conDatos.length ? Math.round(conDatos.reduce((a, b) => a + b, 0) / conDatos.length) : 0;
     const max = Math.max(0, ...conDatos);
-    console.log(`${descartadas} respuesta(s) descartada(s) por datos inventados en ${preguntas} preguntas; ${obligadas} vez/veces se exigió una herramienta`);
+    console.log(`${descartadas} respuesta(s) descartada(s) por datos inventados en ${preguntas} preguntas; ${obligadas} vez/veces se le indicó consultar una herramienta`);
     console.log(`promedio ${promedio} tokens por pregunta, la más cara ${max}` + (promedio ? `; con 8.000 tokens/min: ~${Math.floor(8000 / promedio)} preguntas por minuto (en el peor caso ~${Math.floor(8000 / max)})` : ""));
   }
 })().catch((e) => {

@@ -4,7 +4,7 @@ import type { ProfesorService } from "../profesores/profesor.service";
 import type { ObservacionService } from "../observaciones/observacion.service";
 import type { Boton } from "../telegram/telegram.api";
 import type { AsistenteDeTelegram, RespuestaParaTelegram } from "../telegram/telegram.asistente";
-import { formatearFecha } from "./agente.formato";
+import { formatearFecha, textoPlanoParaTelegram } from "./agente.formato";
 import { CATEGORIAS, etiquetaDeAutor } from "./agente.herramientas.catalogo";
 import type { AgenteService, QuienPregunta } from "./agente.service";
 
@@ -58,7 +58,9 @@ export class AsistenteParaTelegram implements AsistenteDeTelegram {
     // El servidor arma los botones; el modelo nunca ve ni elige los ids.
     const botones: Boton[][] = [];
     for (const a of r.acciones) if (a.type === "observaciones") for (const i of a.items) botones.push([{ texto: i.etiqueta, datos: `ob:${i.id}` }]);
-    return { texto: r.respuesta, botones };
+    // Lo que el asistente propone hacer sale aparte (con Confirmar / Cancelar): el texto del modelo no lo reemplaza.
+    const propuestas = r.acciones.flatMap((a) => (a.type === "propuesta" ? [{ id: a.id, resumen: a.resumen }] : []));
+    return { texto: textoPlanoParaTelegram(r.respuesta), botones, ...(propuestas.length > 0 ? { propuestas } : {}) };
   }
 
   async nuevaConversacion(usuarioId: string, rol: Rol): Promise<void> {

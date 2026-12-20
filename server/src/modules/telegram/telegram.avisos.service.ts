@@ -10,7 +10,7 @@ import type { ClienteTelegram } from "./telegram.api";
 import type { FranjaHoraria } from "../whatsapp/whatsapp.entity";
 import type { AjustesDeAvisosInput } from "./telegram.ajustes.schema";
 import type { Rol } from "../../core/ports";
-import { ETIQUETA_DE_AVISO, TIPO_DE_REGLA, TIPOS_DE_AVISO, type AccionDeBotonDeAviso, type BotonesDeAvisos, type EnvioTelegram, type TipoDeAviso } from "./telegram.avisos.entity";
+import { ETIQUETA_DE_AVISO, TIPO_DE_REGLA, TIPOS_DE_AVISO, type AccionDeBotonDeAviso, type BotonesDeAvisos, type DatosParaAccionDeAviso, type EnvioTelegram, type TipoDeAviso } from "./telegram.avisos.entity";
 import type { AvisosTelegramRepository } from "./telegram.avisos.repository";
 import {
   avisoRepetido,
@@ -306,7 +306,9 @@ export class AvisosTelegramService implements BotonesDeAvisos {
     if (!destino || destino.usuarioId !== usuarioId) return null;
     const conexion = await this.destinos.conexionDe(usuarioId);
     if (!conexion || !conexion.cuentaActiva || !conexion.esResponsable) return null;
-    const coincide: Record<AccionDeBotonDeAviso, TipoDeAviso | null> = { notas: "notas", deuda: "deuda", faltas: "faltas", observacion: "observaciones", silenciar: null };
+    const coincide: Record<AccionDeBotonDeAviso, TipoDeAviso | null> = { notas: "notas", deuda: "deuda", faltas: "faltas", observacion: "observaciones", silenciar: null, pague: "deuda", motivo: "faltas" };
+    // «Ya pagué» y «Avisar el motivo» no leen nada: los resuelve `datosParaAccion`.
+    if (accion === "pague" || accion === "motivo") return null;
     if (coincide[accion] !== null && coincide[accion] !== envio.tipo) return null;
     if (accion === "silenciar") {
       await this.fijarPreferencia(usuarioId, envio.tipo, false);
@@ -327,6 +329,20 @@ export class AvisosTelegramService implements BotonesDeAvisos {
     const obsId = observacionDeLaClave(envio.clave);
     const obs = obsId ? await this.destinos.observacionDe(obsId) : null;
     return obs && obs.alumnoId === envio.alumnoId ? textoDeObservacion(obs) : null;
+  }
+
+  // «Ya pagué» (deuda) y «Avisar el motivo» (faltas): las mismas comprobaciones que los botones de lectura, y los datos de hoy.
+  async datosParaAccion(usuarioId: string, rol: Rol, accion: "pague" | "motivo", envioId: string): Promise<DatosParaAccionDeAviso | null> {
+    if (rol !== "padre") return null;
+    const envio = await this.repo.envioPorId(envioId);
+    if (!envio || envio.usuarioId !== usuarioId || envio.estado !== "enviado") return null;
+    if (envio.tipo !== (accion === "pague" ? "deuda" : "faltas")) return null;
+    const destino = await this.destinos.destinoDe(envio.alumnoId, null);
+    if (!destino || destino.usuarioId !== usuarioId) return null;
+    const conexion = await this.destinos.conexionDe(usuarioId);
+    if (!conexion || !conexion.cuentaActiva || !conexion.esResponsable) return null;
+    const meses = accion === "pague" ? nombresDeMeses(await this.destinos.mesesVencidos(envio.alumnoId)) : [];
+    return { alumno: destino.alumno, propio: destino.propio, meses };
   }
 
   limpiar(ahora: Date = new Date()): Promise<number> {

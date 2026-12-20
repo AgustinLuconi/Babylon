@@ -1,4 +1,4 @@
-import type { EntornoLlm } from "./agente.entorno";
+import type { EntornoLlm, EsfuerzoDeRazonamiento } from "./agente.entorno";
 import type { LlmClient } from "./agente.llm";
 import { FallbackLlmClient } from "./agente.llm.fallback";
 import { FakeLlmClient } from "./agente.llm.falso";
@@ -22,7 +22,7 @@ export const MAX_TOKENS_MINIMO_OPENROUTER = 2000;
 export const MAX_TOKENS_MINIMO_GPT_OSS = 1000;
 
 // Lo propio de cada proveedor que no cambia entre pedidos: un solo lugar para el sistema y para el script de modelos.
-export function opcionesDeProveedor(proveedor: string, modelo = ""): {
+export function opcionesDeProveedor(proveedor: string, modelo = "", esfuerzoGptOss: EsfuerzoDeRazonamiento = "low"): {
   cuerpoExtra?: Record<string, unknown>;
   extraEnLlamadasAjenas?: Record<string, unknown>;
   maxTokensMinimo?: number;
@@ -31,7 +31,11 @@ export function opcionesDeProveedor(proveedor: string, modelo = ""): {
   if (proveedor === "openrouter") return { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER };
   // Gemini 3.x: `temperature` en desuso (la API lo ignora y lo rechazará en próximas generaciones).
   if (proveedor === "gemini") return { extraEnLlamadasAjenas: RELLENO_FIRMA_GEMINI, sinTemperatura: true };
-  if (/(^|\/)gpt-oss/.test(modelo)) return { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS };
+  if (/(^|\/)gpt-oss/.test(modelo)) {
+    // Solo Groq documenta estos dos campos para gpt-oss 20B/120B: poco razonamiento y sin devolverlo (no se usa) = respuestas más rápidas.
+    const groq = proveedor === "groq" ? { cuerpoExtra: { reasoning_effort: esfuerzoGptOss, include_reasoning: false } } : {};
+    return { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS, ...groq };
+  }
   return {};
 }
 
@@ -61,7 +65,7 @@ function clienteSegun(e: EntornoLlm): LlmClient | null {
               apiKey: c.apiKey,
               model: c.model,
               timeoutMs: e.timeoutMs,
-              ...opcionesDeProveedor(c.proveedor, c.model),
+              ...opcionesDeProveedor(c.proveedor, c.model, e.esfuerzoGptOss),
             }),
         ),
         {

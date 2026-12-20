@@ -1,8 +1,11 @@
 import { AuthorizationError } from "../../core/errors";
 import { inicioDeHoyUtc } from "../../core/fechas";
 import { asignarClaves, type AlumnoConClave, type ContextoDelAgente } from "./agente.contexto";
-import { DIAS, MESES, formatearFecha, formatearMonto, normalizar } from "./agente.formato";
+import { DIAS, MESES, cursosParecidos, formatearFecha, formatearMonto, normalizar, parecido } from "./agente.formato";
 import { HERRAMIENTAS_DE_NAVEGACION } from "./agente.herramientas.navegacion";
+import { HERRAMIENTAS_DE_ACCIONES } from "./agente.herramientas.acciones";
+import { HERRAMIENTAS_DE_ACCIONES_DEL_PROFESOR } from "./agente.herramientas.acciones.profesor";
+import { abrirCrearCuenta, HERRAMIENTAS_DE_ACCIONES_DEL_INSTITUTO } from "./agente.herramientas.acciones.instituto";
 import { HERRAMIENTAS_DEL_EQUIPO } from "./agente.herramientas.equipo";
 import type { AlumnoParaAgente, Herramienta, LecturasDelAgente } from "./agente.herramientas";
 
@@ -109,6 +112,33 @@ const horarioDelAlumno: Herramienta = {
   },
 };
 
+// Los alumnos que esta cuenta puede buscar: todos (administración, secretaría) o los de sus cursos (profesor).
+async function alumnosQueVe(ctx: ContextoDelAgente, lecturas: LecturasDelAgente) {
+  const todos = await lecturas.alumnos();
+  if (ctx.rol !== "profesor") return todos;
+  const suyos = new Set(ctx.profesorId ? (await lecturas.cursosDelProfesor(ctx.profesorId)).map((c) => c.id) : []);
+  return todos.filter((a) => a.cursoId && suyos.has(a.cursoId));
+}
+
+// Los hasta 3 alumnos más parecidos: cada palabra buscada tiene que parecerse a alguna palabra del nombre o del apellido. Primero los
+// activos y los de menor distancia total.
+function cercanosA<T extends { nombre: string; apellido: string; estado: string }>(palabras: string[], alumnos: T[]): T[] {
+  const puntuados: { a: T; d: number }[] = [];
+  for (const a of alumnos) {
+    const suyas = normalizar(`${a.nombre} ${a.apellido}`).split(/\s+/).filter(Boolean);
+    let total = 0;
+    let todas = true;
+    for (const p of palabras) {
+      const ds = suyas.map((s) => parecido(p, s)).filter((d): d is number => d !== null);
+      if (ds.length === 0) { todas = false; break; }
+      total += Math.min(...ds);
+    }
+    if (todas) puntuados.push({ a, d: total });
+  }
+  puntuados.sort((x, y) => Number(y.a.estado === "activo") - Number(x.a.estado === "activo") || x.d - y.d);
+  return puntuados.slice(0, 3).map((x) => x.a);
+}
+
 const buscarAlumno: Herramienta = {
   nombre: "buscar_alumno",
   descripcion: "Busca alumnos por nombre o apellido (hasta 5). Devuelve la clave para usar en las otras herramientas. Un profesor busca solo entre los alumnos de sus cursos.",
@@ -133,7 +163,38 @@ const buscarAlumno: Herramienta = {
       coinciden = todos.filter((a) => a.cursoId && suyos.has(a.cursoId));
       if (coinciden.length === 0 && todos.length > 0) return { datos: { encontrados: [], decir: "Ese alumno no es de tus cursos." } };
     }
-    if (coinciden.length === 0) return { datos: { encontrados: [], decir: "No encontré un alumno con ese nombre." } };
+    if (coinciden.length === 0) {
+      // Sin coincidencia exacta: un nombre mal oído o mal escrito («tomar» por «Tomás») se busca entre los alumnos que esta cuenta puede ver
+      // (nunca fuera de ellos), y el asistente lo confirma antes de usarlo.
+      if (todos.length === 0) {
+        const permitidos = await alumnosQueVe(ctx, lecturas);
+        const cercanos = cercanosA(palabras, permitidos);
+        if (cercanos.length > 0) {
+          const alumnos = asignarClaves(ctx.alumnos, cercanos);
+          const nombres = cercanos.map((a) => `${alumnos.find((c) => c.id === a.id)!.nombreDePila} ${a.apellido.trim().charAt(0)}.`);
+          return {
+            alumnos,
+            datos: {
+              aproximado: true,
+              encontrados: cercanos.map((a, i) => ({ alumno: alumnos.find((c) => c.id === a.id)!.clave, nombre: nombres[i] })),
+              decir: `¿Te referís a ${nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} o ${nombres.at(-1)}`}?`,
+            },
+          };
+        }
+      }
+      // Tampoco es un alumno: si el texto se parece a un curso o nivel que esta cuenta ve, se pregunta por el curso en vez de decir que no
+      // hay un alumno (la persona puede haber preguntado por un examen o una clase, no por alguien).
+      if (todos.length === 0) {
+        const cursos = ctx.rol === "profesor" ? (ctx.profesorId ? await lecturas.cursosDelProfesor(ctx.profesorId) : []) : await lecturas.cursosDelCicloActivo();
+        const parecidos = cursosParecidos(palabras, cursos);
+        if (parecidos.length > 0) {
+          const nombres = parecidos.map((c) => c.nombre);
+          const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(", ")} o ${nombres.at(-1)}`;
+          return { datos: { encontrados: [], cursos: nombres, decir: `¿Te referís al curso ${lista}? ¿Qué querés saber?` } };
+        }
+      }
+      return { datos: { encontrados: [], decir: "No encontré un alumno con ese nombre." } };
+    }
     // Primero los activos; el resto, por nombre.
     coinciden.sort((a, b) => Number(b.estado === "activo") - Number(a.estado === "activo") || `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`));
     const elegidos = coinciden.slice(0, 5);
@@ -372,6 +433,7 @@ const consultarAlumno: Herramienta = {
   roles: ["admin", "secretario", "profesor"],
   canales: ["web", "telegram"],
   conAlumno: true,
+  aceptaNombre: true,
   parametros: { temas: { type: "string", description: "Ej.: cuotas,notas,observaciones" } },
   validar(args) {
     const lista = String(args.temas ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
@@ -412,4 +474,8 @@ export const HERRAMIENTAS: Herramienta[] = [
   calendario,
   ...HERRAMIENTAS_DEL_EQUIPO,
   ...HERRAMIENTAS_DE_NAVEGACION,
+  ...HERRAMIENTAS_DE_ACCIONES,
+  ...HERRAMIENTAS_DE_ACCIONES_DEL_PROFESOR,
+  ...HERRAMIENTAS_DE_ACCIONES_DEL_INSTITUTO,
+  abrirCrearCuenta,
 ];

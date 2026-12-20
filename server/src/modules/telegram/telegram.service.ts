@@ -6,11 +6,15 @@ import type { EventosCambios } from "../cambios/cambio.eventos";
 import type { ActualizacionTelegram, Boton, BotonPulsado, ClienteTelegram, MensajeTelegram } from "./telegram.api";
 import type { CuentaDelChat, EstadoTelegram, VinculoTelegram } from "./telegram.entity";
 import type { AsistenteDeTelegram } from "./telegram.asistente";
+import type { AccionesDeTelegram, PropuestaParaTelegram } from "./telegram.acciones";
+import { MAX_BYTES_DE_VOZ, type VozDeTelegram } from "./telegram.voz";
 import type { BotonesDeAvisos } from "./telegram.avisos.entity";
+import { preguntaDelMotivo, textoDeMotivo, textoDeYaPague } from "./telegram.avisos.reglas";
 import type { EventosTelegram, MotivoDesconexion } from "./telegram.eventos";
 import type { TelegramRepository } from "./telegram.repository";
 import {
   bloqueoSegun,
+  datosDeAccion,
   datosDeConectar,
   datosDeRol,
   enlaceDeConexion,
@@ -27,6 +31,8 @@ import {
 const DIA = 86_400_000;
 // Una consulta al asistente es corta; más que esto casi seguro es otra cosa pegada.
 const MAX_LARGO_DE_PREGUNTA = 600;
+// «Avisar el motivo»: el bot espera el motivo (escrito o hablado) este tiempo; un comando lo cancela.
+const ESPERA_DEL_MOTIVO_MS = 10 * 60_000;
 
 // Textos del bot. Ninguno lleva datos de alumnos.
 export const TEXTOS = {
@@ -44,9 +50,14 @@ export const TEXTOS = {
   quePodes: "Desde acá vas a recibir los avisos de Babylon y podés escribirme tus consultas (por ejemplo «¿cuánto debe Tomás?»). Comandos: /nueva para empezar una conversación nueva, /desconectar para desconectar este Telegram.",
   quePodesSinAsistente: "Desde acá vas a recibir los avisos de Babylon. Comandos: /desconectar para desconectar este Telegram.",
   ayuda: "Escribime tu consulta (por ejemplo «¿cuánto debe Tomás?» o «¿cómo le fue en el último examen?»). Comandos: /nueva para empezar una conversación nueva, /rol para elegir con qué rol trabajar, /desconectar para desconectar este Telegram de tu cuenta.",
-  soloTexto: "Por ahora solo entiendo mensajes escritos.",
+  soloTexto: "Solo entiendo texto o notas de voz.",
+  entendi: (texto: string) => `🎤 Entendí: «${texto}»`,
+  audioNoDescargado: "No pude bajar el audio ahora, probá de nuevo o escribime el mensaje.",
   muyLargo: "Tu mensaje es muy largo: escribilo más corto, por favor.",
   nueva: "Listo: empezamos una conversación nueva.",
+  propuestaYaNoSirve: "Esta propuesta ya no sirve (venció, ya se usó o se canceló).",
+  propuestaVencio: "Venció. Si todavía querés hacerlo, pedímelo de nuevo.",
+  esperandoMotivo: "Escribime el motivo (o mandame un audio) cuando quieras: lo espero 10 minutos.",
   observacionNoDisponible: "No pude mostrar esa observación.",
   avisoNoDisponible: "No pude mostrar eso: el aviso ya no corresponde. Probá desde la app de Babylon.",
   sinAsistente: "El asistente no está disponible en este momento.",
@@ -96,9 +107,24 @@ export class TelegramService {
     this.avisos = avisos;
   }
 
+  // Quien entiende las notas de voz; sin él el bot responde que todavía no puede escuchar audios.
+  private voz: VozDeTelegram | null = null;
+  conectarVoz(voz: VozDeTelegram): void {
+    this.voz = voz;
+  }
+
   conectarAsistente(asistente: AsistenteDeTelegram): void {
     this.asistente = asistente;
   }
+
+  // El motor de acciones (propuestas con Confirmar / Cancelar); sin él los botones de acción no hacen nada.
+  private acciones: AccionesDeTelegram | null = null;
+  conectarAcciones(acciones: AccionesDeTelegram): void {
+    this.acciones = acciones;
+  }
+
+  // Chats que están por mandar el motivo de unas faltas («Avisar el motivo»): en memoria, como los límites (un solo servidor).
+  private readonly esperasDeMotivo = new Map<string, { usuarioId: string; rol: Rol; alumno: string; propio: boolean; venceEn: number }>();
 
   // ── Desde la app ────────────────────────────────────────────────────────
   async estado(usuarioId: string): Promise<EstadoTelegram> {
@@ -194,6 +220,8 @@ export class TelegramService {
     if (m.chat.type !== "private" || !m.from || m.from.is_bot) return;
     const chatId = String(m.chat.id);
     const comando = leerComando(m.text);
+    // Un comando (/nueva, /rol…) cancela la espera del motivo.
+    if (comando) this.esperasDeMotivo.delete(chatId);
     if (comando?.comando === "start" && comando.argumento !== "") return this.abrirEnlace(chatId, comando.argumento, ahora);
 
     const v = await this.repo.vinculoDeChat(chatId);
@@ -223,6 +251,12 @@ export class TelegramService {
       await this.responder(chatId, TEXTOS.elegirRol, this.botonesDeRol(cuenta.roles));
       return;
     }
+    // «Avisar el motivo»: lo que llega (texto o voz) NO va al asistente: es el motivo de las faltas y se propone como mensaje al instituto.
+    const espera = this.esperasDeMotivo.get(chatId);
+    if (espera && !comando) {
+      if (espera.venceEn <= ahora.getTime() || espera.usuarioId !== v.usuarioId || espera.rol !== rol) this.esperasDeMotivo.delete(chatId);
+      else return this.recibirMotivo(chatId, v.usuarioId, rol, espera, m, ahora);
+    }
     if (!this.asistente) {
       await this.responder(chatId, TEXTOS.enConstruccion);
       return;
@@ -237,23 +271,115 @@ export class TelegramService {
       await this.responder(chatId, TEXTOS.ayuda);
       return;
     }
-    const texto = m.text?.trim();
-    if (!texto) {
-      await this.responder(chatId, TEXTOS.soloTexto);
-      return;
-    }
-    if (texto.length > MAX_LARGO_DE_PREGUNTA) {
-      await this.responder(chatId, TEXTOS.muyLargo);
-      return;
-    }
+    const texto = await this.leerTexto(m, chatId, v.usuarioId, ahora);
+    if (texto === null) return;
     try {
       const r = await this.asistente.conversar(v.usuarioId, rol, texto, ahora);
       await this.responder(chatId, r.texto, r.botones.length > 0 ? r.botones : undefined);
+      // Lo que el asistente propone hacer sale aparte, con sus botones: nada se hace hasta que la persona confirma.
+      for (const p of r.propuestas ?? []) await this.mostrarPropuesta(chatId, p);
     } catch (error) {
       // Nunca el contenido de la pregunta ni de la respuesta: solo qué falló.
       console.error("[telegram] el asistente falló:", error instanceof Error ? error.name : "error");
       await this.responder(chatId, TEXTOS.sinAsistente);
     }
+  }
+
+  // El texto del mensaje: escrito, o una nota de voz ya transcripta (se muestra «🎤 Entendí: …»). null si ya se le explicó a la persona
+  // por qué no se puede usar (vacío, sin texto, muy largo o el audio no se pudo entender).
+  private async leerTexto(m: MensajeTelegram, chatId: string, usuarioId: string, ahora: Date): Promise<string | null> {
+    let texto = m.text?.trim();
+    if (!texto && m.voice) {
+      const entendido = await this.entenderNotaDeVoz(chatId, usuarioId, m.voice, ahora);
+      if (entendido === null) return null;
+      texto = entendido;
+      await this.responder(chatId, TEXTOS.entendi(texto));
+    }
+    if (!texto) {
+      // Audios de archivo, videomensajes, fotos, stickers…
+      await this.responder(chatId, TEXTOS.soloTexto);
+      return null;
+    }
+    if (texto.length > MAX_LARGO_DE_PREGUNTA) {
+      await this.responder(chatId, TEXTOS.muyLargo);
+      return null;
+    }
+    return texto;
+  }
+
+  // El motivo de las faltas llegó: se arma «Motivo de las faltas de {alumno}: {texto tal cual}» y se propone. No justifica la falta.
+  private async recibirMotivo(chatId: string, usuarioId: string, rol: Rol, espera: { alumno: string; propio: boolean }, m: MensajeTelegram, ahora: Date): Promise<void> {
+    const motivo = await this.leerTexto(m, chatId, usuarioId, ahora);
+    // Si no se pudo leer (muy largo, sin texto), se sigue esperando: la persona puede mandarlo de nuevo.
+    if (motivo === null) return;
+    this.esperasDeMotivo.delete(chatId);
+    await this.proponerMensaje(chatId, usuarioId, rol, textoDeMotivo(espera, motivo));
+  }
+
+  // Propone un mensaje al instituto y lo muestra con los botones; un tope o un error se le explica a la persona.
+  private async proponerMensaje(chatId: string, usuarioId: string, rol: Rol, texto: string): Promise<void> {
+    if (!this.acciones) return void (await this.responder(chatId, TEXTOS.avisoNoDisponible));
+    try {
+      const r = await this.acciones.proponerMensaje(usuarioId, rol, texto);
+      if (r.ok) await this.mostrarPropuesta(chatId, r.propuesta);
+      else await this.responder(chatId, r.texto);
+    } catch (error) {
+      console.error("[telegram] no se pudo preparar la propuesta:", error instanceof Error ? error.name : "error");
+      await this.responder(chatId, TEXTOS.avisoNoDisponible);
+    }
+  }
+
+  // El resumen armado por el servidor con «Confirmar» / «Cancelar»; se anota el mensaje para sacarle los botones si vence.
+  private async mostrarPropuesta(chatId: string, p: PropuestaParaTelegram): Promise<void> {
+    const enviado = await this.cliente.enviarMensaje({
+      chatId,
+      texto: p.resumen,
+      botones: [
+        [
+          { texto: "Confirmar", datos: datosDeAccion(p.id, true) },
+          { texto: "Cancelar", datos: datosDeAccion(p.id, false) },
+        ],
+      ],
+    });
+    if (enviado.ok && enviado.valor.mensajeId !== null) await this.acciones?.anotarMensaje(p.id, enviado.valor.mensajeId);
+  }
+
+  // Las propuestas vencidas con botones en Telegram (cada minuto, desde server.ts): se reemplazan por «Venció…».
+  async cerrarPropuestasVencidas(vencidas: { usuarioId: string; mensajeTelegramId: number; resumen: string }[]): Promise<void> {
+    for (const x of vencidas) {
+      const v = await this.repo.vinculoDeCuenta(x.usuarioId);
+      if (v && !v.bloqueado) await this.cliente.editarMensaje(v.chatId, x.mensajeTelegramId, `${x.resumen}\n\n${TEXTOS.propuestaVencio}`);
+    }
+  }
+
+  // Nota de voz → texto. Los topes se miran con lo que declara Telegram antes de bajar nada y con los bytes reales después. El audio
+  // vive en memoria solo durante esta llamada. Devuelve null si ya se le explicó a la persona qué pasó.
+  private async entenderNotaDeVoz(chatId: string, usuarioId: string, voice: NonNullable<MensajeTelegram["voice"]>, ahora: Date): Promise<string | null> {
+    if (!this.voz) {
+      await this.responder(chatId, "Todavía no puedo escuchar audios. Escribime el mensaje, por favor.");
+      return null;
+    }
+    const permiso = this.voz.admitir(usuarioId, voice.duration, ahora);
+    if (!permiso.ok) {
+      await this.responder(chatId, permiso.mensaje);
+      return null;
+    }
+    if ((voice.file_size ?? 0) > MAX_BYTES_DE_VOZ) {
+      await this.responder(chatId, "Ese audio es muy pesado. Mandame uno más corto o escribime el mensaje.");
+      return null;
+    }
+    const archivo = await this.cliente.descargarArchivo(voice.file_id, MAX_BYTES_DE_VOZ);
+    if (!archivo.ok) {
+      console.warn(`[voz] no se pudo bajar el audio: ${archivo.motivo}`);
+      await this.responder(chatId, TEXTOS.audioNoDescargado);
+      return null;
+    }
+    const r = await this.voz.transcribir(usuarioId, archivo.valor, voice.duration, ahora);
+    if (!r.ok) {
+      await this.responder(chatId, r.mensaje);
+      return null;
+    }
+    return r.texto.length > MAX_LARGO_DE_PREGUNTA ? (await this.responder(chatId, TEXTOS.muyLargo), null) : r.texto;
   }
 
   // "/start <código>": el chat que abre el enlace queda anotado en el código (solo él puede confirmar) y se pide confirmación,
@@ -354,6 +480,35 @@ export class TelegramService {
     if (!cuenta) {
       await this.cliente.responderBoton(b.id);
       return;
+    }
+
+    // Confirmar / Cancelar una propuesta del asistente: el servicio solo la toma si es de esta cuenta, con este rol y desde Telegram,
+    // vigente y sin usar; un botón viejo o reenviado a otra persona responde «ya no sirve» y no hace nada.
+    if (boton.tipo === "accion") {
+      const rolActual = rolEfectivo(v.rolActivo, cuenta.roles);
+      if (!this.acciones || !rolActual) return terminar(TEXTOS.propuestaYaNoSirve);
+      try {
+        // Lo que se mostró se conserva: el resultado se agrega debajo (sin propuesta de esta cuenta, queda solo el resultado).
+        const resumen = await this.acciones.resumenDe(v.usuarioId, boton.id);
+        const conResumen = (t: string) => (resumen ? `${resumen}\n\n${t}` : t);
+        const r = boton.acepta ? await this.acciones.confirmar(v.usuarioId, rolActual, boton.id) : await this.acciones.cancelar(v.usuarioId, rolActual, boton.id);
+        return terminar(conResumen(r.estado === "confirmada" ? `✅ ${r.texto}` : r.texto));
+      } catch (error) {
+        console.error("[telegram] la acción falló:", error instanceof Error ? error.name : "error");
+        return terminar(TEXTOS.avisoNoDisponible);
+      }
+    }
+
+    // «Ya pagué» y «Avisar el motivo» (bajo los avisos de deuda y de faltas): preparan un mensaje al instituto. Mismas comprobaciones que
+    // los botones de lectura; nada se manda hasta que la persona confirma.
+    if (boton.tipo === "aviso" && (boton.accion === "pague" || boton.accion === "motivo")) {
+      await this.cliente.responderBoton(b.id);
+      const rolActual = rolEfectivo(v.rolActivo, cuenta.roles);
+      const datos = this.avisos && rolActual ? await this.avisos.datosParaAccion(v.usuarioId, rolActual, boton.accion, boton.envioId) : null;
+      if (!datos || !rolActual) return void (await this.responder(chatId, TEXTOS.avisoNoDisponible));
+      if (boton.accion === "pague") return this.proponerMensaje(chatId, v.usuarioId, rolActual, textoDeYaPague(datos));
+      this.esperasDeMotivo.set(chatId, { usuarioId: v.usuarioId, rol: rolActual, alumno: datos.alumno, propio: datos.propio, venceEn: ahora.getTime() + ESPERA_DEL_MOTIVO_MS });
+      return void (await this.responder(chatId, preguntaDelMotivo(datos)));
     }
 
     // «Ver observación»: un mensaje nuevo (el de la respuesta queda con sus otros botones). El servidor vuelve a comprobar que el alumno

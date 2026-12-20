@@ -6,6 +6,8 @@ import type { Boton } from "./telegram.api";
 export interface RespuestaParaTelegram {
   texto: string;
   botones: Boton[][];
+  // Lo que el asistente propone hacer (un mensaje al instituto…): cada una sale como mensaje aparte con «Confirmar» / «Cancelar».
+  propuestas?: { id: string; resumen: string }[];
 }
 
 export interface AsistenteDeTelegram {

@@ -13,6 +13,17 @@ import { TelegramService, TEXTOS } from "../src/modules/telegram/telegram.servic
 import { suscribirTelegram } from "../src/modules/telegram/telegram.suscripciones";
 import { datosDeConectar, datosDeRol, hashDelCodigo, VIGENCIA_DEL_CODIGO_MS } from "../src/modules/telegram/telegram.vinculo";
 import type { AsistenteDeTelegram } from "../src/modules/telegram/telegram.asistente";
+import { container } from "../src/container";
+import { PrismaAccionRepository } from "../src/modules/acciones/accion.repository.prisma";
+import { AccionService } from "../src/modules/acciones/accion.service";
+import { AccionesParaTelegram } from "../src/modules/acciones/accion.telegram";
+import { accionMensajeAlInstituto, RegistroDeAcciones } from "../src/modules/acciones/accion.tipos";
+import { PrismaChatRepository } from "../src/modules/chats/chat.repository.prisma";
+import { ChatService } from "../src/modules/chats/chat.service";
+import { PrismaPadreRepository } from "../src/modules/padres/padre.repository.prisma";
+import { PrismaUsuarioRepository } from "../src/modules/usuarios/usuario.repository.prisma";
+import type { BotonesDeAvisos } from "../src/modules/telegram/telegram.avisos.entity";
+import { textoDeYaPague } from "../src/modules/telegram/telegram.avisos.reglas";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo } from "./_mundo-avisos";
 
@@ -338,6 +349,117 @@ const conectar = async (usuarioId: string, chat: number) => {
     servicio.conectarAsistente({ ...asistente, conversar: async () => { throw new Error("se cayó"); } });
     await servicio.procesarActualizacion(mensaje(CHAT_A, "hola"));
     ok("si el asistente falla, el chat recibe un aviso corto y no el error", ultimo(CHAT_A)?.texto, TEXTOS.sinAsistente);
+
+    // --- Notas de voz (T4b / V1): transcriptor falso, ningún proveedor real ---
+    servicio.conectarAsistente(asistente);
+    const nota = (chat: number, fileId: string, duracion: number, tamano?: number): ActualizacionTelegram => ({
+      update_id: siguiente++,
+      message: { message_id: siguiente, date: 0, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false, first_name: "Pruebaav" }, voice: { file_id: fileId, duration: duracion, mime_type: "audio/ogg", file_size: tamano } },
+    });
+    const otro = (chat: number, campo: "audio" | "video_note"): ActualizacionTelegram => ({
+      update_id: siguiente++,
+      message: { message_id: siguiente, date: 0, chat: { id: chat, type: "private" }, from: { id: chat, is_bot: false, first_name: "Pruebaav" }, [campo]: { file_id: "x" } },
+    });
+    const frases: string[] = [];
+    const transcripciones: { bytes: number; seg: number }[] = [];
+    let respuestaDeVoz: { ok: true; texto: string } | { ok: false; mensaje: string } = { ok: true, texto: "¿Cómo le fue a Tomasav en el Unit 4 test?" };
+    let admitirNo: string | null = null;
+    servicio.conectarVoz({
+      admitir: (_u, seg) => (seg > 60 ? { ok: false, mensaje: "largo" } : admitirNo ? { ok: false, mensaje: admitirNo } : { ok: true }),
+      transcribir: async (_u, audio, seg) => {
+        transcripciones.push({ bytes: audio.length, seg });
+        frases.push("t");
+        return respuestaDeVoz;
+      },
+    });
+    cliente.archivos.set("voz-1", new Uint8Array(2000));
+    const antesDeVoz = llamadas.length;
+    const enviadosAntes = cliente.enviados.length;
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-1", 5, 2000));
+    const nuevos = cliente.enviados.slice(enviadosAntes).filter((m) => m.chatId === String(CHAT_A)).map((m) => m.texto);
+    ok("una nota de voz se baja a memoria y se transcribe una vez", `${cliente.descargados.at(-1)} ${JSON.stringify(transcripciones)}`, `voz-1 ${JSON.stringify([{ bytes: 2000, seg: 5 }])}`);
+    ok("el bot muestra «🎤 Entendí» y después responde por el flujo de texto", `${nuevos[0]} | ${llamadas.at(-1)} | ${nuevos.length}`, `${TEXTOS.entendi("¿Cómo le fue a Tomasav en el Unit 4 test?")} | conversar:true:padre:¿Cómo le fue a Tomasav en el Unit 4 test? | 2`);
+    const desc = cliente.descargados.length;
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-1", 61, 2000));
+    ok("un audio de más de 60 s no se baja ni se transcribe", `${cliente.descargados.length - desc} ${transcripciones.length}`, "0 1");
+    admitirNo = "Hoy ya usaste tus 10 audios. Escribime el mensaje y te contesto igual.";
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-1", 5, 2000));
+    ok("con el tope de la cuenta alcanzado, avisa y no baja nada", `${ultimo(CHAT_A)?.texto} ${cliente.descargados.length - desc}`, `${admitirNo} 0`);
+    admitirNo = null;
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-1", 5, 2_000_000));
+    ok("un audio que declara más de 1 MB no se baja", `${cliente.descargados.length - desc} ${transcripciones.length}`, "0 1");
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-inexistente", 5, 100));
+    ok("si Telegram no entrega el archivo, avisa con un mensaje amable", ultimo(CHAT_A)?.texto, TEXTOS.audioNoDescargado);
+    respuestaDeVoz = { ok: false, mensaje: "No te escuché bien, ¿lo repetís o me lo escribís?" };
+    const llamadasAntes = llamadas.length;
+    await servicio.procesarActualizacion(nota(CHAT_A, "voz-1", 5, 2000));
+    ok("un audio dudoso responde el mensaje amable y no le pregunta nada al asistente", `${ultimo(CHAT_A)?.texto} ${llamadas.length - llamadasAntes}`, `${respuestaDeVoz.mensaje} 0`);
+    await servicio.procesarActualizacion(otro(CHAT_A, "audio"));
+    ok("un archivo de audio responde «Solo entiendo texto o notas de voz»", ultimo(CHAT_A)?.texto, "Solo entiendo texto o notas de voz.");
+    await servicio.procesarActualizacion(otro(CHAT_A, "video_note"));
+    ok("un videomensaje también", ultimo(CHAT_A)?.texto, "Solo entiendo texto o notas de voz.");
+    const transcritasAntes = transcripciones.length;
+    await servicio.procesarActualizacion(nota(CHAT_B, "voz-1", 5, 2000));
+    ok("un chat sin conexión no llega a transcribir nada", `${ultimo(CHAT_B)?.texto} ${transcripciones.length - transcritasAntes}`, `${TEXTOS.sinConectar} 0`);
+    const sinVoz = new TelegramService(new PrismaTelegramRepository(prisma), cliente, uow, { usuarioDelBot: "PruebaBabylonBot" }, tablero, asistente);
+    await sinVoz.procesarActualizacion(nota(CHAT_A, "voz-1", 5, 2000));
+    ok("sin transcriptor configurado dice que todavía no puede escuchar audios", ultimo(CHAT_A)?.texto, "Todavía no puedo escuchar audios. Escribime el mensaje, por favor.");
+
+    // 18. Acciones: «Ya pagué», «Avisar el motivo» y Confirmar / Cancelar (avisos simulados; el motivo no llega al asistente)
+    const usuariosRepo = new PrismaUsuarioRepository(prisma);
+    const chatsSvc = new ChatService(new PrismaChatRepository(prisma), usuariosRepo, new PrismaPadreRepository(prisma), uow, tablero);
+    const accionesSvc = new AccionService(
+      new PrismaAccionRepository(prisma),
+      new RegistroDeAcciones([accionMensajeAlInstituto(chatsSvc, container.padreService)]),
+      usuariosRepo,
+      uow,
+      { registrar: async () => undefined },
+    );
+    servicio.conectarAcciones(new AccionesParaTelegram(accionesSvc, container.padreService));
+    const avisosFalsos: BotonesDeAvisos = {
+      responder: async () => null,
+      datosParaAccion: async (u, rol, _accion, envioId) => (u === m.padre && rol === "padre" && envioId === "envio-1" ? { alumno: "Tomasav", propio: false, meses: ["octubre", "noviembre"] } : null),
+    };
+    servicio.conectarAvisos(avisosFalsos);
+    const mensajesDelInstituto = async () => (await prisma.mensaje.findMany({ where: { chat: { padreId: m.padreId } }, orderBy: { fecha: "asc" } })).map((x) => x.texto);
+    const antesDeAcciones = (await mensajesDelInstituto()).length;
+    const llamadasAntesA = llamadas.length;
+    const textoYaPague = textoDeYaPague({ alumno: "Tomasav", propio: false, meses: ["octubre", "noviembre"] });
+    await servicio.procesarActualizacion(boton(CHAT_A, "b:y:envio-1"));
+    const propuesta = ultimo(CHAT_A);
+    ok("«Ya pagué» muestra la propuesta con el texto fijo y los botones Confirmar / Cancelar", `${propuesta?.texto.includes(textoYaPague)} ${propuesta?.botones?.[0]?.length}`, "true 2");
+    const idPropuesta = (propuesta?.botones?.[0]?.[1]?.datos ?? "").split(":")[1] ?? "";
+    ok("nada se manda hasta confirmar", (await mensajesDelInstituto()).length, antesDeAcciones);
+    await servicio.procesarActualizacion(boton(CHAT_B, `p:${idPropuesta}:si`));
+    ok("un chat ajeno no confirma la propuesta", (await mensajesDelInstituto()).length, antesDeAcciones);
+    await servicio.procesarActualizacion(boton(CHAT_A, `p:${idPropuesta}:si`, 9));
+    ok("Confirmar manda el mensaje al instituto con el texto de la propuesta", (await mensajesDelInstituto()).at(-1), textoYaPague);
+    ok("…y el mensaje del bot queda reemplazado por el resultado", ultimoEditado(CHAT_A)?.texto.includes("\n\n✅"), true);
+    await servicio.procesarActualizacion(boton(CHAT_A, `p:${idPropuesta}:si`, 9));
+    ok("tocar Confirmar otra vez no manda nada más", (await mensajesDelInstituto()).length, antesDeAcciones + 1);
+    await servicio.procesarActualizacion(boton(CHAT_A, "b:y:envio-ajeno"));
+    ok("un aviso que no es de esa cuenta no propone nada", ultimo(CHAT_A)?.texto, TEXTOS.avisoNoDisponible);
+    await servicio.procesarActualizacion(boton(CHAT_A, "b:m:envio-1"));
+    ok("«Avisar el motivo» pregunta el motivo", ultimo(CHAT_A)?.texto.includes("motivo"), true);
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "Estuvo con fiebre"));
+    ok("el motivo no va al asistente y se vuelve una propuesta", `${llamadas.length - llamadasAntesA} ${ultimo(CHAT_A)?.texto.includes("Motivo de las faltas de Tomasav: Estuvo con fiebre")}`, "0 true");
+    const idMotivo = (ultimo(CHAT_A)?.botones?.[0]?.[0]?.datos ?? "").split(":")[1] ?? "";
+    await servicio.procesarActualizacion(boton(CHAT_A, `p:${idMotivo}:no`, 11));
+    ok("Cancelar no manda nada", (await mensajesDelInstituto()).length, antesDeAcciones + 1);
+    const resumenMotivo = (await prisma.propuestaDeAccion.findUniqueOrThrow({ where: { id: idMotivo } })).resumen;
+    ok("…y el mensaje conserva el resumen y suma «Cancelado»", ultimoEditado(CHAT_A)?.texto, `${resumenMotivo}\n\nCancelado.`);
+    await servicio.procesarActualizacion(boton(CHAT_A, "b:m:envio-1"));
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "/ayuda"));
+    await servicio.procesarActualizacion(mensaje(CHAT_A, "hola otra vez"));
+    ok("un comando cancela la espera del motivo: lo siguiente va al asistente", llamadas.at(-1), "conversar:true:padre:hola otra vez");
+    await servicio.procesarActualizacion(boton(CHAT_A, "b:y:envio-1"));
+    const id3 = (ultimo(CHAT_A)?.botones?.[0]?.[0]?.datos ?? "").split(":")[1] ?? "";
+    await prisma.propuestaDeAccion.update({ where: { id: id3 }, data: { venceEn: new Date(Date.now() - 1000) } });
+    await servicio.procesarActualizacion(boton(CHAT_A, `p:${id3}:si`, 13));
+    const resumen3 = (await prisma.propuestaDeAccion.findUniqueOrThrow({ where: { id: id3 } })).resumen;
+    ok("una propuesta vencida no se ejecuta y lo dice (sin perder lo que se mostró)", `${(await mensajesDelInstituto()).length} ${ultimoEditado(CHAT_A)?.texto}`, `${antesDeAcciones + 1} ${resumen3}\n\n${TEXTOS.propuestaYaNoSirve}`);
+    await servicio.cerrarPropuestasVencidas([{ usuarioId: m.padre, mensajeTelegramId: 55, resumen: resumen3 }]);
+    ok("al vencer, el mensaje conserva el resumen y suma «Venció»", ultimoEditado(CHAT_A)?.texto, `${resumen3}\n\n${TEXTOS.propuestaVencio}`);
   } finally {
     await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
     await limpiarMundo(prisma);

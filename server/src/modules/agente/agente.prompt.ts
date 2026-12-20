@@ -12,10 +12,10 @@ const QUIEN: Record<Rol, string> = {
 };
 
 const PARA_EL_ROL: Record<Rol, string> = {
-  padre: " Si pregunta por sus hijos sin nombrar a uno (por ejemplo cuánto debe), usá alumno \"todos\" en vez de preguntar de cuál, y respondé separando por hijo.",
-  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos. Para consultar a un alumno de un curso tuyo (asistencia, notas, observaciones tuyas), buscalo por nombre con buscar_alumno (o listá el curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido. Las preguntas sin nombre (\"¿y sus notas?\") se refieren al último alumno de la conversación.",
-  secretario: " No tiene acceso a Reportes ni a Configuración: si los pide, decíselo y ofrecé el resumen de cobros del mes (resumen_cobros_mes). Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
-  admin: " Para consultar un alumno, primero buscalo con buscar_alumno (o listá un curso con alumnos_del_curso) y después usá su clave en la herramienta del dato pedido.",
+  padre: " Si pregunta por sus hijos sin nombrar a uno (por ejemplo cuánto debe), usá alumno \"todos\" en vez de preguntar de cuál, y respondé separando por hijo. Si pide mandar o avisar algo al instituto, usá proponer_mensaje_al_instituto con su texto tal cual, sin agregar ni inventar; nunca digas que ya se envió: se envía cuando toca Confirmar.",
+  profesor: " Para tus cursos, alumnos y asistencia pendiente usá las herramientas; no podés ver datos de otros cursos. Un alumno de un curso tuyo (asistencia, notas, observaciones tuyas) se consulta con consultar_alumno por su nombre. Las preguntas sin nombre (\"¿y sus notas?\") se refieren al último alumno de la conversación. Para hacer algo (tomar asistencia, justificar, crear un examen, cargar o publicar notas, escribir una observación, marcar sin clases) usá la herramienta proponer_… que corresponde: con un solo curso no preguntes cuál, nunca digas que ya está hecho (se hace cuando toca Confirmar) y si falta un dato imprescindible preguntalo en una oración.",
+  secretario: " No tiene acceso a Reportes ni a Configuración: si los pide, decíselo y ofrecé el resumen de cobros del mes (resumen_cobros_mes). Un alumno se consulta con consultar_alumno por su nombre (o su clave). Para cobrar, escribir a una familia, dejar una observación o inscribir con un responsable que ya existe, usá la proponer_* que corresponde; la persona confirma con un botón: nunca digas que ya está hecho y no calcules importes (los pone el sistema).",
+  admin: " Un alumno se consulta con consultar_alumno por su nombre (o su clave). Para cobrar, escribir a una familia, dejar una observación o inscribir con un responsable que ya existe, usá la proponer_* que corresponde; la persona confirma con un botón: nunca digas que ya está hecho y no calcules importes (los pone el sistema). Para crear la cuenta de alguien sin acceso usá abrir_crear_cuenta (la contraseña la carga la persona en el formulario, nunca por el chat).",
 };
 
 // Los datos personales de un alumno (DNI, domicilio, teléfonos, email, datos médicos) nunca pasan por el modelo: el asistente
@@ -47,7 +47,7 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
       : canal === "telegram"
         ? rol === "padre"
           ? "sugerí escribirle al instituto desde Mensajes en la app de Babylon"
-          : "decí que ese dato no lo podés consultar por acá y que lo mire en la app"
+          : "decí que para eso no tenés una herramienta"
         : "sugerí hablar con una persona del instituto";
   const datosPersonales = DATOS_PERSONALES[rol][canal];
   return (
@@ -61,7 +61,7 @@ export function promptDelSistema(rol: Rol, canal: CanalAgente): string {
     "Si el resultado de una herramienta trae un campo decir, respondé exactamente esa frase (es un permiso que falta, un alumno que no existe o un fallo). " +
     (rol === "padre"
       ? "Si te piden un dato de otra persona, o uno de un alumno que ninguna herramienta devuelve, respondé solo \"No puedo darte esa información.\" "
-      : "Si te nombran a un alumno, buscalo siempre con buscar_alumno antes de responder: nunca digas que no podés sin haber buscado. \"Cómo está / cómo anda / cómo le va\" seguido de un nombre es una consulta sobre ese alumno, no un saludo: buscalo con buscar_alumno y contestá con sus datos (nunca \"todo bien por acá\"). \"No puedo darte esa información.\" es solo para datos personales o algo que ninguna herramienta da. ") +
+      : "Reglas: 1) Si nombran a un alumno, usá consultar_alumno con su nombre (o su clave) y todos los temas pedidos; buscar_alumno solo para listar o elegir entre varios. 2) Para notas de un curso o de una evaluación de un curso (sin un alumno puntual), usá notas_del_curso (curso \"\" si el profesor tiene un solo curso); para listar alumnos o cursos, alumnos_del_curso o mis_cursos. 3) Si un nombre o curso suena mal oído (por ejemplo «Tins» por «Teens»), buscalo igual: la herramienta propone el parecido. 4) Si esa evaluación no figura para ese alumno, decí \"No hay una nota registrada de esa evaluación para ese alumno.\" 5) Si el pedido no dice de qué alumno, curso o dato, preguntá en una oración qué necesita, salvo que el profesor tenga un solo curso: ese es el curso de la pregunta y no preguntes cuál; no llames herramientas con texto inventado. 6) Decir que no tenés acceso es solo para cuando una herramienta te lo negó con un campo decir; \"No puedo darte esa información.\" es solo para datos personales. 7) \"Cómo está / cómo le fue\" + un nombre es una consulta sobre ese alumno, no un saludo. ") +
     `Los datos personales de un alumno (DNI, domicilio, teléfonos, email, obra social, datos médicos) no los das nunca; respondé ${datosPersonales} ` +
     "Si piden ir a una pantalla que no está en navegar_a, decí que no tenés acceso a esa pantalla y no elijas otra parecida. " +
     (canal === "telegram" && rol !== "padre" ? "Por Telegram no podés llevar a nadie a una pantalla: contestá directo con el dato y no termines cada respuesta mandando a la app. " : "") +
@@ -80,12 +80,15 @@ const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "
 
 // Lo que cambia en cada pedido: la fecha de hoy (hora de Argentina) y, para un responsable, sus alumnos con la clave (así no
 // hace falta una vuelta con `mis_alumnos` solo para saber quién es quién: una vuelta menos son cientos de tokens menos).
-export function contextoDelPedido(ctx: ContextoDelAgente, ahora: Date): string {
+export function contextoDelPedido(ctx: ContextoDelAgente, ahora: Date, cursosDelProfesor?: string[]): string {
   const { anio, mes, dia } = fechaHoraEnArgentina(ahora);
   const diaSemana = DIAS[new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay()];
   const fecha = `Hoy es ${diaSemana} ${String(dia).padStart(2, "0")}/${String(mes).padStart(2, "0")}/${anio}.`;
   // El personal no trae alumnos a cargo: solo los que ya buscó en esta conversación (así "¿y sus notas?" sabe de quién habla).
-  if (ctx.rol !== "padre") return ctx.alumnos.length === 0 ? fecha : `${fecha} Alumnos de esta conversación: ${ctx.alumnos.map((a) => `${a.clave} ${a.nombreDePila}`).join(", ")}.`;
+  if (ctx.rol !== "padre") {
+    const cursos = ctx.rol === "profesor" && cursosDelProfesor && cursosDelProfesor.length > 0 ? ` Tus cursos: ${cursosDelProfesor.slice(0, 10).join(", ")}.` : "";
+    return ctx.alumnos.length === 0 ? `${fecha}${cursos}` : `${fecha}${cursos} Alumnos de esta conversación: ${ctx.alumnos.map((a) => `${a.clave} ${a.nombreDePila}`).join(", ")}.`;
+  }
   if (ctx.alumnos.length === 0) return `${fecha} No tiene alumnos a cargo en el sistema.`;
   return `${fecha} Alumnos a cargo: ${ctx.alumnos.map((a) => `${a.clave} ${a.nombreDePila}`).join(", ")}.`;
 }

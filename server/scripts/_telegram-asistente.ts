@@ -5,6 +5,13 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
 import { container } from "../src/container";
+import { accionesDelInstituto } from "../src/modules/acciones/accion.instituto";
+import { accionesDelProfesor } from "../src/modules/acciones/accion.profesor";
+import { PrismaAccionRepository } from "../src/modules/acciones/accion.repository.prisma";
+import { AccionService } from "../src/modules/acciones/accion.service";
+import { AccionesParaTelegram } from "../src/modules/acciones/accion.telegram";
+import { RegistroDeAcciones } from "../src/modules/acciones/accion.tipos";
+import { PrismaUsuarioRepository } from "../src/modules/usuarios/usuario.repository.prisma";
 import { LecturasConServices } from "../src/modules/agente/agente.lecturas";
 import type { RespuestaLlm } from "../src/modules/agente/agente.llm";
 import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
@@ -14,6 +21,7 @@ import { AsistenteParaTelegram } from "../src/modules/agente/agente.telegram";
 import { ClienteTelegramFalso, type ActualizacionTelegram } from "../src/modules/telegram/telegram.api";
 import { PrismaTelegramRepository } from "../src/modules/telegram/telegram.repository.prisma";
 import { TelegramService, TEXTOS } from "../src/modules/telegram/telegram.service";
+import { TEXTO_CUENTA_POR_TELEGRAM } from "../src/modules/agente/agente.herramientas.acciones.instituto";
 import { ok, si } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
 
@@ -27,6 +35,7 @@ const TEXTO_PRIVADO = "Texto privado de la observación de prueba.";
 
 const texto = (t: string): RespuestaLlm => ({ texto: t, llamadas: [], modelo: "falso", fin: "texto" });
 const pide = (nombre: string, argumentos: string, id = "ll1"): RespuestaLlm => ({ texto: null, llamadas: [{ id, nombre, argumentos }], modelo: "falso", fin: "herramientas" });
+const conIndicacion = (p?: { mensajes: { rol: string; texto?: string | null }[] }): boolean => !!p?.mensajes.some((m) => m.rol === "sistema" && /Todavía no consultaste ninguna herramienta/.test(m.texto ?? ""));
 
 let siguiente = 1;
 const mensaje = (chat: number, t: string): ActualizacionTelegram => ({
@@ -38,6 +47,7 @@ const boton = (chat: number, datos: string): ActualizacionTelegram => ({
   callback_query: { id: `cb-${siguiente}`, from: { id: chat, is_bot: false, first_name: "Pruebaav" }, message: { message_id: 7, chat: { id: chat, type: "private" } }, data: datos },
 });
 const ultimo = (chat: number) => cliente.ultimoA(String(chat));
+const ultimoEditado = (chat: number) => [...cliente.editados].reverse().find((e) => e.chatId === String(chat));
 
 (async () => {
   await prisma.vinculoTelegram.deleteMany({ where: { chatId: { in: CHATS } } });
@@ -124,7 +134,7 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     ]);
     servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llm2, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
     await servicio.procesarActualizacion(mensaje(CHAT_PADRE, "¿Por qué faltó?"));
-    ok("tras una negativa sin consultar, se lo obliga a usar una herramienta", si(llm2.pedidos[1]?.opciones?.herramientaObligatoria === true), "sí");
+    ok("tras una negativa sin consultar, se le indica consultar una herramienta (sin tool_choice)", si(conIndicacion(llm2.pedidos[1])), "sí");
     ok("…y la respuesta final trae el motivo de la ausencia", si(/pediatra/.test(ultimo(CHAT_PADRE)?.texto ?? "")), "sí");
         // Una negativa de datos personales sigue sin forzar nada
     const llm3 = new FakeLlmClient([texto("No doy datos personales por Telegram. Podés verlos en la app de Babylon, en Datos personales.")]);
@@ -153,7 +163,101 @@ const ultimo = (chat: number) => cliente.ultimoA(String(chat));
     const llmRinde = new FakeLlmClient([texto("No puedo darte esa información."), pide("buscar_alumno", '{"texto":"Tomasav"}'), texto("Tomasav está en tu curso.")]);
     servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmRinde, new PrismaAgenteRepository(prisma), lecturas), container.padreService, container.observacionService, container.profesorService));
     await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "y sus notas?"));
-    ok("el profesor que se rinde sin buscar es obligado a consultar", si(llmRinde.pedidos[1]?.opciones?.herramientaObligatoria === true && /en tu curso/.test(ultimo(CHAT_PROFE)?.texto ?? "")), "sí");
+    ok("al profesor que se rinde sin buscar se le indica consultar", si(conIndicacion(llmRinde.pedidos[1]) && /en tu curso/.test(ultimo(CHAT_PROFE)?.texto ?? "")), "sí");
+
+    // 3d. Acción del profesor por Telegram (tanda A2): el modelo propone, el bot muestra el resumen del servidor con Confirmar / Cancelar y
+    // recién al confirmar se crea la evaluación, a nombre de la cuenta. El texto que ve es fijo (no lo que redacte el modelo).
+    const accionesA2 = new AccionService(
+      new PrismaAccionRepository(prisma),
+      new RegistroDeAcciones(accionesDelProfesor({ profesorService: container.profesorService, alumnoService: container.alumnoService, asistenciaService: container.asistenciaService, calificacionService: container.calificacionService, observacionService: container.observacionService, familias: container.familiasConAviso })),
+      new PrismaUsuarioRepository(prisma),
+      new PrismaUnitOfWork(prisma),
+      { registrar: async () => undefined },
+    );
+    servicio.conectarAcciones(new AccionesParaTelegram(accionesA2, container.padreService));
+    const lecturasA2 = new LecturasConServices({
+      alumnoService: container.alumnoService,
+      cursoService: container.cursoService,
+      cuotaService: container.cuotaService,
+      asistenciaService: container.asistenciaService,
+      calificacionService: container.calificacionService,
+      observacionService: container.observacionService,
+      cicloService: container.cicloService,
+      configuracionService: container.configuracionService,
+      notificacionService: container.notificacionService,
+      accionService: accionesA2,
+      familias: container.familiasConAviso,
+    });
+    const llmAccion = new FakeLlmClient([
+      pide("proponer_evaluacion", JSON.stringify({ curso: "", nombre: "Unit 9 test", tipo: "examen", fecha: "" })),
+      texto("¡Listo! Ya creé el examen, quedó guardado."),
+    ]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmAccion, new PrismaAgenteRepository(prisma), lecturasA2), container.padreService, container.observacionService, container.profesorService));
+    const evaluacionesDelCurso = () => prisma.evaluacion.count({ where: { cursoId: m.cursoId, nombre: "Unit 9 test" } });
+    await servicio.procesarActualizacion(mensaje(CHAT_PROFE, "creá un examen Unit 9 test para hoy"));
+    const propuestaProfe = ultimo(CHAT_PROFE);
+    ok("el profesor recibe el resumen del servidor con los botones Confirmar y Cancelar", `${propuestaProfe?.texto.includes("Crear evaluación — Pruebaav Kids:\n«Unit 9 test» · examen") === true} ${propuestaProfe?.botones?.[0]?.length}`, "true 2");
+    ok("…y no se dice «ya está hecho»", si(/Ya creé|Listo/.test(propuestaProfe?.texto ?? "")), "no");
+    ok("proponer no crea nada", await evaluacionesDelCurso(), 0);
+    const idProfe = (propuestaProfe?.botones?.[0]?.[1]?.datos ?? "").split(":")[1] ?? "";
+    await servicio.procesarActualizacion(boton(CHAT_PADRE, `p:${idProfe}:si`));
+    ok("la cuenta de otra persona no la confirma", await evaluacionesDelCurso(), 0);
+    await servicio.procesarActualizacion(boton(CHAT_PROFE, `p:${idProfe}:si`, 21));
+    ok("Confirmar crea la evaluación (en borrador, del curso de la profesora)", `${await evaluacionesDelCurso()} ${(await prisma.evaluacion.findFirstOrThrow({ where: { cursoId: m.cursoId, nombre: "Unit 9 test" } })).estado}`, "1 borrador");
+    ok("…y el mensaje del bot conserva el resumen y suma el resultado", ultimoEditado(CHAT_PROFE)?.texto, `${propuestaProfe?.texto}\n\n✅ Listo: evaluación creada (en borrador).`);
+    await servicio.procesarActualizacion(boton(CHAT_PROFE, `p:${idProfe}:si`, 21));
+    ok("tocar Confirmar otra vez no crea otra", await evaluacionesDelCurso(), 1);
+
+    // 3e. Acción de secretaría por Telegram (tanda A3): cobrar una cuota. El bot muestra el resumen del servidor (el monto sale del sistema)
+    // con Confirmar / Cancelar y recién al confirmar se registra el pago, a nombre de la secretaria.
+    const accionesA3 = new AccionService(
+      new PrismaAccionRepository(prisma),
+      new RegistroDeAcciones(accionesDelInstituto({ cuotaService: container.cuotaService, chatService: container.chatService, padreService: container.padreService, alumnoService: container.alumnoService, observacionService: container.observacionService, cursoService: container.cursoService, cicloService: container.cicloService })),
+      new PrismaUsuarioRepository(prisma),
+      new PrismaUnitOfWork(prisma),
+      { registrar: async () => undefined },
+    );
+    servicio.conectarAcciones(new AccionesParaTelegram(accionesA3, container.padreService));
+    const lecturasA3 = new LecturasConServices({
+      alumnoService: container.alumnoService,
+      cursoService: container.cursoService,
+      cuotaService: container.cuotaService,
+      asistenciaService: container.asistenciaService,
+      calificacionService: container.calificacionService,
+      observacionService: container.observacionService,
+      cicloService: container.cicloService,
+      configuracionService: container.configuracionService,
+      notificacionService: container.notificacionService,
+      accionService: accionesA3,
+      familias: container.familiasConAviso,
+      padreService: container.padreService,
+      profesorService: container.profesorService,
+      usuarioService: container.usuarioService,
+      chatService: container.chatService,
+    });
+    const cicloA3 = await prisma.ciclo.findFirstOrThrow({ where: { activo: true } });
+    await prisma.cuota.create({ data: { id: `${P}-hijo1-a3t-10`, alumnoId: m.hijo1, mes: 10, anio: cicloA3.anio, montoBase: 35_000, descuento: 0, montoFinal: 35_000, vencimiento: new Date(Date.UTC(cicloA3.anio, 9, 10)), estado: "vencida" } });
+    const llmCobro = new FakeLlmClient([
+      pide("proponer_cobro", JSON.stringify({ cobro: "Tomasav: octubre", medio: "transferencia" })),
+      texto("¡Listo! Ya cobré la cuota, quedó registrada."),
+    ]);
+    servicio.conectarAsistente(new AsistenteParaTelegram(new AgenteService(llmCobro, new PrismaAgenteRepository(prisma), lecturasA3), container.padreService, container.observacionService, container.profesorService));
+    const estadoCuotaA3 = async () => (await prisma.cuota.findUniqueOrThrow({ where: { id: `${P}-hijo1-a3t-10` } })).estado;
+    await servicio.procesarActualizacion(mensaje(CHAT_SECRE, "cobrá la cuota de octubre de Tomasav, pagó por transferencia"));
+    const propuestaSecre = ultimo(CHAT_SECRE);
+    ok("secretaría recibe el resumen del servidor con los botones Confirmar y Cancelar", `${propuestaSecre?.texto.includes("Registrar cobro — transferencia, hoy:\nTomasav Pruebaav: octubre $35.000\nTotal: $35.000") === true} ${propuestaSecre?.botones?.[0]?.length}`, "true 2");
+    ok("…y no se dice «ya está hecho»", si(/Ya cobré|Listo/.test(propuestaSecre?.texto ?? "")), "no");
+    ok("proponer no cobra nada", await estadoCuotaA3(), "vencida");
+    const idSecre = (propuestaSecre?.botones?.[0]?.[1]?.datos ?? "").split(":")[1] ?? "";
+    await servicio.procesarActualizacion(boton(CHAT_PADRE, `p:${idSecre}:si`));
+    ok("la cuenta de otra persona no la confirma", await estadoCuotaA3(), "vencida");
+    await servicio.procesarActualizacion(boton(CHAT_SECRE, `p:${idSecre}:si`));
+    const pagoA3 = await prisma.pago.findMany({ where: { cuotaId: `${P}-hijo1-a3t-10` } });
+    ok("Confirmar registra el pago (transferencia, a nombre de la secretaria) y deja la cuota pagada", `${await estadoCuotaA3()} ${pagoA3.length} ${pagoA3[0]?.metodo} ${pagoA3[0]?.registradoPor === m.secre}`, "pagada 1 transferencia true");
+    ok("…y el mensaje del bot conserva el resumen y suma el resultado", ultimoEditado(CHAT_SECRE)?.texto, `${propuestaSecre?.texto}\n\n✅ Listo: cobro registrado (1 cuota, total $35.000).`);
+    await servicio.procesarActualizacion(boton(CHAT_SECRE, `p:${idSecre}:si`));
+    ok("tocar Confirmar otra vez no cobra de nuevo", (await prisma.pago.count({ where: { cuotaId: `${P}-hijo1-a3t-10` } })), 1);
+    ok("crear cuenta por Telegram: el texto fijo manda a la web (solo administración la tiene)", TEXTO_CUENTA_POR_TELEGRAM, "Las cuentas se crean desde la web: Usuarios → Sin cuenta.");
 
     // 4. Auditoría: claves, nunca ids ni textos
     const usos = await prisma.usoHerramientaAgente.findMany({ where: { usuarioId: m.padre, canal: "telegram", herramienta: { not: "uso_de_tokens" } } });

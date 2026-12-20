@@ -28,7 +28,7 @@ type IdPestana = (typeof PESTANAS)[number];
 export default function UsuariosPage() {
   const { usuario: sesion } = useAuth();
   const { data: cuentas, isLoading } = useUsuarios();
-  const { data: sinCuenta } = useSinCuenta();
+  const { data: sinCuenta, isFetching: cargandoSinCuenta } = useSinCuenta();
   const filasCuentas = useListaConSalidas(cuentas ?? [], (c) => c.id, ["usuarios"]);
   const cambiarEstado = useCambiarEstadoUsuario();
   // Columna «Telegram»: solo si el sistema tiene bot (si no, sería una columna de guiones).
@@ -44,7 +44,19 @@ export default function UsuariosPage() {
   const [crear, setCrear] = useState<{ ficha?: FilaSinCuenta } | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const editando = cuentas?.find((c) => c.id === editandoId);
+  // Desde el asistente (`?crear=padre:<id>`): abre el mismo formulario que el botón «Crear cuenta» de esa fila. Una clave que no está en
+  // «Sin cuenta» (ajena, o ya con cuenta) se ignora; en los dos casos se borra de la dirección. Es un id, no un dato personal.
+  const claveACrear = leer("crear");
+  useEffect(() => {
+    if (claveACrear === null || !sinCuenta || cargandoSinCuenta) return;
+    const ficha = sinCuenta.find((f) => f.clave === claveACrear);
+    if (ficha) setCrear({ ficha });
+    escribir({ crear: null });
+  }, [claveACrear, sinCuenta, cargandoSinCuenta, escribir]);
+
   const [toast, setToast] = useState("");
+  // La contraseña recién guardada se muestra una vez; al cerrar el modal se descarta del estado.
+  const [contrasenaGuardada, setContrasenaGuardada] = useState<{ email: string; password: string } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -55,8 +67,6 @@ export default function UsuariosPage() {
   const activas = useMemo(() => (cuentas ?? []).filter((c) => c.estado === "activo").length, [cuentas]);
   const alternarEstado = (cuenta: CuentaUsuario) => cambiarEstado.mutate({ id: cuenta.id, estado: cuenta.estado === "activo" ? "inactivo" : "activo" });
   const esCuentaPropia = (cuenta: CuentaUsuario) => cuenta.id === sesion?.id;
-  // La contraseña recién guardada se muestra una vez; al cerrar el modal se descarta del estado.
-  const [contrasenaGuardada, setContrasenaGuardada] = useState<{ email: string; password: string } | null>(null);
 
   // Navegación de las pestañas con el teclado (patrón ARIA de "tabs"): flechas, Inicio y Fin; mueve el foco y la selección.
   const moverPestana = (e: React.KeyboardEvent) => {
@@ -229,6 +239,7 @@ export default function UsuariosPage() {
           onCreada={(mensaje, contrasena) => {
             setCrear(null);
             setToast(mensaje);
+            if (contrasena) setContrasenaGuardada(contrasena);
           }}
         />
       )}
@@ -243,6 +254,7 @@ export default function UsuariosPage() {
           }}
         />
       )}
+      {contrasenaGuardada && <ContrasenaGuardada email={contrasenaGuardada.email} password={contrasenaGuardada.password} onCerrar={() => setContrasenaGuardada(null)} />}
 
       {toast && (
         <div className="fixed bottom-6 left-1/2 z-50 flex max-w-[360px] -translate-x-1/2 items-center gap-2 rounded px-4 py-2.5 text-center text-[12.5px] font-medium" style={{ background: "var(--text)", color: "var(--bg)" }}>
@@ -250,8 +262,6 @@ export default function UsuariosPage() {
           {toast}
         </div>
       )}
-            if (contrasena) setContrasenaGuardada(contrasena);
     </div>
   );
 }
-      {contrasenaGuardada && <ContrasenaGuardada email={contrasenaGuardada.email} password={contrasenaGuardada.password} onCerrar={() => setContrasenaGuardada(null)} />}

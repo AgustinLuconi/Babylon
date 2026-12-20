@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { LlmNoDisponibleError } from "../src/modules/agente/agente.llm";
 import { OpenAICompatibleLlmClient } from "../src/modules/agente/agente.llm.openai";
+import { opcionesDeProveedor } from "../src/modules/agente/agente.llm.elegir";
 
 const CLAVE = "CLAVE-SECRETA-DEL-PROVEEDOR";
 
@@ -88,6 +89,17 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
     assert.equal(recibidos[0]!.cuerpo.model, "m:free");
   });
 
+  test("el pedido a un gpt-oss de Groq lleva reasoning_effort e include_reasoning; qwen no", async () => {
+    respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
+    for (const [modelo, lleva] of [["openai/gpt-oss-120b", true], ["qwen/qwen3.8-27b", false]] as const) {
+      recibidos = [];
+      const c = new OpenAICompatibleLlmClient({ nombre: `groq/${modelo}`, baseURL, apiKey: CLAVE, model: modelo, timeoutMs: 2000, ...opcionesDeProveedor("groq", modelo) });
+      await c.chat([{ rol: "usuario", texto: "hola" }], []);
+      assert.equal(recibidos[0]!.cuerpo.reasoning_effort, lleva ? "low" : undefined, modelo);
+      assert.equal(recibidos[0]!.cuerpo.include_reasoning, lleva ? false : undefined, modelo);
+    }
+  });
+
   test("tope mínimo de tokens del proveedor: sube el pedido si es menor, no lo baja si es mayor", async () => {
     respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
     const c = new OpenAICompatibleLlmClient({ nombre: "openrouter", baseURL, apiKey: CLAVE, model: "m:free", timeoutMs: 2000, maxTokensMinimo: 1500 });
@@ -105,15 +117,15 @@ describe("OpenAICompatibleLlmClient: pedido y respuesta", () => {
     assert.deepEqual(r.uso, { entrada: 812, salida: 45 });
   });
 
-  test("temperatura y herramienta obligatoria viajan; el eslabón que respondió vuelve en la respuesta", async () => {
+  test("la temperatura viaja y nunca se manda tool_choice; el eslabón que respondió vuelve en la respuesta", async () => {
     respuesta = { estado: 200, cuerpo: completado({ content: "ok" }, "stop") };
     const h = [{ nombre: "mis_alumnos", descripcion: "x", parametros: { type: "object", properties: {} } }];
-    const r = await cliente().chat([{ rol: "usuario", texto: "hola" }], h, { temperatura: 0.1, herramientaObligatoria: true });
+    const r = await cliente().chat([{ rol: "usuario", texto: "hola" }], h, { temperatura: 0.1 });
     assert.equal(recibidos[0]!.cuerpo.temperature, 0.1);
-    assert.equal(recibidos[0]!.cuerpo.tool_choice, "required");
+    assert.equal("tool_choice" in recibidos[0]!.cuerpo, false);
     assert.equal(r.eslabon, "prueba");
-    // Sin herramientas no hay nada que obligar; sin temperatura pedida no se manda.
-    await cliente().chat([{ rol: "usuario", texto: "hola" }], [], { herramientaObligatoria: true });
+    // Sin temperatura pedida no se manda.
+    await cliente().chat([{ rol: "usuario", texto: "hola" }], []);
     assert.equal("tool_choice" in recibidos[1]!.cuerpo, false);
     assert.equal("temperature" in recibidos[1]!.cuerpo, false);
   });

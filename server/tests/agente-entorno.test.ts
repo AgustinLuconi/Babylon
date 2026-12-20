@@ -24,6 +24,7 @@ describe("leerEntornoLlm", () => {
     assert.deepEqual(leerEntornoLlm(GROQ), {
       modo: "fallback",
       timeoutMs: 12_000,
+      esfuerzoGptOss: "low",
       cadena: [{ proveedor: "groq", baseURL: PROVEEDORES_LLM.groq, apiKey: "SECRETO-GROQ", model: "openai/gpt-oss-120b" }],
     });
   });
@@ -144,8 +145,17 @@ describe("elegirLlmClient", () => {
     assert.deepEqual(RELLENO_FIRMA_GEMINI, { google: { thought_signature: "skip_thought_signature_validator" } });
     assert.deepEqual(opcionesDeProveedor("groq"), {});
     assert.deepEqual(opcionesDeProveedor("groq", "qwen/qwen3.8-27b"), {});
-    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-120b"), { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS });
-    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-20b"), { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS });
+    // Solo los gpt-oss de Groq llevan poco razonamiento y sin devolverlo (más rápido); qwen y los demás no.
+    const rapido = { maxTokensMinimo: MAX_TOKENS_MINIMO_GPT_OSS, cuerpoExtra: { reasoning_effort: "low", include_reasoning: false } };
+    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-120b"), rapido);
+    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-20b"), rapido);
+    assert.deepEqual(opcionesDeProveedor("groq", "openai/gpt-oss-120b", "high"), { ...rapido, cuerpoExtra: { reasoning_effort: "high", include_reasoning: false } });
+    assert.deepEqual(opcionesDeProveedor("openrouter", "openai/gpt-oss-120b:free"), { cuerpoExtra: POLITICA_OPENROUTER, maxTokensMinimo: MAX_TOKENS_MINIMO_OPENROUTER });
+  });
+  test("LLM_GPT_OSS_ESFUERZO: low por defecto; medium y high se aceptan; otro valor falla nombrando la variable", () => {
+    assert.equal((leerEntornoLlm({ ...GROQ, LLM_GPT_OSS_ESFUERZO: "high" }) as { esfuerzoGptOss: string }).esfuerzoGptOss, "high");
+    assert.equal((leerEntornoLlm({ ...GROQ, LLM_GPT_OSS_ESFUERZO: " " }) as { esfuerzoGptOss: string }).esfuerzoGptOss, "low");
+    fallaCon({ ...GROQ, LLM_GPT_OSS_ESFUERZO: "mucho" }, "LLM_GPT_OSS_ESFUERZO");
   });
   test("fake → el cliente falso con una respuesta fija", async () => {
     const c = elegirLlmClient({ modo: "fake" });
