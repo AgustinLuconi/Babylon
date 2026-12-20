@@ -10,6 +10,10 @@ export class ProfesorController {
     res.status(200).json(profesores);
   };
 
+  listarNombres = async (_req: Request, res: Response) => {
+    res.status(200).json(await this.profesorService.listarNombres());
+  };
+
   crear = async (req: Request, res: Response) => {
     const datos = crearProfesorSchema.parse(req.body);
     const profesor = await this.profesorService.crearProfesor(datos);

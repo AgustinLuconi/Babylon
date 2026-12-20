@@ -30,7 +30,7 @@ async function a(c: CambioDeDatos): Promise<string> {
   ok("documentos", await a({ dato: "documentos", accion: "carga", ids: { alumnoIds: [m.hijo1] } }), `${staff},padre:padre`);
   ok("cursos: edición con cambio de profesor", await a({ dato: "cursos", accion: "edicion", ids: { cursoIds: [m.cursoId], profesorIds: [m.profesorId, m.profesorMultiId] } }), `${staff},multi:profesor,padre:padre,profe:profesor`);
   ok("padres", await a({ dato: "padres", accion: "edicion", ids: { padreIds: [m.padreId] } }), staff);
-  ok("profesores: solo administración (secretaría no puede leer docentes)", await a({ dato: "profesores", accion: "edicion", ids: { profesorIds: [m.profesorId] } }), "admin");
+  ok("profesores: administración y secretaría (la ficha completa es solo del administrador; secretaría lee solo los nombres)", await a({ dato: "profesores", accion: "edicion", ids: { profesorIds: [m.profesorId] } }), "admin,secretario");
   ok("alta de ciclo: sin familias (no pueden leer ciclos)", await a({ dato: "ciclos", accion: "alta", ids: { cicloIds: [m.cicloId] } }), "admin,profesor,secretario");
   ok("usuarios: solo administración", await a({ dato: "usuarios", accion: "alta", ids: { usuarioIds: [m.secre] } }), "admin");
   ok("automatizaciones: solo administración", await a({ dato: "automatizaciones", accion: "estado", ids: {} }), "admin");

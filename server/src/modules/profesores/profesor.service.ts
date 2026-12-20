@@ -26,6 +26,11 @@ export class ProfesorService {
     return this.profesorRepo.findAll();
   }
 
+  // Solo para mostrar quién da cada curso (administración y secretaría): sin DNI, teléfono ni email.
+  async listarNombres(): Promise<{ id: string; nombre: string; apellido?: string }[]> {
+    return (await this.profesorRepo.findAll()).map((p) => ({ id: p.id, nombre: p.nombre, ...(p.apellido ? { apellido: p.apellido } : {}) }));
+  }
+
   async buscarPorUsuarioId(usuarioId: string): Promise<Profesor> {
     const profesor = await this.profesorRepo.findByUsuarioId(usuarioId);
     if (!profesor) {

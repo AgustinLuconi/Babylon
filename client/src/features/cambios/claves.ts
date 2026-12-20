@@ -16,7 +16,7 @@ const CLAVES: Record<Exclude<TipoDato, "ciclos">, QueryKey[]> = {
   categorias: [["categoriasPersonalizadas"]],
   documentos: [["documentos"], ["autorizacionImagen"], ["reportes"]],
   padres: [["padres"], ["sin-cuenta"], ["alumnos"]],
-  profesores: [["profesores"], ["sin-cuenta"], ["cursos"]],
+  profesores: [["profesores"], ["profesores-nombres"], ["sin-cuenta"], ["cursos"]],
   usuarios: [["usuarios"], ["sin-cuenta"]],
   configuracion: [["configuracion"]],
   sesiones: [["sesiones"]],

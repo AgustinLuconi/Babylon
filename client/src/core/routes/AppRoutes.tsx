@@ -41,13 +41,14 @@ export const rutas = (
             <Route path="/alumnos/:id" element={<AlumnoDetailPage />} />
             <Route path="/cuotas" element={<CuotasPage />} />
             <Route path="/chats" element={<ChatsAdminPage />} />
+            {/* Secretaría la ve en solo lectura (CursosAdminPage esconde crear, editar y activar). */}
+            <Route path="/cursos-todos" element={<CursosAdminPage />} />
           </Route>
 
           <Route element={<ProtectedRoute rolesPermitidos={["admin"]} />}>
             <Route path="/usuarios" element={<UsuariosPage />} />
             <Route path="/profesores" element={<ProfesoresAdminPage />} />
             <Route path="/niveles" element={<NivelesPage />} />
-            <Route path="/cursos-todos" element={<CursosAdminPage />} />
             <Route path="/reportes" element={<ReportesPage />} />
             <Route path="/configuracion" element={<ConfiguracionPage />} />
             <Route path="/ciclos/pasar-de-anio" element={<PasarDeAnioPage />} />

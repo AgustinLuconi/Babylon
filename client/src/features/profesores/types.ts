@@ -31,3 +31,10 @@ export interface ActualizarProfesorInput {
   email?: string;
   estado?: EstadoProfesor;
 }
+
+// Lo que ve secretaría de un profesor: solo quién es (sin DNI, teléfono ni email).
+export interface NombreDeProfesor {
+  id: string;
+  nombre: string;
+  apellido?: string;
+}

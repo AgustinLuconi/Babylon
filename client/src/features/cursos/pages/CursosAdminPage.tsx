@@ -26,7 +26,8 @@ import { useCiclos } from "@/features/ciclos/hooks/useCiclos";
 import { useCuotas } from "@/features/cuotas/hooks/useCuotas";
 import { estadoMasUrgente, type Cuota, type EstadoCuota } from "@/features/cuotas/types";
 import { asistenciaService } from "@/features/asistencia/asistenciaService";
-import { useProfesores } from "@/features/profesores/hooks/useProfesores";
+import { useNombresDeProfesores } from "@/features/profesores/hooks/useNombresDeProfesores";
+import { useSessionStore } from "@/core/store/sessionStore";
 import { useCrearCurso } from "../hooks/useCrearCurso";
 import { useActualizarCurso } from "../hooks/useActualizarCurso";
 import { useCursos } from "../hooks/useCursos";
@@ -108,7 +109,10 @@ const CUOTA_LABELS: Record<EstadoCuota, string> = {
 export default function CursosAdminPage() {
   const { data: cursos, isLoading } = useCursos();
   const { data: niveles } = useNiveles();
-  const { data: profesores } = useProfesores();
+  // Secretaría ve la pantalla en solo lectura: sin crear, editar ni activar o desactivar (el servidor tampoco se lo permite).
+  const puedeEditar = useSessionStore((s) => s.usuario?.rol) === "admin";
+  // Solo id y nombre: la ficha completa del profesor es solo de administración.
+  const { data: profesores } = useNombresDeProfesores();
   const { data: inscriptosPorCurso } = useInscriptosPorCurso();
   const { data: horarios } = useHorarios();
   const { data: ciclos } = useCiclos();
@@ -349,9 +353,11 @@ export default function CursosAdminPage() {
             ))}
           </Select>
         </div>
-        <Button onClick={abrirNuevo}>
-          <Plus className="mr-1.5" size={14} /> Nuevo curso
-        </Button>
+        {puedeEditar && (
+          <Button onClick={abrirNuevo}>
+            <Plus className="mr-1.5" size={14} /> Nuevo curso
+          </Button>
+        )}
       </div>
 
       <div className="card-hl hidden overflow-x-auto md:block">
@@ -410,13 +416,15 @@ export default function CursosAdminPage() {
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        className="rounded p-1.5 text-muted-foreground hover:bg-accent"
-                        onClick={() => abrirEditar(curso)}
-                        title="Editar"
-                      >
-                        <Pencil size={14} />
-                      </button>
+                      {puedeEditar && (
+                        <button
+                          className="rounded p-1.5 text-muted-foreground hover:bg-accent"
+                          onClick={() => abrirEditar(curso)}
+                          title="Editar"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      )}
                       <button
                         className="rounded p-1.5 text-muted-foreground hover:bg-accent"
                         onClick={() => setVerAlumnosDe(curso)}
@@ -424,13 +432,15 @@ export default function CursosAdminPage() {
                       >
                         <Users size={14} />
                       </button>
-                      <button
-                        className="rounded p-1.5 text-muted-foreground hover:bg-accent"
-                        onClick={() => toggleEstado(curso)}
-                        title={curso.estado === "activo" ? "Marcar inactivo" : "Marcar activo"}
-                      >
-                        {curso.estado === "activo" ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-                      </button>
+                      {puedeEditar && (
+                        <button
+                          className="rounded p-1.5 text-muted-foreground hover:bg-accent"
+                          onClick={() => toggleEstado(curso)}
+                          title={curso.estado === "activo" ? "Marcar inactivo" : "Marcar activo"}
+                        >
+                          {curso.estado === "activo" ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -477,23 +487,27 @@ export default function CursosAdminPage() {
                 </div>
               </dl>
               <div className="flex gap-2 border-t pt-3" style={{ borderColor: "var(--border-hex)" }}>
-                <Button variant="outline" size="sm" className="flex-1" onClick={() => abrirEditar(curso)}>
-                  <Pencil className="mr-1.5" size={14} /> Editar
-                </Button>
+                {puedeEditar && (
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => abrirEditar(curso)}>
+                    <Pencil className="mr-1.5" size={14} /> Editar
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" className="flex-1" onClick={() => setVerAlumnosDe(curso)}>
                   <Users className="mr-1.5" size={14} /> Alumnos
                 </Button>
-                <Button variant="outline" size="sm" className="flex-1" onClick={() => toggleEstado(curso)}>
-                  {curso.estado === "activo" ? <ToggleRight className="mr-1.5" size={16} /> : <ToggleLeft className="mr-1.5" size={16} />}
-                  {curso.estado === "activo" ? "Desactivar" : "Activar"}
-                </Button>
+                {puedeEditar && (
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => toggleEstado(curso)}>
+                    {curso.estado === "activo" ? <ToggleRight className="mr-1.5" size={16} /> : <ToggleLeft className="mr-1.5" size={16} />}
+                    {curso.estado === "activo" ? "Desactivar" : "Activar"}
+                  </Button>
+                )}
               </div>
             </div>
           );
         })}
       </div>
 
-      {modal && (
+      {puedeEditar && modal && (
         <Modal
           sinGuardar={isDirty}
           title={modal.mode === "new" ? "Nuevo curso" : "Editar curso"}

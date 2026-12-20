@@ -70,6 +70,7 @@ const NAV_SECRETARIO: NavGroup[] = [
     group: "Gestión",
     items: [
       { to: "/alumnos", label: "Alumnos", icon: Users },
+      { to: "/cursos-todos", label: "Cursos", icon: BookOpen },
       { to: "/cuotas", label: "Cuotas", icon: Receipt },
       { to: "/chats", label: "Chats", icon: MessageCircle, contador: "chats" },
     ],

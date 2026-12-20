@@ -23,7 +23,7 @@ const DEL_INSTITUTO = {
 } as const;
 
 const DESTINOS: Record<Rol, Record<string, Destino>> = {
-  secretario: { ...DEL_INSTITUTO },
+  secretario: { ...DEL_INSTITUTO, cursos: d("/cursos-todos", "cursos, horarios y profesores (solo lectura)") },
   admin: {
     ...DEL_INSTITUTO,
     usuarios: d("/usuarios", "cuentas de acceso"),

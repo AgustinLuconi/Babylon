@@ -104,8 +104,11 @@ export class PrismaDestinatariosDeCambios implements DestinatariosDeCambios {
       case "niveles":
         roles = ["admin", "secretario"];
         break;
-      // GET /api/profesores es solo de administración.
+      // GET /api/profesores es solo de administración; la lista de nombres (`/nombres`, sin datos de contacto) también la lee
+      // secretaría para la pantalla Cursos. La señal solo lleva ids: no expone nada más.
       case "profesores":
+        roles = ["admin", "secretario"];
+        break;
       case "usuarios":
       // El panel de Automatizaciones es solo de administración.
       case "automatizaciones":
