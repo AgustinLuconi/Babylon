@@ -35,6 +35,11 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
     return fila ? aEntidad(fila) : null;
   }
 
+  async bloquearDocumento(alumnoId: string, tipo: TipoDocumento, tx: unknown): Promise<void> {
+    const clave = `documento:${alumnoId}:${tipo}`;
+    await this.client(tx).$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${clave}, 0))`;
+  }
+
   async findAll(tx?: unknown): Promise<Documento[]> {
     const filas = await this.client(tx).documento.findMany();
     return filas.map(aEntidad);

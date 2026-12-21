@@ -62,17 +62,16 @@ export class DocumentoService {
   async marcarCargado(alumnoId: string, tipo: TipoConArchivo): Promise<DocumentoVisible> {
     await this.verificarAlumno(alumnoId, undefined, "");
 
-    const existente = await this.documentoRepo.findByAlumnoYTipo(alumnoId, tipo);
-    const ahora = new Date();
-
-    if (existente) {
-      return this.guardar(alumnoId, "carga", (tx) =>
-        this.documentoRepo.update(existente.id, { ...existente, estado: "cargado", fechaCarga: ahora }, tx),
-      );
-    }
-
-    const documento: Documento = { id: randomUUID(), alumnoId, tipo, estado: "cargado", fechaCarga: ahora };
-    return this.guardar(alumnoId, "carga", (tx) => this.documentoRepo.create(documento, tx));
+    // Se lee dentro de la transacción y con el mismo bloqueo que la subida: nunca pisa un archivo recién subido.
+    return this.guardar(alumnoId, "carga", async (tx) => {
+      await this.documentoRepo.bloquearDocumento(alumnoId, tipo, tx);
+      const existente = await this.documentoRepo.findByAlumnoYTipo(alumnoId, tipo, tx);
+      const ahora = new Date();
+      if (existente) {
+        return this.documentoRepo.update(existente.id, { ...existente, estado: "cargado", fechaCarga: ahora }, tx);
+      }
+      return this.documentoRepo.create({ id: randomUUID(), alumnoId, tipo, estado: "cargado", fechaCarga: ahora }, tx);
+    });
   }
 
   // Sube (o reemplaza) el archivo de un documento. Orden: validar → escribir el archivo → transacción (fila + anuncios)
@@ -99,8 +98,9 @@ export class DocumentoService {
     await this.almacen.guardar(clave, bytes);
     try {
       return await this.guardar(alumnoId, "carga", async (tx) => {
-        // Serializa dos subidas del mismo alumno: la segunda ve lo que dejó la primera.
-        await this.alumnoRepo.bloquear(alumnoId, tx);
+        // Serializa dos subidas (o una subida y «marcar como recibido») del mismo documento: la segunda ve lo que
+        // dejó la primera. Es un bloqueo propio de documentos: no compite con los de alumnos o fichas de otros módulos.
+        await this.documentoRepo.bloquearDocumento(alumnoId, tipo, tx);
         const anterior = await this.documentoRepo.findByAlumnoYTipo(alumnoId, tipo, tx);
         if (padreId && anterior?.estado === "cargado") {
           throw new ConflictError(TEXTOS_DE_ARCHIVO.yaCargado);

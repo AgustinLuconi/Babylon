@@ -2,7 +2,7 @@
 // Subida real de documentos: la familia sube la copia de DNI y la ve en una pestaña (blob:), el tope de 5 MB se frena en la
 // pantalla sin pedido al servidor, la familia no puede reemplazar lo ya cargado, y administración reemplaza el archivo,
 // marca un documento como recibido en papel y ve el aviso al querer verlo.
-// Antes: _mundo-avisos.ts crear --sin-cuenta... (el mundo trae a Tomasav con documentos pendientes). La API de pruebas guarda
+// Antes: _mundo-avisos.ts crear --sin-cuotas (el mundo trae a Tomasav con documentos pendientes). La API de pruebas guarda
 // los archivos en ARCHIVOS_DIR=/tmp/babylon-archivos-pruebas (lo pone api.sh).
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -42,6 +42,8 @@ async function entrar(b, quien) {
     await p.getByRole("button", { name: /Tomasav/ }).first().click();
     // El hijo elegido vive en la dirección (?hijo=): esperar a que cambie, o el selector de archivo todavía es el del otro hijo.
     await p.waitForURL((u) => u.searchParams.get("hijo") === ALUMNO);
+    // Y a que la pantalla ya muestre a ese hijo (la dirección cambia un instante antes de que se redibuje).
+    await p.getByRole("heading", { name: "Tomasav Pruebaav" }).first().waitFor();
     await p.locator('input[data-subir-documento="copia_dni"]').waitFor({ state: "attached" });
     await p.setInputFiles('input[data-subir-documento="copia_dni"]', PDF);
     let subio = true;

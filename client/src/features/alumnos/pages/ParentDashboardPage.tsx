@@ -1,3 +1,4 @@
+import { VentanaBloqueadaError } from "@/core/lib/abrirBlob";
 import { useEffect, useMemo, useState } from "react";
 import { etiquetaDeAutor } from "@/features/observaciones/autor";
 import { Resaltable } from "@/core/components/ui/resaltable";
@@ -688,13 +689,15 @@ export default function ParentDashboardPage() {
                             }
                             documentoService
                               .verArchivo(kid.id, tipo)
-                              .catch((e) => mostrarToast(e instanceof ApiError ? e.message : "No se pudo abrir el archivo"));
+                              .catch((e) =>
+        mostrarToast(e instanceof ApiError || e instanceof VentanaBloqueadaError ? e.message : "No se pudo abrir el archivo"),
+      );
                           }}
                         >
                           <Eye className="mr-1.5" size={12} /> Ver
                         </Button>
                       ) : (
-                        <BotonSubirArchivo alumnoId={kid.id} tipo={tipo} size="sm" onListo={mostrarToast} onError={mostrarToast} />
+                        <BotonSubirArchivo key={`${kid.id}-${tipo}`} alumnoId={kid.id} tipo={tipo} size="sm" onListo={mostrarToast} onError={mostrarToast} />
                       )}
                     </div>
                   </div>

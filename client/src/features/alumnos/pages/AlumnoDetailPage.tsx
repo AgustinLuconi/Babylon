@@ -1,3 +1,4 @@
+import { VentanaBloqueadaError } from "@/core/lib/abrirBlob";
 import { useEffect, useMemo, useState } from "react";
 import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { etiquetaDeAutor } from "@/features/observaciones/autor";
@@ -265,7 +266,9 @@ export default function AlumnoDetailPage() {
     }
     documentoService
       .verArchivo(alumnoId, tipo)
-      .catch((e) => mostrarToast(e instanceof ApiError ? e.message : "No se pudo abrir el archivo"));
+      .catch((e) =>
+        mostrarToast(e instanceof ApiError || e instanceof VentanaBloqueadaError ? e.message : "No se pudo abrir el archivo"),
+      );
   };
 
   // Editar datos y cambiar de responsable (modales propios).
