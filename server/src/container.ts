@@ -256,7 +256,9 @@ telegramService.conectarAvisos(avisosTelegramService);
 telegramService.conectarAcciones(new AccionesParaTelegram(accionService, padreService));
 // Notas de voz: Whisper de Groq con la misma GROQ_API_KEY del asistente (sin clave, el bot responde que todavía no puede escuchar audios).
 const entornoVoz = leerEntornoDeVoz();
-telegramService.conectarVoz(new VozParaTelegram(entornoVoz.claveGroq ? new TranscriptorGroq(entornoVoz.claveGroq) : null, entornoVoz));
+// Una sola instancia para Telegram y para el dictado de la web: los topes de audios (por cuenta, por día y por hora) son comunes.
+const vozDelAsistente = new VozParaTelegram(entornoVoz.claveGroq ? new TranscriptorGroq(entornoVoz.claveGroq) : null, entornoVoz);
+telegramService.conectarVoz(vozDelAsistente);
 // Sesiones cerradas por cualquier camino: después de confirmar, el canal corta las conexiones en vivo que ya no valen.
 tablero.alConfirmarse("sesiones.cerradas", ({ usuarioId, motivo }) => canalEnVivo.revisarSesiones(usuarioId, motivo));
 suscribirChatEnVivo(tablero, canalEnVivo);
@@ -328,7 +330,7 @@ export const container = {
   avisosTelegramService,
   clienteTelegram,
   entornoTelegram,
-  agenteController: new AgenteController(agenteService, padreService, profesorService),
+  agenteController: new AgenteController(agenteService, padreService, profesorService, vozDelAsistente),
   // Expuestos para server.ts (tarea de vencimiento) y para verificar el motor de acciones.
   accionService,
   accionController: new AccionController(accionService),

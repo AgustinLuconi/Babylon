@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Send, SquarePen, X } from "lucide-react";
+import { Mic, Send, Square, SquarePen, Trash2, X } from "lucide-react";
 import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { cn } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useAsistente } from "../hooks/useAsistente";
+import { useGrabadora } from "../hooks/useGrabadora";
 import { TarjetaDePropuesta } from "./TarjetaDePropuesta";
 import { MAX_MENSAJE_ASISTENTE } from "../types";
 
@@ -35,6 +36,28 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
     },
     alMostrarTutorial,
   );
+
+  // Dictado: lo que se escucha va a la caja (al final, si ya había algo) y NO se envía solo: la persona lo revisa y lo manda.
+  const grabadora = useGrabadora((dictado) => {
+    setTexto((actual) => `${actual.trim() ? `${actual.trimEnd()} ` : ""}${dictado}`.slice(0, MAX_MENSAJE_ASISTENTE));
+    enfocarAlVolver.current = true;
+  });
+  // La caja se vuelve a dibujar cuando termina la grabación: recién entonces se le puede dar el foco.
+  const enfocarAlVolver = useRef(false);
+  const reloj = `${Math.floor(grabadora.segundos / 60)}:${String(grabadora.segundos % 60).padStart(2, "0")}`;
+
+  // El panel cerrado solo se oculta (sigue montado): cerrarlo mientras se graba descarta la grabación y apaga el micrófono.
+  const { estado: estadoDeLaGrabadora, descartar: descartarGrabacion } = grabadora;
+  useEffect(() => {
+    if (!abierto && estadoDeLaGrabadora === "grabando") descartarGrabacion();
+  }, [abierto, estadoDeLaGrabadora, descartarGrabacion]);
+
+  useEffect(() => {
+    if (grabadora.estado === "inactivo" && enfocarAlVolver.current) {
+      enfocarAlVolver.current = false;
+      campo.current?.focus();
+    }
+  }, [grabadora.estado, texto]);
 
   useEffect(() => {
     fin.current?.scrollIntoView({ block: "end" });
@@ -129,28 +152,58 @@ export function AsistentePanel({ abierto, onCerrar, alMostrarTutorial }: Props) 
           mandar();
         }}
       >
-        <div className="flex items-end gap-2">
-          <textarea
-            ref={campo}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                mandar();
-              }
-            }}
-            maxLength={MAX_MENSAJE_ASISTENTE}
-            rows={2}
-            placeholder="Escribí tu pregunta…"
-            aria-label="Tu pregunta"
-            data-asistente="campo"
-            className="input min-h-[44px] flex-1 resize-none text-[13.5px]"
-          />
-          <button type="submit" disabled={pensando || texto.trim() === ""} aria-label="Enviar" data-asistente="enviar" className="btn-primary flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40">
-            <Send size={16} />
-          </button>
-        </div>
+        {grabadora.estado === "inactivo" ? (
+          // Los dos botones se estiran a la altura de la caja de texto (dos renglones): quedan del mismo alto y alineados.
+          <div className="flex items-stretch gap-2">
+            <textarea
+              ref={campo}
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  mandar();
+                }
+              }}
+              maxLength={MAX_MENSAJE_ASISTENTE}
+              rows={2}
+              placeholder="Escribí tu pregunta…"
+              aria-label="Tu pregunta"
+              data-asistente="campo"
+              className="input h-[60px] flex-1 resize-none text-[13.5px]"
+            />
+            <button type="button" onClick={() => void grabadora.iniciar()} disabled={pensando} aria-label="Dictar" title="Dictar con la voz" data-asistente="dictar" className="flex w-[52px] shrink-0 items-center justify-center rounded border text-muted-foreground hover:bg-muted disabled:opacity-40" style={{ borderColor: "var(--border-hex)" }}>
+              <Mic size={16} />
+            </button>
+            <button type="submit" disabled={pensando || texto.trim() === ""} aria-label="Enviar" data-asistente="enviar" className="btn-primary flex w-[52px] shrink-0 items-center justify-center disabled:opacity-40">
+              <Send size={16} />
+            </button>
+          </div>
+        ) : grabadora.estado === "grabando" ? (
+          <div className="flex h-[60px] items-center gap-2" data-asistente="grabando">
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full" style={{ background: "var(--danger)" }} aria-hidden="true" />
+            <span className="text-[13px] tabular-nums" data-asistente="reloj" aria-live="off">
+              Grabando {reloj}
+            </span>
+            <div className="ml-auto flex items-center gap-1.5">
+              <button type="button" onClick={grabadora.descartar} data-asistente="descartar" className="flex items-center gap-1.5 rounded px-2 py-1.5 text-[12.5px] text-muted-foreground hover:bg-muted">
+                <Trash2 size={14} /> Descartar
+              </button>
+              <button type="button" onClick={grabadora.detener} data-asistente="detener" className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]">
+                <Square size={13} /> Detener
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex h-[60px] items-center gap-2 text-[13px] text-muted-foreground" data-asistente="escuchando" role="status">
+            Escuchando…
+          </div>
+        )}
+        {grabadora.error && (
+          <p className="mt-1.5 text-[12px]" data-asistente="error-de-voz" role="alert" style={{ color: "var(--danger)" }}>
+            {grabadora.error}
+          </p>
+        )}
         <p className="mt-1.5 text-[11px] text-muted-foreground">El asistente puede equivocarse: para algo importante, confirmalo en la pantalla.</p>
       </form>
     </aside>

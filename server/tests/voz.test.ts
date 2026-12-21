@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { TranscriptorFalso, type ResultadoDeTranscripcion } from "../src/modules/agente/agente.transcriptor";
 import { TranscriptorGroq } from "../src/modules/agente/agente.transcriptor.groq";
-import { PROMPT_DE_VOCABULARIO, corregirNiveles, esEcoDelVocabulario, esFraseDeSilencio, esSoloIngles, quitarFraseRepetida, TEXTOS_DE_VOZ, VozParaTelegram } from "../src/modules/agente/agente.voz";
+import { PROMPT_DE_VOCABULARIO, corregirNiveles, esEcoDelVocabulario, esFraseDeSilencio, esSoloIngles, formatoDeAudio, quitarFraseRepetida, TEXTOS_DE_VOZ, VozParaTelegram } from "../src/modules/agente/agente.voz";
 import { leerEntornoDeVoz } from "../src/modules/agente/agente.voz.entorno";
 import { ClienteTelegramHttp } from "../src/modules/telegram/telegram.api";
 
@@ -318,6 +318,16 @@ describe("TranscriptorGroq (contra un servidor local, nunca contra Groq)", () =>
     }
     assert.deepEqual(r, { ok: true, valor: { texto: "hola", duracionSegundos: 3.2, noSpeechProb: [0.04, 0.2], avgLogprob: [-0.31, -0.8], cupos: { "x-ratelimit-remaining-requests": "99" } } });
   });
+  test("el formato elegido cambia el nombre y el tipo del archivo (webm, mp4; ogg por defecto)", async () => {
+    respuesta = { estado: 200, cuerpo: { text: "hola" } };
+    const g = new TranscriptorGroq("CLAVE-SECRETA", fetch, direccion);
+    await g.transcribir({ audio: new Uint8Array([1]), modelo: "m", prompt: "", formato: "webm" });
+    assert.ok(ultimo.cuerpo.includes('filename="nota-de-voz.webm"') && ultimo.cuerpo.includes("Content-Type: audio/webm"));
+    await g.transcribir({ audio: new Uint8Array([1]), modelo: "m", prompt: "", formato: "mp4" });
+    assert.ok(ultimo.cuerpo.includes('filename="nota-de-voz.mp4"') && ultimo.cuerpo.includes("Content-Type: audio/mp4"));
+    await g.transcribir({ audio: new Uint8Array([1]), modelo: "m", prompt: "" });
+    assert.ok(ultimo.cuerpo.includes('filename="nota-de-voz.ogg"') && ultimo.cuerpo.includes("Content-Type: audio/ogg"));
+  });
   test("400 es rechazo de formato (con el motivo corto), 401 credenciales, 429 y 5xx transitorios", async () => {
     const g = new TranscriptorGroq("CLAVE-SECRETA", fetch, direccion);
     const pedido = { audio: new Uint8Array([1]), modelo: "m", prompt: "" };
@@ -336,6 +346,35 @@ describe("TranscriptorGroq (contra un servidor local, nunca contra Groq)", () =>
     const caida = (async () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ETIMEDOUT" } }); }) as unknown as typeof fetch;
     const r = await new TranscriptorGroq("CLAVE-SECRETA", caida, "http://x.invalid/audio").transcribir({ audio: new Uint8Array([1]), modelo: "m", prompt: "" });
     assert.ok(!r.ok && r.tipo === "transitorio" && r.motivo.includes("ETIMEDOUT") && !r.motivo.includes("CLAVE") && !r.motivo.includes("invalid"));
+  });
+});
+
+describe("dictado de la web: formato del audio", () => {
+  test("formatoDeAudio traduce el tipo del navegador (sin mirar mayúsculas ni el códec)", () => {
+    const tabla: [string | undefined, string | null][] = [
+      ["audio/webm", "webm"], ["audio/webm;codecs=opus", "webm"], ["Audio/WebM; codecs=opus", "webm"],
+      ["audio/ogg", "ogg"], ["audio/ogg;codecs=opus", "ogg"],
+      ["audio/mp4", "mp4"], ["audio/x-m4a", "mp4"], ["audio/m4a", "mp4"], ["audio/mp4;codecs=mp4a.40.2", "mp4"],
+      ["audio/wav", null], ["video/webm", null], ["application/json", null], ["", null], [undefined, null],
+    ];
+    for (const [tipo, esperado] of tabla) assert.equal(formatoDeAudio(tipo), esperado, String(tipo));
+  });
+  test("transcribir pasa el formato al transcriptor (y sin formato es ogg, como Telegram)", async () => {
+    const t = new TranscriptorFalso();
+    t.porDefecto = bien("¿cuánto debe Tomás de octubre?");
+    const { voz } = armar(t);
+    assert.ok((await voz.transcribir("u1", audio, 5, AHORA, "webm")).ok);
+    assert.ok((await voz.transcribir("u1", audio, 5, AHORA, "mp4")).ok);
+    assert.ok((await voz.transcribir("u1", audio, 5, AHORA)).ok);
+    assert.deepEqual(t.formatos, ["webm", "mp4", "ogg"]);
+  });
+  test("los topes de una instancia compartida valen para los dos canales", async () => {
+    const t = new TranscriptorFalso();
+    t.porDefecto = bien("¿cuánto debe Tomás de octubre?");
+    const { voz } = armar(t, { ...ENTORNO, audiosPorCuentaPorDia: 2 });
+    await voz.transcribir("u1", audio, 5, AHORA); // «Telegram»
+    await voz.transcribir("u1", audio, 5, AHORA, "webm"); // «web»
+    assert.deepEqual(await voz.transcribir("u1", audio, 5, AHORA, "webm"), { ok: false, mensaje: TEXTOS_DE_VOZ.topeDeCuenta(2) });
   });
 });
 

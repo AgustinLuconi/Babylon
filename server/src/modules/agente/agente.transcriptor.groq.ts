@@ -16,7 +16,9 @@ interface Cuerpo {
 
 // Whisper de Groq (api.groq.com/openai/v1/audio/transcriptions, doc verificada el 2026-12-18): multipart con `file`, `model`,
 // `language`, `temperature`, `prompt` y `response_format=verbose_json`. Solo `fetch` y `FormData` de Node. El archivo se manda con
-// nombre .ogg: Groq decide por la extensión y lista ogg (no oga, que es como Telegram nombra sus notas de voz).
+// nombre .ogg (o .webm / .mp4 si es del navegador): Groq decide por la extensión y lista ogg, webm y mp4 (no oga, que es como Telegram
+// nombra sus notas de voz).
+const TIPOS_DE_AUDIO = { ogg: "audio/ogg", webm: "audio/webm", mp4: "audio/mp4" } as const;
 export class TranscriptorGroq implements Transcriptor {
   constructor(
     private readonly clave: string,
@@ -26,7 +28,8 @@ export class TranscriptorGroq implements Transcriptor {
 
   async transcribir(p: PedidoDeTranscripcion): Promise<ResultadoDeTranscripcion> {
     const formulario = new FormData();
-    formulario.append("file", new Blob([new Uint8Array(p.audio)], { type: "audio/ogg" }), "nota-de-voz.ogg");
+    const formato = p.formato ?? "ogg";
+    formulario.append("file", new Blob([new Uint8Array(p.audio)], { type: TIPOS_DE_AUDIO[formato] }), `nota-de-voz.${formato}`);
     formulario.append("model", p.modelo);
     formulario.append("language", "es");
     formulario.append("temperature", "0");

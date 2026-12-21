@@ -43,6 +43,17 @@ async function conversacion(token: string | null, metodo: "GET" | "POST"): Promi
   return { status: r.status, cuerpo: texto ? (JSON.parse(texto) as Abierta | null) : null };
 }
 
+// Dictado: POST /api/agente/voz?duracion=… con el audio crudo. La batería deja la clave de Groq vacía: nunca se llama a Groq.
+async function dictar(token: string | null, audio: Uint8Array | null, tipo: string, duracion: string | null = "5"): Promise<{ status: number; cuerpo: { ok?: boolean; mensaje?: string; texto?: string; error?: string } }> {
+  const r = await fetch(`${API}/api/agente/voz${duracion === null ? "" : `?duracion=${duracion}`}`, {
+    method: "POST",
+    headers: { "Content-Type": tipo, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(audio ? { body: audio } : {}),
+  });
+  const texto = await r.text();
+  return { status: r.status, cuerpo: texto ? JSON.parse(texto) : {} };
+}
+
 async function borrarLoDelAgente() {
   await prisma.usoHerramientaAgente.deleteMany({ where: { usuarioId: { startsWith: P } } });
   await prisma.conversacionAgente.deleteMany({ where: { usuarioId: { startsWith: P } } });
@@ -107,6 +118,24 @@ async function borrarLoDelAgente() {
     ok("el límite frena a la cuenta con 429 después de 40 preguntas como mucho", `${frenada?.status} ${permitidas <= 40}`, "429 true");
     ok("el mensaje del límite está en castellano", /muchas preguntas seguidas/.test(frenada?.cuerpo.error ?? ""), true);
     ok("el límite es por cuenta: otra cuenta sigue preguntando", (await preguntar(admin, { mensaje: "hola" })).status, 200);
+
+    // Dictado por voz (sin clave de Groq: el audio válido llega hasta el servicio y responde que todavía no puede escuchar).
+    const AUDIO = new Uint8Array(2000).fill(7);
+    ok("dictar sin sesión: 401", (await dictar(null, AUDIO, "audio/webm")).status, 401);
+    ok("dictar sin la duración: 400", (await dictar(padre, AUDIO, "audio/webm", null)).status, 400);
+    ok("dictar con una duración que no es un número: 400", (await dictar(padre, AUDIO, "audio/webm", "mucho")).status, 400);
+    ok("dictar con una duración de 0: 400", (await dictar(padre, AUDIO, "audio/webm", "0")).status, 400);
+    ok("dictar con un tipo de audio que no se admite: 400", (await dictar(padre, AUDIO, "audio/wav")).status, 400);
+    ok("dictar con un cuerpo que no es audio: 400", (await dictar(padre, AUDIO, "text/plain")).status, 400);
+    ok("dictar con el cuerpo vacío: 400", (await dictar(padre, new Uint8Array(0), "audio/webm")).status, 400);
+    const pesado = await dictar(padre, new Uint8Array(1_048_577).fill(7), "audio/webm");
+    ok("dictar con más de 1 MB: 200 con ok falso y el texto de «muy pesado»", `${pesado.status} ${pesado.cuerpo.ok} ${/muy pesado/.test(pesado.cuerpo.mensaje ?? "")}`, "200 false true");
+    const enorme = await dictar(padre, new Uint8Array(2_200_000).fill(7), "audio/webm");
+    ok("dictar con más de 2 MB: lo corta el límite del cuerpo (4xx, nunca 500)", enorme.status >= 400 && enorme.status < 500, true);
+    for (const [quien, token, tipo] of [["padre", padre, "audio/webm;codecs=opus"], ["secretaría", secre, "audio/mp4"], ["profesor", profe, "audio/ogg"], ["administrador", admin, "audio/webm"]] as const) {
+      const r = await dictar(token, AUDIO, tipo);
+      ok(`${quien} dicta (${tipo}): 200, ok falso, «todavía no puedo escuchar audios»`, `${r.status} ${r.cuerpo.ok} ${r.cuerpo.mensaje === "Todavía no puedo escuchar audios. Escribime el mensaje, por favor."}`, "200 false true");
+    }
 
     // Auditoría: sin proveedor no se usó ninguna herramienta.
     ok("el modelo simulado no usa herramientas", await prisma.usoHerramientaAgente.count({ where: { usuarioId: { startsWith: P }, herramienta: { not: "uso_de_tokens" } } }), 0);

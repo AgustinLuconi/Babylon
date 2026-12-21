@@ -2,7 +2,7 @@ import { hoyISOEnArgentina } from "../../core/fechas";
 import { distanciaDeEdicion } from "./agente.formato";
 import type { ResultadoDeVoz, VozDeTelegram } from "../telegram/telegram.voz";
 import type { EntornoDeVoz } from "./agente.voz.entorno";
-import type { ResultadoDeTranscripcion, Transcriptor } from "./agente.transcriptor";
+import type { FormatoDeAudio, ResultadoDeTranscripcion, Transcriptor } from "./agente.transcriptor";
 
 // Groq cobra (y cuenta contra el cupo) al menos 10 s por pedido.
 export const SEGUNDOS_MINIMOS_FACTURADOS = 10;
@@ -104,6 +104,15 @@ export const esAudioSinHabla = (texto: string): boolean => contarLetras(texto) <
 // Whisper usa el prompt para el estilo y la ortografía de palabras raras, en el mismo idioma: la frase muestra cómo se escriben los términos ingleses.
 export const PROMPT_DE_VOCABULARIO = "Consulta al instituto de inglés sobre los cursos Kids, Teens y Adults, el Unit test, el mock exam, las notas y las cuotas.";
 
+// Del tipo de contenido que manda el navegador al formato que entiende el transcriptor. Ignora `;codecs=…` y las mayúsculas.
+export function formatoDeAudio(contentType: string | undefined): FormatoDeAudio | null {
+  const tipo = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (tipo === "audio/webm") return "webm";
+  if (tipo === "audio/ogg") return "ogg";
+  if (tipo === "audio/mp4" || tipo === "audio/x-m4a" || tipo === "audio/m4a") return "mp4";
+  return null;
+}
+
 export const TEXTOS_DE_VOZ = {
   sinTranscriptor: "Todavía no puedo escuchar audios. Escribime el mensaje, por favor.",
   muyLargo: (max: number) => `Los audios pueden durar hasta ${max === 60 ? "1 minuto" : `${max} segundos`}. Mandame uno más corto o escribime el mensaje.`,
@@ -114,7 +123,7 @@ export const TEXTOS_DE_VOZ = {
   dudoso: "No te escuché bien, ¿lo repetís o me lo escribís?",
 };
 
-// Notas de voz de Telegram: topes, respaldo entre modelos y qué decirle a la persona. Los contadores están en memoria (alcanza con un
+// Notas de voz de Telegram y dictado de la web (los mismos topes para los dos canales): topes, respaldo entre modelos y qué decirle a la persona. Los contadores están en memoria (alcanza con un
 // solo servidor; al reiniciar el servidor vuelven a cero). El audio nunca se guarda y nada de lo que se loguea lleva el audio, el
 // texto ni la clave.
 export class VozParaTelegram implements VozDeTelegram {
@@ -172,7 +181,7 @@ export class VozParaTelegram implements VozDeTelegram {
     return null;
   }
 
-  async transcribir(usuarioId: string, audio: Uint8Array, duracionSegundos: number, ahora: Date = new Date()): Promise<ResultadoDeVoz> {
+  async transcribir(usuarioId: string, audio: Uint8Array, duracionSegundos: number, ahora: Date = new Date(), formato?: FormatoDeAudio): Promise<ResultadoDeVoz> {
     const permiso = this.admitir(usuarioId, duracionSegundos, ahora);
     if (!permiso.ok) return { ok: false, mensaje: permiso.mensaje };
     // Cada intento a Groq cuenta (aunque falle): se reserva antes de llamar.
@@ -185,7 +194,7 @@ export class VozParaTelegram implements VozDeTelegram {
     let ultimo: ResultadoDeTranscripcion | null = null;
     for (const modelo of [this.entorno.modelo, this.entorno.modeloDeRespaldo]) {
       const inicio = Date.now();
-      const r = await this.transcriptor!.transcribir({ audio, modelo, prompt: PROMPT_DE_VOCABULARIO });
+      const r = await this.transcriptor!.transcribir({ audio, modelo, prompt: PROMPT_DE_VOCABULARIO, formato });
       const ms = Date.now() - inicio;
       ultimo = r;
       if (r.ok) {

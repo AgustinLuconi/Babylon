@@ -63,6 +63,8 @@ export const apiClient = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body !== undefined ? JSON.stringify(body) : undefined }),
+  // Un archivo de audio como cuerpo crudo: el tipo del blob pisa el application/json de siempre (mismo token y mismo manejo del 401).
+  enviarAudio: <T>(path: string, audio: Blob) => request<T>(path, { method: "POST", body: audio, headers: { "Content-Type": audio.type } }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body !== undefined ? JSON.stringify(body) : undefined }),
