@@ -26,8 +26,19 @@ if [ ! -s "$ARCHIVO" ]; then
   exit 1
 fi
 chmod 600 "$ARCHIVO"
-# Con sudo el archivo nacería de root: se lo deja del dueño de la carpeta (es quien lo va a leer y copiar).
-if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO"; fi
+
+# Archivos subidos (volumen archivos_data): se usa la imagen de la API, que anda aunque el contenedor esté detenido.
+ARCHIVOS="$DESTINO/babylon-archivos-$(date +%Y-%m-%d-%H%M%S).tar.gz"
+if ! "${D[@]}" compose run --rm --no-deps -T --entrypoint tar api -czf - -C /app/archivos . > "$ARCHIVOS"; then
+  rm -f "$ARCHIVOS"
+  echo "ERROR: no se pudieron respaldar los archivos subidos." >&2
+  exit 1
+fi
+chmod 600 "$ARCHIVOS"
+
+# Con sudo los archivos nacerían de root: se los deja del dueño de la carpeta (es quien los va a leer y copiar).
+if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO" "$ARCHIVOS"; fi
 
 find "$DESTINO" -name 'babylon-*.dump' -mtime +14 -delete
-echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1))"
+find "$DESTINO" -name 'babylon-archivos-*.tar.gz' -mtime +14 -delete
+echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1)) y $ARCHIVOS ($(du -h "$ARCHIVOS" | cut -f1))"

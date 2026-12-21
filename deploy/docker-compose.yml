@@ -53,6 +53,10 @@ services:
       TRUST_PROXY: "1"
       # El tope del montón de Node queda por debajo del límite del contenedor.
       NODE_OPTIONS: --max-old-space-size=256
+      ARCHIVOS_DIR: /app/archivos
+    volumes:
+      # Archivos subidos de los alumnos (documentación). Entran en respaldar.sh.
+      - archivos_data:/app/archivos
     mem_limit: 352m
 
   web:
@@ -77,5 +81,6 @@ services:
 
 volumes:
   postgres_data:
+  archivos_data:
   caddy_data:
   caddy_config:
