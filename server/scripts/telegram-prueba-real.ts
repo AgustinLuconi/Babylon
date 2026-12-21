@@ -2,12 +2,12 @@
 // Uso (desde server/, con `pnpm dev` andando para que el bot reciba tu /start):
 //   pnpm exec tsx scripts/telegram-prueba-real.ts preparar       crea el mundo con las cuotas vencidas de Tomasav (y borra envíos viejos de prueba)
 //   pnpm exec tsx scripts/telegram-prueba-real.ts demo           como preparar, y además: una nota publicada y una observación de Tomasav, y 2 faltas de Lunaav (una justificada) — para probar al asistente (T3a)
-//   pnpm exec tsx scripts/telegram-prueba-real.ts t3b            como demo, e imprime las cuentas de prueba (padre, profesor, secretaría) y qué probar con cada una (T3b)
+//   pnpm exec tsx scripts/telegram-prueba-real.ts t3b            como demo, crea la ficha sin cuenta «Pruebaav Sincuenta» e imprime las cuentas de prueba y qué probar con cada una (T3b)
 //   pnpm exec tsx scripts/telegram-prueba-real.ts t3b-avisos     con el padre ya conectado: manda de una vez los avisos de deuda, faltas, notas y observación, cada uno con sus botones
 //   pnpm exec tsx scripts/telegram-prueba-real.ts avisar-deuda   enciende el aviso de deuda por Telegram, reabre la alerta de Tomasav y manda
 //   pnpm exec tsx scripts/telegram-prueba-real.ts notas          publica una evaluación con una nota de Tomasav y manda «Hay notas nuevas»
 //   pnpm exec tsx scripts/telegram-prueba-real.ts estado         muestra conexión, alertas y envíos de la prueba (sin chat ni token)
-//   pnpm exec tsx scripts/telegram-prueba-real.ts limpiar        apaga el aviso de deuda por Telegram y borra todo el mundo de prueba
+//   pnpm exec tsx scripts/telegram-prueba-real.ts limpiar        apaga los avisos de deuda y faltas por Telegram y borra todo el mundo de prueba (t3b no los vuelve a encender: lo hace t3b-avisos)
 // Fuera de las 9 a 20: ponele delante TELEGRAM_IGNORAR_FRANJA=si (solo desarrollo; el servidor se niega con NODE_ENV=production), por ejemplo
 //   TELEGRAM_IGNORAR_FRANJA=si pnpm exec tsx scripts/telegram-prueba-real.ts avisar-deuda
 // Solo se manda a la cuenta prueba-tmp-av-padre. Se niega a encender el aviso si hay OTRA cuenta (real) conectada a Telegram,
@@ -65,11 +65,16 @@ async function demo() {
 
 async function t3b() {
   await demo();
+  // Una ficha de responsable SIN cuenta, para mostrar cómo la crea la administración (Usuarios → Sin cuenta → «Crear cuenta», o
+  // pidiéndoselo al asistente: «creale la cuenta a Pruebaav Sincuenta»). Su id empieza con el prefijo: limpiar la borra.
+  await prisma.padre.create({ data: { id: `${P}-sincuenta-demo`, nombre: "Pruebaav", apellido: "Sincuenta", email: email("sincuenta") } });
   console.log(`
 Cuentas de prueba (contraseña ${CLAVE}):
   Padre       ${email("padre")}     hijos: Tomasav (curso Pruebaav Kids) y Lunaav
   Profesor    ${email("profe")}     dicta Pruebaav Kids (el curso de Tomasav). Su curso ajeno de prueba es «Pruebaav Multi», con Ajenoav: preguntale por él y tiene que negarse.
   Secretaría  ${email("secre")}
+  Admin       ${email("admin")}
+  Sin cuenta  Pruebaav Sincuenta (ficha de responsable sin acceso): para mostrar «Crear cuenta» con la cuenta de administración.
 Cada cuenta conecta su Telegram desde Mi cuenta → Telegram. Un mismo chat solo puede estar con una cuenta a la vez (conectar otra desconecta la anterior, el bot avisa).
 Pasos: 1) conectá el PADRE y corré t3b-avisos; 2) probá los botones; 3) conectá el PROFESOR y la SECRETARÍA (de a una) y hacé preguntas; 4) limpiar.`);
 }
