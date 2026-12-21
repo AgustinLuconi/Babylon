@@ -14,6 +14,9 @@ deploy/.tag-anterior
 # en el disco para poder re-ejecutar la importación, pero nunca se versionan.
 server/scripts/importar-ciclo-2025/fuente/
 
+# Archivos de alumnos subidos en desarrollo (formulario de inscripción, copia de DNI).
+server/archivos/
+
 # Ruido de herramientas
 *.log
 .DS_Store
