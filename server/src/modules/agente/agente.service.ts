@@ -6,7 +6,7 @@ import { asignarClaves, type ContextoDelAgente } from "./agente.contexto";
 import type { ConversacionAgente, MensajeAgente, UsoHerramientaAgente } from "./agente.entity";
 import { definicionParaElModelo, ejecutarHerramienta, herramientasDisponibles, type Herramienta, type LecturasDelAgente } from "./agente.herramientas";
 import { HERRAMIENTAS } from "./agente.herramientas.catalogo";
-import { normalizar } from "./agente.formato";
+import { aTextoPlano, normalizar } from "./agente.formato";
 import { MENSAJES_DE_HISTORIAL, recortarHistorial } from "./agente.historial";
 import { textoDespuesDeProponer } from "../acciones/accion.reglas";
 import { TEXTO_FORMULARIO_ABIERTO } from "./agente.herramientas.acciones.instituto";
@@ -332,7 +332,7 @@ export class AgenteService {
             return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
           }
           const oficiales = [...nombresDeHerramientas(r.respaldo), ...ctx.alumnos.map((a) => a.nombreDePila)];
-          return { texto: conAnexos(corregirNombresEscritos(corregirNombres(texto, nombresDeHerramientas(r.respaldo)), pregunta, oficiales), r.respaldo), modelo, acciones: accionFinal(r.acciones) };
+          return { texto: conAnexos(aTextoPlano(corregirNombresEscritos(corregirNombres(texto, nombresDeHerramientas(r.respaldo)), pregunta, oficiales)), r.respaldo), modelo, acciones: accionFinal(r.acciones) };
         }
         const motivo = calidad ?? `${v!.sinRespaldo.length} dato(s) sin respaldo`;
         await this.auditar(ctx, conversacion, {

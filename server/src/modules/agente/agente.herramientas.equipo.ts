@@ -38,7 +38,7 @@ export function enumerar(items: string[]): string {
 
 const cursos: Herramienta = {
   nombre: "cursos",
-  descripcion: "Cursos del ciclo activo con sus alumnos activos, y el total de alumnos del instituto.",
+  descripcion: "Cursos del ciclo activo con sus alumnos activos, y el total de alumnos del instituto. Para cuántos alumnos tiene cada curso, usá alumnos_por_curso.",
   roles: ["admin", "secretario"],
   canales: ["web", "telegram"],
   conAlumno: false,
@@ -52,6 +52,7 @@ const cursos: Herramienta = {
     const inactivos = todos.filter((c) => c.estado === "inactivo" && cantidad(c) > 0).map((c) => ({ nombre: c.nombre, cantidadAlumnos: cantidad(c) }));
     // Frase armada: la que el modelo repite («90 son activos, 88 en cursos activos»: no los mezcla).
     const enCursosActivos = delCurso.reduce((t, c) => t + cantidad(c), 0);
+    const etiqueta = etiquetadorDeCursos(delCurso);
     const enInactivos = inactivos.reduce((t, c) => t + c.cantidadAlumnos, 0);
     const resumen = `Hay ${activos.length} alumnos activos: ${enCursosActivos} en cursos activos${enInactivos > 0 ? ` y ${enInactivos} en cursos inactivos` : ""}. Hay ${delCurso.length} cursos activos.`;
     return {
@@ -61,7 +62,8 @@ const cursos: Herramienta = {
         cantidadCursosActivos: delCurso.length,
         cantidadAlumnosActivos: activos.length,
         cantidadAlumnosEnCursosActivos: delCurso.reduce((t, c) => t + cantidad(c), 0),
-        cursos: delCurso.map((c) => ({ nombre: c.nombre, nivel: c.nivel, cantidadAlumnos: cantidad(c) })),
+        // Dos cursos con el mismo nombre se distinguen con su horario, igual que en alumnos_por_curso.
+        cursos: delCurso.map((c) => ({ nombre: etiqueta({ nombre: c.nombre, horario: horarioDeCurso(c.horarios) }), nivel: c.nivel, cantidadAlumnos: cantidad(c) })),
         // Solo los inactivos que todavía tienen alumnos activos adentro.
         cursosInactivos: inactivos,
         // Ya armado, para que al listar los cursos no se pierdan los inactivos con alumnos (el modelo lo suma tal cual).

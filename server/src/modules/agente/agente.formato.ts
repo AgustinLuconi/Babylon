@@ -315,3 +315,15 @@ export function ultimoDiaConClases(hoy: string, sinClases: (fecha: string) => st
   }
   return null;
 }
+
+// El panel de la web y Telegram muestran texto plano: aunque el prompt lo pide, los modelos escriben markdown («**7 alumnos**»,
+// «* Cuotas:»). Se quitan las marcas de negrita, cursiva y títulos, y las viñetas «*» o «-» al comienzo de un renglón pasan a «•».
+// No toca un asterisco suelto que no marca nada (por ejemplo «2 * 3»).
+export function aTextoPlano(texto: string): string {
+  return texto
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/^([ \t]*)[*-][ \t]+/gm, "$1• ")
+    .replace(/(^|[\s(«"])\*(?!\s)([^*\n]+?)(?<!\s)\*(?=[\s.,;:!?)»"]|$)/gm, "$1$2");
+}
