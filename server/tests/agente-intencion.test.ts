@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { enumerar } from "../src/modules/agente/agente.herramientas.equipo";
 import { pideUnaAccion } from "../src/modules/agente/agente.intencion";
+import { conElAnioMasCercano } from "../src/modules/agente/agente.formato";
 
 // Consultas: no ofrecen las herramientas de acción. Pedidos: sí.
 const CONSULTAS = [
@@ -93,5 +94,24 @@ describe("enumerar", () => {
     assert.equal(enumerar(["A"]), "A");
     assert.equal(enumerar(["A", "B"]), "A y B");
     assert.equal(enumerar(["A", "B", "C"]), "A, B y C");
+  });
+});
+
+describe("conElAnioMasCercano: el año de una fecha dicha sin año lo elige el servidor", () => {
+  const HOY = "2026-12-21";
+  test("corrige el año que inventó el modelo", () => {
+    assert.equal(conElAnioMasCercano("2025-11-24", "Creá una evaluación Unit 4 test para Pruebaav Kids el 24/11", HOY), "2026-11-24");
+    assert.equal(conElAnioMasCercano("2024-11-24", "examen el 24 de noviembre", HOY), "2026-11-24");
+    // En diciembre, enero es el que viene; en enero, diciembre es el que pasó.
+    assert.equal(conElAnioMasCercano("2026-01-10", "examen el 10/01", HOY), "2027-01-10");
+    assert.equal(conElAnioMasCercano("2027-12-24", "faltó el 24/12", "2027-01-05"), "2026-12-24");
+  });
+  test("lo deja como vino si la persona dijo el año o la fecha no es la que dijo", () => {
+    assert.equal(conElAnioMasCercano("2025-11-24", "el 24/11/2025", HOY), "2025-11-24");
+    assert.equal(conElAnioMasCercano("2025-11-24", "el 24/11/25", HOY), "2025-11-24");
+    assert.equal(conElAnioMasCercano("2025-11-24", "el 24 de noviembre de 2025", HOY), "2025-11-24");
+    assert.equal(conElAnioMasCercano("2025-11-20", "el 24/11", HOY), "2025-11-20");
+    assert.equal(conElAnioMasCercano("", "el 24/11", HOY), "");
+    assert.equal(conElAnioMasCercano("24/11", "el 24/11", HOY), "24/11");
   });
 });

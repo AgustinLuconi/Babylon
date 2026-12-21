@@ -327,3 +327,30 @@ export function aTextoPlano(texto: string): string {
     .replace(/^([ \t]*)[*-][ \t]+/gm, "$1• ")
     .replace(/(^|[\s(«"])\*(?!\s)([^*\n]+?)(?<!\s)\*(?=[\s.,;:!?)»"]|$)/gm, "$1$2");
 }
+
+// El modelo pasa a AAAA-MM-DD la fecha que dijo la persona («24/11», «24 de noviembre») y a veces le pone otro año (el de su
+// entrenamiento): «24/11» terminaba en 2024 o 2025 y la evaluación se rechazaba. Si la persona dijo ese día y ese mes SIN año, el año lo
+// elige el servidor: el que deja la fecha más cerca de hoy (en diciembre, «10/01» es enero que viene; en enero, «24/12» es el pasado).
+// Si dijo un año, o la fecha del modelo no es ese día y mes, queda como vino.
+export function conElAnioMasCercano(fecha: string, pregunta: string, hoy: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha.trim());
+  if (!m) return fecha;
+  const mes = Number(m[2]);
+  const dia = Number(m[3]);
+  const q = normalizar(pregunta);
+  if (/\b\d{4}\b/.test(q) || /\b\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2}\b/.test(q)) return fecha;
+  const numerica = [...q.matchAll(/\b(\d{1,2})\s*[/.-]\s*(\d{1,2})\b/g)].some((x) => Number(x[1]) === dia && Number(x[2]) === mes);
+  const conMes = [...q.matchAll(new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${MESES.join("|")})\\b`, "g"))].some((x) => Number(x[1]) === dia && MESES.indexOf(x[2]!) + 1 === mes);
+  if (!numerica && !conMes) return fecha;
+  const anioDeHoy = Number(hoy.slice(0, 4));
+  const deHoy = Date.parse(`${hoy}T00:00:00Z`);
+  let mejor = fecha;
+  let distancia = Infinity;
+  for (const anio of [anioDeHoy - 1, anioDeHoy, anioDeHoy + 1]) {
+    const candidata = `${anio}-${m[2]}-${m[3]}`;
+    const t = Date.parse(`${candidata}T00:00:00Z`);
+    if (Number.isNaN(t) || new Date(t).getUTCDate() !== dia) continue; // 29/02 en un año que no es bisiesto
+    if (Math.abs(t - deHoy) < distancia) [mejor, distancia] = [candidata, Math.abs(t - deHoy)];
+  }
+  return mejor;
+}

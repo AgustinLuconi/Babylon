@@ -1,6 +1,7 @@
 import type { TipoDeProfesor } from "./agente.acciones.profesor";
 import type { Herramienta } from "./agente.herramientas";
-import { fechaDichaEnLaPregunta, normalizar, notaSaleDeLaPregunta, saleDeLaPregunta } from "./agente.formato";
+import { hoyISOEnArgentina } from "../../core/fechas";
+import { conElAnioMasCercano, fechaDichaEnLaPregunta, normalizar, notaSaleDeLaPregunta, saleDeLaPregunta } from "./agente.formato";
 
 // Las herramientas del profesor que PROPONEN una acción (tanda A2): no hacen nada. Traen solo lo que dijo la persona, como texto; el
 // servidor resuelve curso, alumnos y evaluación entre lo que esa cuenta ve, arma el resumen y la persona confirma con un botón. Cortas a
@@ -51,6 +52,8 @@ function propuesta(nombre: string, tipo: TipoDeProfesor, descripcion: string, pa
       // justificación solo si dijo alguna (si no, la última falta sin justificar).
       if (tipo === "publicar" && pregunta !== undefined && pedido.periodo && !normalizar(pregunta).includes(normalizar(pedido.periodo))) pedido.periodo = "";
       if (tipo === "justificar" && pregunta !== undefined && pedido.fecha && !fechaDichaEnLaPregunta(pregunta)) pedido.fecha = "";
+      // El año de una fecha dicha sin año lo pone el servidor, no el modelo.
+      if (pregunta !== undefined && pedido.fecha) pedido.fecha = conElAnioMasCercano(pedido.fecha, pregunta, hoyISOEnArgentina());
       const r = await lecturas.proponerDeProfesor({ usuarioId: ctx.usuarioId, profesorId: ctx.profesorId, canal: ctx.canal, conversacionId: ctx.conversacionId ?? null }, tipo, pedido);
       // Algo ambiguo, inexistente o rechazado por una regla: nada de acción, y el modelo repite la pregunta o el motivo tal cual.
       if (!r.ok) return { datos: { decir: r.texto } };
