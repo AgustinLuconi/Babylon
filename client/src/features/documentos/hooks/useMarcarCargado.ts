@@ -8,8 +8,8 @@ export function useMarcarCargado() {
   return useMutation({
     mutationFn: ({ alumnoId, datos }: { alumnoId: string; datos: MarcarCargadoInput }) =>
       documentoService.marcarCargado(alumnoId, datos),
-    onSuccess: (documento) => {
-      queryClient.invalidateQueries({ queryKey: ["documentos", documento.alumnoId] });
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["documentos"] });
     },
   });
 }
