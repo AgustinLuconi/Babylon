@@ -447,14 +447,18 @@ const TEMAS: Record<string, Herramienta> = {
   evaluaciones: evaluacionesDelAlumno,
   horario: horarioDelAlumno,
 };
+const temaPermitido = (h: Herramienta, ctx: ContextoDelAgente) => h.roles.includes(ctx.rol) && h.canales.includes(ctx.canal);
+const temasDelRol = (ctx: ContextoDelAgente) => Object.keys(TEMAS).filter((t) => temaPermitido(TEMAS[t]!, ctx));
+export const NOTA_SIN_ACCESO = "No tenés acceso a este dato: no lo menciones (ni que hay ni que no hay); solo si te lo preguntaron, decí que no tenés acceso.";
 const consultarAlumno: Herramienta = {
   nombre: "consultar_alumno",
-  descripcion: "Varios datos de un alumno juntos. temas: lista separada por comas con cuotas, notas, observaciones, asistencia, evaluaciones y/o horario.",
+  descripcion: "Varios datos de un alumno juntos, en una sola llamada.",
   roles: ["admin", "secretario", "profesor"],
   canales: ["web", "telegram"],
   conAlumno: true,
   aceptaNombre: true,
-  parametros: { temas: { type: "string", description: "Ej.: cuotas,notas,observaciones" } },
+  // Solo se le ofrecen al modelo los temas que ese rol puede ver (el profesor no tiene cuotas): si no los conoce, no los pide.
+  parametros: (ctx) => ({ temas: { type: "string", description: `Separados por coma, de: ${temasDelRol(ctx).join(", ")}` } }),
   validar(args) {
     const lista = String(args.temas ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
     if (lista.length === 0 || lista.length > 6) return "Indicá de 1 a 6 temas.";
@@ -467,9 +471,10 @@ const consultarAlumno: Herramienta = {
     const datos: Record<string, unknown> = { alumno: clave.clave, nombre: clave.nombreDePila };
     for (const tema of temas) {
       const h = TEMAS[tema]!;
-      // Un tema que este rol o canal no tiene no se consulta: se dice, no se esquiva el permiso de la herramienta.
-      if (!h.roles.includes(ctx.rol) || !h.canales.includes(ctx.canal)) {
-        datos[tema] = { error: "Ese tema no está disponible para vos." };
+      // Un tema que este rol o canal no tiene no se consulta: se dice, no se esquiva el permiso de la herramienta. Sin «error» a la
+      // vista: el modelo lo leía como «no hay cuotas pendientes» y lo contaba (un profesor no ve cuotas).
+      if (!temaPermitido(h, ctx)) {
+        datos[tema] = { sinAcceso: true, nota: NOTA_SIN_ACCESO };
         continue;
       }
       const r = await h.ejecutar(ctx, args, lecturas);

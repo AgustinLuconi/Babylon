@@ -595,7 +595,9 @@ describe("AgenteService: el personal que se rinde antes de buscar", () => {
       assert.equal(r.respuesta, "Todo bien por acá.", mensaje);
       assert.equal(llm.pedidos.length, 1, mensaje);
     }
-    assert.match(promptDelSistema("profesor", "telegram"), /Cómo está.{1,3} \+ un nombre: consultar_alumno con temas cuotas, asistencia y notas/);
+    // El profesor no ve cuotas: su regla no las pide (y le dice que no las mencione); la secretaría sí.
+    assert.match(promptDelSistema("profesor", "telegram"), /Cómo está.{1,3} \+ un nombre: consultar_alumno con temas asistencia y notas \(las cuotas no las ves: no las menciones\)/);
+    assert.match(promptDelSistema("secretario", "telegram"), /Cómo está.{1,3} \+ un nombre: consultar_alumno con temas cuotas, asistencia y notas/);
   });
 
   test("la negativa larga («No puedo darte esa información; ese dato no lo podés consultar por acá…») sin haber consultado también se fuerza a consultar", async () => {

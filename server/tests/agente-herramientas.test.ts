@@ -361,6 +361,14 @@ describe("ejecutarHerramienta", () => {
     const p = await ejecutarHerramienta(HERRAMIENTAS, { ...PROFESOR, alumnos: conAlumno.alumnos }, "consultar_alumno", '{"alumno":"a1","temas":"observaciones"}', l);
     assert.equal(JSON.parse(p.contenido).observaciones.cantidadObservaciones, 1);
     assert.doesNotMatch(p.contenido, /de otra persona/);
+    // Al profesor no se le ofrecen las cuotas y, si igual las pide, no recibe nada que parezca un dato («error», «no hay»): solo que no tiene acceso.
+    const def = definicionParaElModelo(HERRAMIENTAS.find((h) => h.nombre === "consultar_alumno")!, PROFESOR);
+    assert.doesNotMatch(JSON.stringify(def), /cuotas/);
+    assert.match(JSON.stringify(definicionParaElModelo(HERRAMIENTAS.find((h) => h.nombre === "consultar_alumno")!, SECRETARIA)), /cuotas/);
+    const conCuotas = await ejecutarHerramienta(HERRAMIENTAS, { ...PROFESOR, alumnos: conAlumno.alumnos }, "consultar_alumno", '{"alumno":"a1","temas":"cuotas,notas"}', l);
+    const dc = JSON.parse(conCuotas.contenido);
+    assert.deepEqual(Object.keys(dc.cuotas).sort(), ["nota", "sinAcceso"]);
+    assert.ok("notas" in dc);
   });
 
   test("consultar_alumno acepta el nombre: uno exacto se consulta en la misma llamada y asigna la clave; ambiguo, aproximado o ajeno devuelven la búsqueda", async () => {
