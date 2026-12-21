@@ -19,7 +19,7 @@ ok("observaciones", k("observaciones"), '["observaciones"]');
 ok("categorías", k("categorias"), '["categoriasPersonalizadas"]');
 ok("documentos", k("documentos"), '["documentos"] ["autorizacionImagen"] ["reportes"]');
 ok("padres", k("padres"), '["padres"] ["sin-cuenta"] ["alumnos"]');
-ok("profesores", k("profesores"), '["profesores"] ["sin-cuenta"] ["cursos"]');
+ok("profesores", k("profesores"), '["profesores"] ["profesores-nombres"] ["sin-cuenta"] ["cursos"]');
 ok("usuarios", k("usuarios"), '["usuarios"] ["sin-cuenta"]');
 ok("configuración", k("configuracion"), '["configuracion"]');
 ok("niveles: nombre y color se resuelven en el client, alcanza con volver a pedir la lista", k("niveles"), '["niveles"]');

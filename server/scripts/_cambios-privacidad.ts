@@ -83,7 +83,8 @@ const ids = (r: { ids: Record<string, string[]> }[]) => {
 
   const antesSecre = secre.length;
   await publicar({ dato: "profesores", accion: "edicion", ids: { profesorIds: [m.profesorId] } });
-  ok("docentes: a secretaría no le llega (no puede leer docentes)", secre.length, antesSecre);
+  ok("docentes: a secretaría también (lee los nombres en Cursos)", secre.length, antesSecre + 1);
+  ok("docentes: a secretaría solo con ids", ids(secre), "profesorIds=profe");
   ok("docentes: al administrador sí", ids(admin), "profesorIds=profe");
   const antesPadre = padre.length;
   await publicar({ dato: "ciclos", accion: "alta", ids: { cicloIds: [m.cicloId] } });
