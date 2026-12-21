@@ -1,6 +1,7 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { confirmarSalida } from "@/core/sinGuardar/sinGuardar";
+import { bloquearScroll } from "@/core/lib/bloquearScroll";
+import { confirmarSalida, useSinGuardarStore } from "@/core/sinGuardar/sinGuardar";
 
 export interface ModalProps {
   title: string;
@@ -9,6 +10,8 @@ export interface ModalProps {
   footer?: ReactNode;
   // Con algo escrito y sin guardar, la cruz pregunta antes de cerrar.
   sinGuardar?: boolean;
+  // Marca el modal para los tutoriales guiados (`data-tour` en la tarjeta).
+  tour?: string;
 }
 
 // Teclado del modal.
@@ -23,13 +26,36 @@ const TIPOS_SIN_ENTER = new Set(["checkbox", "radio", "button", "submit", "file"
 const TIPOS_CON_FLECHAS = new Set(["text", "email", "password", "search", "tel", "url", "checkbox"]);
 const ENFOCABLES = "input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]";
 
-export function Modal({ title, onClose, children, footer, sinGuardar = false }: ModalProps) {
+// Esc cierra el modal de más arriba (si hay varios apilados, solo ese). Un tutorial guiado en marcha atrapa el primer Esc antes
+// de que llegue acá (en fase de captura), así que el primero cierra solo el tutorial y el segundo cierra el modal.
+const abiertos: symbol[] = [];
+
+export function Modal({ title, onClose, children, footer, sinGuardar = false, tour }: ModalProps) {
   const tarjeta = useRef<HTMLDivElement>(null);
   const pie = useRef<HTMLDivElement>(null);
   const cerrar = () => {
     if (!sinGuardar) return onClose();
     void confirmarSalida().then((salir) => salir && onClose());
   };
+  // Siempre la versión más nueva de `cerrar`, sin volver a registrar el oyente en cada dibujo.
+  const cerrarActual = useRef(cerrar);
+  cerrarActual.current = cerrar;
+  // La página de atrás no se desplaza mientras haya una ventana abierta (con dos apiladas, hasta cerrar la última).
+  useEffect(() => bloquearScroll(), []);
+  useEffect(() => {
+    const id = Symbol("modal");
+    abiertos.push(id);
+    const alApretarEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || abiertos.at(-1) !== id || useSinGuardarStore.getState().pregunta) return;
+      e.preventDefault();
+      cerrarActual.current();
+    };
+    document.addEventListener("keydown", alApretarEsc);
+    return () => {
+      document.removeEventListener("keydown", alApretarEsc);
+      abiertos.splice(abiertos.indexOf(id), 1);
+    };
+  }, []);
   const confirmar = (e: KeyboardEvent<HTMLDivElement>) => {
     const principal = [...(pie.current?.querySelectorAll("button") ?? [])].at(-1);
     if (!principal || principal.disabled) return;
@@ -66,6 +92,8 @@ export function Modal({ title, onClose, children, footer, sinGuardar = false }: 
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div
         ref={tarjeta}
+        data-modal=""
+        data-tour={tour}
         className="card-hl flex w-full max-w-md flex-col bg-background shadow-lg"
         style={{ maxHeight: "90vh" }}
         onKeyDown={alApretarTecla}
@@ -76,7 +104,7 @@ export function Modal({ title, onClose, children, footer, sinGuardar = false }: 
             <X size={16} />
           </button>
         </div>
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">{children}</div>
         {footer && (
           <div ref={pie} className="flex gap-2 border-t px-5 py-4" style={{ borderColor: "var(--border-hex)" }}>
             {footer}

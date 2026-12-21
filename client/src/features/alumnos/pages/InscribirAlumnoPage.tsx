@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useNavigate } from "react-router-dom";
 import { descartarCambiosSinGuardar, useSinGuardar } from "@/core/sinGuardar/sinGuardar";
 import { useForm } from "react-hook-form";
@@ -25,12 +26,13 @@ import {
 import { usePadres } from "@/features/padres/hooks/usePadres";
 import { useActualizarPadre } from "@/features/padres/hooks/useActualizarPadre";
 import { SelectorDeResponsable, type ResultadoDelSelector, type SelectorDeResponsableHandle } from "@/features/padres/components/SelectorDeResponsable";
-import { VINCULO_LABELS } from "@/features/padres/types";
+import { VINCULO_LABELS, type ResponsableElegido } from "@/features/padres/types";
 import { useCursosDelCicloActivo } from "@/features/cursos/hooks/useCursosDelCicloActivo";
 import { useHorarios } from "@/features/cursos/hooks/useHorarios";
-import { DIA_SEMANA_LABELS, NIVEL_GRUPO, NIVEL_LABELS } from "@/features/cursos/types";
+import { DIA_SEMANA_LABELS } from "@/features/cursos/types";
 import { useAlumnos } from "../hooks/useAlumnos";
 import { useInscribirAlumno } from "../hooks/useInscribirAlumno";
+import { puedeSerPropio } from "../responsablePropio";
 
 const PASOS = [
   { n: 1, label: "Alumno" },
@@ -95,12 +97,13 @@ export default function InscribirAlumnoPage() {
 
   const datosAlumno = alumnoForm.watch();
   const edad = calcularEdad(texto(datosAlumno.fechaNacimiento));
-  // Un adulto puede ser responsable de sí mismo: por el nivel del curso o, si ya se cargó la fecha, por la edad.
-  const esAdulto = Boolean(cursoSeleccionado?.nivel.startsWith("adults_")) || (edad !== null && edad >= 18);
+  // "Responsable de sí mismo" (acceso propio del alumno) se ofrece si la fecha todavía no se cargó o es de un adulto; el curso
+  // y su nivel no intervienen.
   const alumnoParaElSelector = {
     nombre: texto(datosAlumno.nombre),
     apellido: texto(datosAlumno.apellido),
     dni: normalizarDni(texto(datosAlumno.dni)) ?? undefined,
+    fechaNacimiento: texto(datosAlumno.fechaNacimiento) || undefined,
   };
 
   const irAlSiguientePaso = async () => {
@@ -136,7 +139,11 @@ export default function InscribirAlumnoPage() {
       if (resultado.completarDni) {
         await actualizarPadre.mutateAsync({ id: resultado.completarDni.padreId, datos: { dni: resultado.completarDni.dni } });
       }
-      await inscribirAlumno.mutateAsync({ ...resto, direccion, cursoId, responsable: resultado.responsable });
+      // Si la fecha se escribió al elegir "responsable de sí mismo", es la del alumno (el pedido la lleva en el alumno).
+      const elegido = resultado.responsable;
+      const fechaDelSelector = elegido.tipo === "propio" ? elegido.fechaNacimiento : undefined;
+      const responsable: ResponsableElegido = elegido.tipo === "propio" ? { tipo: "propio", telefono: elegido.telefono, email: elegido.email } : elegido;
+      await inscribirAlumno.mutateAsync({ ...resto, fechaNacimiento: resto.fechaNacimiento ?? fechaDelSelector, direccion, cursoId, responsable });
       // Ya se guardó: esta salida no pregunta.
       descartarCambiosSinGuardar();
       navigate("/alumnos");
@@ -169,7 +176,7 @@ export default function InscribirAlumnoPage() {
   const pendientes = (() => {
     const lista: string[] = [];
     if (!normalizarDni(texto(datosAlumno.dni))) lista.push("el DNI del alumno");
-    if (!texto(datosAlumno.fechaNacimiento)) lista.push("su fecha de nacimiento");
+    if (!texto(datosAlumno.fechaNacimiento) && !(resultado?.responsable.tipo === "propio" && resultado.responsable.fechaNacimiento)) lista.push("su fecha de nacimiento");
     if (resultado?.responsable.tipo === "nuevo" && !resultado.responsable.datos.dni) lista.push("el DNI del responsable");
     if (resultado?.responsable.tipo === "nuevo" && !resultado.responsable.datos.email) lista.push("el email del responsable");
     if (resultado?.responsable.tipo === "propio" && !resultado.responsable.email) lista.push("su email");
@@ -203,7 +210,7 @@ export default function InscribirAlumnoPage() {
         </div>
       </div>
 
-      <Card>
+      <Card data-tour="inscribir.pasos">
         <CardContent className="flex items-center py-4">
           {PASOS.map((p, i) => (
             <div key={p.n} className="flex flex-1 items-center last:flex-none">
@@ -233,12 +240,12 @@ export default function InscribirAlumnoPage() {
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="nombre">Nombre</Label>
-              <Input id="nombre" placeholder="Valentina" {...alumnoForm.register("nombre")} />
+              <Input data-tour="inscribir.nombre" id="nombre" placeholder="Valentina" {...alumnoForm.register("nombre")} />
               {alumnoForm.formState.errors.nombre && <p className="text-sm text-destructive">{alumnoForm.formState.errors.nombre.message}</p>}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="apellido">Apellido</Label>
-              <Input id="apellido" placeholder="Rodríguez" {...alumnoForm.register("apellido")} />
+              <Input data-tour="inscribir.apellido" id="apellido" placeholder="Rodríguez" {...alumnoForm.register("apellido")} />
               {alumnoForm.formState.errors.apellido && <p className="text-sm text-destructive">{alumnoForm.formState.errors.apellido.message}</p>}
             </div>
             <div className="space-y-1.5">
@@ -315,7 +322,7 @@ export default function InscribirAlumnoPage() {
                 <option value="">Seleccioná un curso…</option>
                 {cursos?.map((curso) => (
                   <option key={curso.id} value={curso.id}>
-                    {curso.nombre} — {NIVEL_LABELS[curso.nivel]}
+                    {curso.nombre} — {curso.nivel.nombre}
                     {curso.aula ? ` — ${curso.aula}` : ""}
                   </option>
                 ))}
@@ -324,7 +331,7 @@ export default function InscribirAlumnoPage() {
             {cursoSeleccionado && (
               <div className="space-y-2 rounded-md border p-4" style={{ background: "var(--bg-subtle)" }}>
                 <div className="flex items-center gap-2">
-                  <span className={`level-pill ${NIVEL_GRUPO[cursoSeleccionado.nivel]}`}>{NIVEL_LABELS[cursoSeleccionado.nivel]}</span>
+                  <NivelPill nivel={cursoSeleccionado.nivel} />
                   <span className="text-sm font-semibold">{cursoSeleccionado.nombre}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-muted-foreground">
@@ -357,7 +364,7 @@ export default function InscribirAlumnoPage() {
               ref={selector}
               padres={padres}
               alumnos={alumnos}
-              esAdulto={esAdulto}
+              puedeSerPropio={puedeSerPropio(edad)}
               alumno={alumnoParaElSelector}
               erroresDelServidor={erroresDelServidor}
               onModificado={setSelectorModificado}
@@ -412,7 +419,7 @@ export default function InscribirAlumnoPage() {
           </Button>
         )}
         {paso < 4 ? (
-          <Button type="button" className="flex-1 justify-center" onClick={irAlSiguientePaso}>
+          <Button data-tour="inscribir.siguiente" type="button" className="flex-1 justify-center" onClick={irAlSiguientePaso}>
             Siguiente <ChevronRight size={14} />
           </Button>
         ) : (

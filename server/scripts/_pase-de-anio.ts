@@ -1,3 +1,4 @@
+// cubre: ciclos, alumnos, cursos
 // Asistente "Pasar de año": vista previa sin escribir, confirmación todo o nada, repetible, con cierre opcional.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
@@ -12,6 +13,7 @@ import { PrismaCursoRepository } from "../src/modules/cursos/curso.repository.pr
 import { container } from "../src/container";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const servicio = container.paseDeAnioService;
@@ -31,12 +33,13 @@ const cuenta = async () => ({
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const activoOriginal = m.cicloId;
   try {
     const [c98, c99, c2100] = [`${P}-ciclo-2098`, `${P}-ciclo-2099`, `${P}-ciclo-2100`];
     for (const [id, anio] of [[c98, 2098], [c99, 2099], [c2100, 2100]] as const) await prisma.ciclo.create({ data: { id, anio, activo: false } });
     const curso = (id: string, nombre: string, cicloId: string, cupo: number) =>
-      prisma.curso.create({ data: { id: `${P}-${id}`, nombre, nivel: "kids", profesorId: m.profesorId, cicloId, aula: "A1", cupo, estado: "activo" } });
+      prisma.curso.create({ data: { id: `${P}-${id}`, nombre, nivelId: nivelKids, profesorId: m.profesorId, cicloId, aula: "A1", cupo, estado: "activo" } });
     await curso("c1", "Pruebaav A1 (Niños)", c98, 10);
     await curso("c2", "Pruebaav A2", c98, 12);
     await curso("d2", "pruebaav a2", c99, 7); // ya existe en el destino con el mismo nombre

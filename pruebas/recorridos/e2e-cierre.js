@@ -1,3 +1,4 @@
+// cubre: calificaciones
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);

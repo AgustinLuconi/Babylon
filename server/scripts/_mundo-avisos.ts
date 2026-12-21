@@ -1,5 +1,6 @@
 import { PrismaClient, type Rol } from "@prisma/client";
 import bcrypt from "bcrypt";
+import { nivelIdPorNombre } from "./_nivel";
 
 // Mundo de prueba de los avisos, en el ciclo activo y con prefijo prueba-tmp-av en todo. limpiarMundo lo borra entero
 // (las cuentas arrastran en cascada sus sesiones, enlaces y avisos).
@@ -50,7 +51,8 @@ export async function limpiarMundo(prisma: PrismaClient): Promise<void> {
   await prisma.cuota.deleteMany({ where: deAlumnos });
   await prisma.asistencia.deleteMany({ where: { OR: [deCursos, deAlumnos] } });
   await prisma.calificacion.deleteMany({ where: { OR: [{ evaluacion: deCursos }, deAlumnos] } });
-  // Las alertas van antes que las evaluaciones: una alerta de "evaluación sin notas" la referencia.
+  // Los envíos de WhatsApp van antes que sus alertas, y estas antes que las evaluaciones: una alerta de "evaluación sin notas" la referencia.
+  await prisma.envioWhatsapp.deleteMany({ where: { alerta: { OR: [deAlumnos, deCursos, { evaluacion: deCursos }] } } });
   await prisma.alertaAutomatica.deleteMany({ where: { OR: [deAlumnos, deCursos, { evaluacion: deCursos }] } });
   await prisma.evaluacion.deleteMany({ where: deCursos });
   await prisma.notaCierre.deleteMany({ where: { OR: [deCursos, deAlumnos] } });
@@ -69,6 +71,11 @@ export async function limpiarMundo(prisma: PrismaClient): Promise<void> {
   await prisma.horario.deleteMany({ where: deCursos });
   await prisma.claseSinDictar.deleteMany({ where: { cursoId: { in: cursoIds } } });
   await prisma.curso.deleteMany({ where: { id: { in: cursoIds } } });
+  // Los niveles que crean las baterías de niveles (después de los cursos que los usan). Sin mirar mayúsculas: las pruebas
+  // renombran un nivel a "PRUEBAAV …" para probar que el nombre se compara sin mirarlas.
+  await prisma.nivel.deleteMany({ where: { OR: [{ id: { startsWith: P } }, { nombre: { startsWith: "Pruebaav", mode: "insensitive" } }] } });
+  // Propuestas del asistente de las cuentas de prueba (no tienen FK a la cuenta).
+  await prisma.propuestaDeAccion.deleteMany({ where: { usuarioId: { startsWith: P } } });
   await prisma.mensaje.deleteMany({ where: { chat: { padreId: { in: padreIds } } } });
   await prisma.chat.deleteMany({ where: { padreId: { in: padreIds } } });
   await prisma.padre.deleteMany({ where: { id: { in: padreIds } } });
@@ -96,8 +103,9 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   await cuenta("multi", ["admin", "profesor"]);
   await prisma.profesor.create({ data: { id: `${P}-profe`, nombre: "Pruebaav", apellido: "Profe", usuarioId: `${P}-profe` } });
   await prisma.profesor.create({ data: { id: `${P}-multi`, nombre: "Pruebaav", apellido: "Multi", usuarioId: `${P}-multi` } });
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const curso = (id: string, nombre: string, profesorId: string) =>
-    prisma.curso.create({ data: { id, nombre, nivel: "kids", profesorId, cicloId: ciclo.id, cupo: 30, estado: "activo" } });
+    prisma.curso.create({ data: { id, nombre, nivelId: nivelKids, profesorId, cicloId: ciclo.id, cupo: 30, estado: "activo" } });
   await curso(`${P}-curso`, "Pruebaav Kids", `${P}-profe`);
   await curso(`${P}-curso-multi`, "Pruebaav Multi", `${P}-multi`);
   for (const diaSemana of ["martes", "jueves"] as const) {
@@ -116,6 +124,9 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   await alumno(`${P}-hijo1`, "Tomasav", "99400011", `${P}-padre`, `${P}-curso`);
   await alumno(`${P}-hijo2`, "Lunaav", "99400012", `${P}-padre`, `${P}-curso`);
   await alumno(`${P}-alumno-ajeno`, "Ajenoav", "99400013", `${P}-ajeno`, `${P}-curso-multi`);
+  // Datos personales inventados para la pantalla "Datos personales" (Lunaav queda sin ellos: "Sin cargar"). No cuentan para
+  // "datos incompletos" (ese criterio no mira el domicilio ni las observaciones médicas).
+  await prisma.alumno.update({ where: { id: `${P}-hijo1` }, data: { direccion: "Calle de Prueba 123", observacionesMedicas: "Alergia al polen (dato de prueba)" } });
   return {
     cicloId: ciclo.id,
     admin: `${P}-admin`,
@@ -136,13 +147,28 @@ export async function crearMundo(prisma: PrismaClient): Promise<Mundo> {
   };
 }
 
+// Cuotas para probar a mano (desde la consola, no en las baterías: varias cuentan cuotas y alertas del mundo): Tomasav con
+// las 2 últimas cuotas del ciclo vencidas y Lunaav con una pendiente de diciembre. El padre no tiene celular: una alerta de
+// deuda nunca sale por WhatsApp. Se borran con el mundo (limpiarMundo borra las cuotas de sus alumnos).
+export async function cargarCuotasDeDemostracion(prisma: PrismaClient, cicloId: string): Promise<void> {
+  const { anio } = await prisma.ciclo.findUniqueOrThrow({ where: { id: cicloId } });
+  const cuota = (alumno: string, mes: number, vencimiento: Date, estado: "vencida" | "pendiente") =>
+    prisma.cuota.create({
+      data: { id: `${alumno}-cuota-${mes}`, alumnoId: alumno, mes, anio, montoBase: 35_000, descuento: 0, montoFinal: 35_000, vencimiento, estado },
+    });
+  await cuota(`${P}-hijo1`, 10, new Date(Date.UTC(anio, 9, 10)), "vencida");
+  await cuota(`${P}-hijo1`, 11, new Date(Date.UTC(anio, 10, 10)), "vencida");
+  await cuota(`${P}-hijo2`, 12, new Date(Date.UTC(anio, 11, 31)), "pendiente");
+}
+
 // Desde la consola: tsx scripts/_mundo-avisos.ts crear|borrar|sincronizar (para las pruebas de la API y del navegador).
+// `crear` suma las cuotas de demostración; la batería usa `crear --sin-cuotas` (sus recorridos cuentan cuotas y alertas).
 if (require.main === module) {
   const prisma = new PrismaClient();
   const accion = process.argv[2];
   const tarea =
     accion === "crear"
-      ? crearMundo(prisma)
+      ? crearMundo(prisma).then((m) => (process.argv.includes("--sin-cuotas") ? undefined : cargarCuotasDeDemostracion(prisma, m.cicloId)))
       : accion === "sincronizar"
         ? import("../src/container").then(({ container }) => container.notificacionService.sincronizarTodo())
         : limpiarMundo(prisma);

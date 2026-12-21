@@ -1,3 +1,4 @@
+// cubre: chats
 // El chat sigue andando tras cambiar sus campos de texto: la familia escribe, el instituto lo ve y responde; tope de 2000.
 const { chromium } = require("playwright");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);

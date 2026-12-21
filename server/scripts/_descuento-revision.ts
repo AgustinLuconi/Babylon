@@ -1,3 +1,4 @@
+// cubre: alumnos
 // Revisión única del descuento por hermanos: `mostrar` no modifica nada; `aplicar` corrige solo las marcas (nunca cuotas
 // ni avisos). Acá solo se prueba sobre datos prueba-tmp-av (prefijo): jamás se aplica sobre la base real.
 import { PrismaClient } from "@prisma/client";

@@ -1,3 +1,4 @@
+// cubre: calificaciones, validacion
 // Solo notas numéricas: no hay escala conceptual (R/B/MB) y las notas se validan como números de 0 a 10 (cierre: 1 a 10).
 // Requiere la API en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

@@ -1,3 +1,4 @@
+// cubre: ciclos, alumnos, asistencia, cursos, configuracion
 // Ciclos: el administrador bloquea y desbloquea un ciclo (con su etiqueta), un profesor no puede guardar en un curso de un
 // ciclo bloqueado, el asistente "Pasar de año" se completa de punta a punta (sin tocar el ciclo activo real) y el aviso de
 // fin de año de la campana lleva a la pantalla del asistente. Usa ciclos de prueba 2098 y 2099.
@@ -23,7 +24,7 @@ const api = async (metodo, ruta, tk, cuerpo) => {
 (async () => {
   // Preparación: dos ciclos de prueba, un curso en el de origen y un alumno inscripto en él.
   q(`insert into "Ciclo" (id, anio, activo, bloqueado) values ('${P}-ciclo-2098', 2098, false, false), ('${P}-ciclo-2099', 2099, false, false)`);
-  q(`insert into "Curso" (id, nombre, nivel, "profesorId", "cicloId", cupo, estado) values ('${P}-c1', 'Pruebaav Uno', 'kids', '${P}-profe', '${P}-ciclo-2098', 10, 'activo')`);
+  q(`insert into "Curso" (id, nombre, "nivelId", "profesorId", "cicloId", cupo, estado) values ('${P}-c1', 'Pruebaav Uno', (select id from "Nivel" where nombre='Kids'), '${P}-profe', '${P}-ciclo-2098', 10, 'activo')`);
   q(`insert into "Alumno" (id, nombre, apellido, "fechaInscripcion", estado, "padreId", "cursoId", "aplicaDescuentoHermanos") values ('${P}-e1', 'Pruebaave1', 'Pruebaav', now(), 'activo', '${P}-padre', '${P}-c1', false)`);
   q(`insert into "Inscripcion" (id, "alumnoId", "cursoId", "cicloId", fecha, "aplicaDescuentoHermanos") values ('${P}-e1-i', '${P}-e1', '${P}-c1', '${P}-ciclo-2098', now(), false)`);
   const activoAntes = q(`select id from "Ciclo" where activo = true`);

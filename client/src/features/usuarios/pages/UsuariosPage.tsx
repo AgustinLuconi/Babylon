@@ -8,7 +8,10 @@ import { Interruptor } from "@/core/components/ui/interruptor";
 import { ApiError } from "@/core/lib/apiClient";
 import { formatFecha } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { TelegramDeCuenta } from "@/features/telegram/components/TelegramDeCuenta";
+import { useConexionesTelegram, useEstadoTelegram } from "@/features/telegram/hooks/useTelegram";
 import { CrearCuentaModal } from "../components/CrearCuentaModal";
+import { ContrasenaGuardada } from "../components/ContrasenaGuardada";
 import { EditarCuentaModal } from "../components/EditarCuentaModal";
 import { EtiquetaRol } from "../components/EtiquetaRol";
 import { SinCuentaTab } from "../components/SinCuentaTab";
@@ -25,9 +28,14 @@ type IdPestana = (typeof PESTANAS)[number];
 export default function UsuariosPage() {
   const { usuario: sesion } = useAuth();
   const { data: cuentas, isLoading } = useUsuarios();
-  const { data: sinCuenta } = useSinCuenta();
+  const { data: sinCuenta, isFetching: cargandoSinCuenta } = useSinCuenta();
   const filasCuentas = useListaConSalidas(cuentas ?? [], (c) => c.id, ["usuarios"]);
   const cambiarEstado = useCambiarEstadoUsuario();
+  // Columna «Telegram»: solo si el sistema tiene bot (si no, sería una columna de guiones).
+  const { data: estadoTelegram } = useEstadoTelegram();
+  const conTelegram = !!estadoTelegram?.disponible;
+  const { data: conexionesTelegram } = useConexionesTelegram(conTelegram);
+  const telegramPorCuenta = useMemo(() => new Map((conexionesTelegram ?? []).map((c) => [c.usuarioId, c])), [conexionesTelegram]);
   const { leer, escribir } = useFiltrosDeUrl();
   const pestana: IdPestana = elegir(leer("pestana"), PESTANAS, "cuentas");
   const setPestana = (id: IdPestana) => escribir({ pestana: id === "cuentas" ? null : id });
@@ -36,7 +44,19 @@ export default function UsuariosPage() {
   const [crear, setCrear] = useState<{ ficha?: FilaSinCuenta } | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const editando = cuentas?.find((c) => c.id === editandoId);
+  // Desde el asistente (`?crear=padre:<id>`): abre el mismo formulario que el botón «Crear cuenta» de esa fila. Una clave que no está en
+  // «Sin cuenta» (ajena, o ya con cuenta) se ignora; en los dos casos se borra de la dirección. Es un id, no un dato personal.
+  const claveACrear = leer("crear");
+  useEffect(() => {
+    if (claveACrear === null || !sinCuenta || cargandoSinCuenta) return;
+    const ficha = sinCuenta.find((f) => f.clave === claveACrear);
+    if (ficha) setCrear({ ficha });
+    escribir({ crear: null });
+  }, [claveACrear, sinCuenta, cargandoSinCuenta, escribir]);
+
   const [toast, setToast] = useState("");
+  // La contraseña recién guardada se muestra una vez; al cerrar el modal se descarta del estado.
+  const [contrasenaGuardada, setContrasenaGuardada] = useState<{ email: string; password: string } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -66,7 +86,7 @@ export default function UsuariosPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b" style={{ borderColor: "var(--border-hex)" }}>
-        <div role="tablist" aria-label="Usuarios" className="flex gap-1" onKeyDown={moverPestana}>
+        <div data-tour="usuarios.pestanas" role="tablist" aria-label="Usuarios" className="flex gap-1" onKeyDown={moverPestana}>
           {PESTANAS.map((id) => (
             <button
               key={id}
@@ -85,7 +105,7 @@ export default function UsuariosPage() {
             </button>
           ))}
         </div>
-        <Button className="mb-2" data-crear-usuario onClick={() => setCrear({})}>
+        <Button className="mb-2" data-tour="usuarios.crear" data-crear-usuario onClick={() => setCrear({})}>
           <UserPlus size={14} /> Crear usuario
         </Button>
       </div>
@@ -115,6 +135,7 @@ export default function UsuariosPage() {
                     <th>Email</th>
                     <th>Rol</th>
                     <th>Estado</th>
+                    {conTelegram && <th>Telegram</th>}
                     <th>Creado</th>
                     <th />
                   </tr>
@@ -122,7 +143,7 @@ export default function UsuariosPage() {
                 <tbody>
                   {isLoading && (
                     <tr>
-                      <td colSpan={6} className="h-20 text-center text-muted-foreground">
+                      <td colSpan={conTelegram ? 7 : 6} className="h-20 text-center text-muted-foreground">
                         Cargando usuarios…
                       </td>
                     </tr>
@@ -153,6 +174,11 @@ export default function UsuariosPage() {
                           titulo={esCuentaPropia(cuenta) ? "No podés desactivar tu propia cuenta" : undefined}
                         />
                       </td>
+                      {conTelegram && (
+                        <td>
+                          <TelegramDeCuenta cuentaNombre={cuenta.nombre} conexion={telegramPorCuenta.get(cuenta.id)} />
+                        </td>
+                      )}
                       <td className="tnum" style={{ color: "var(--text-faint)" }}>
                         {formatFecha(cuenta.fechaCreacion)}
                       </td>
@@ -193,6 +219,12 @@ export default function UsuariosPage() {
                       </div>
                     </div>
                   </div>
+                  {conTelegram && telegramPorCuenta.has(cuenta.id) && (
+                    <div className="mt-3 flex items-center gap-2 border-t pt-2.5 text-[12px]" style={{ borderColor: "var(--border-hex)", color: "var(--text-muted)" }}>
+                      Telegram
+                      <TelegramDeCuenta cuentaNombre={cuenta.nombre} conexion={telegramPorCuenta.get(cuenta.id)} />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -204,9 +236,10 @@ export default function UsuariosPage() {
         <CrearCuentaModal
           ficha={crear.ficha}
           onCerrar={() => setCrear(null)}
-          onCreada={(mensaje) => {
+          onCreada={(mensaje, contrasena) => {
             setCrear(null);
             setToast(mensaje);
+            if (contrasena) setContrasenaGuardada(contrasena);
           }}
         />
       )}
@@ -214,12 +247,14 @@ export default function UsuariosPage() {
         <EditarCuentaModal
           cuenta={editando}
           onCerrar={() => setEditandoId(null)}
-          onGuardada={(mensaje) => {
+          onGuardada={(mensaje, contrasena) => {
             setEditandoId(null);
             setToast(mensaje);
+            if (contrasena) setContrasenaGuardada(contrasena);
           }}
         />
       )}
+      {contrasenaGuardada && <ContrasenaGuardada email={contrasenaGuardada.email} password={contrasenaGuardada.password} onCerrar={() => setContrasenaGuardada(null)} />}
 
       {toast && (
         <div className="fixed bottom-6 left-1/2 z-50 flex max-w-[360px] -translate-x-1/2 items-center gap-2 rounded px-4 py-2.5 text-center text-[12.5px] font-medium" style={{ background: "var(--text)", color: "var(--bg)" }}>

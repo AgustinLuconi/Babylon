@@ -1,3 +1,4 @@
+// cubre: documentos, alumnos
 import { PrismaClient } from "@prisma/client";
 import { PrismaDocumentoRepository } from "../src/modules/documentos/documento.repository.prisma";
 import { ok } from "./_check";

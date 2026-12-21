@@ -35,5 +35,8 @@ export function rutaDeAviso(recurso: RecursoAviso, rol: Rol): string {
       return conFiltros("/mis-hijos", { hijo: recurso.alumnoId });
     case "chat":
       return rol === "padre" ? "/chat" : conFiltros("/chats", { conversacion: recurso.chatId });
+    case "whatsapp":
+      // El estado de WhatsApp y la lista de envíos están en Configuración → Automatizaciones.
+      return "/configuracion";
   }
 }

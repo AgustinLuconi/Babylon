@@ -25,7 +25,7 @@ const rango = (p: PausaDelCiclo) => (p.desde.slice(0, 10) === p.hasta.slice(0, 1
 export function PanelCalendarioDeCiclos() {
   const { data: ciclos, isLoading } = useCiclos();
   return (
-    <Panel title="Inicio y fin de cada ciclo lectivo">
+    <Panel title="Inicio y fin de cada ciclo lectivo" tour="config.calendario">
       <div className="space-y-3 p-5">
         <p className="text-[12.5px] text-muted-foreground">
           Sin clases en estas fechas: no se toma asistencia. Las cuotas se generan en los meses que tienen al menos un día de clases (un receso no anula el mes). Si no
@@ -115,7 +115,7 @@ function TarjetaDeCalendario({ ciclo }: { ciclo: Ciclo }) {
         <div className="flex items-center justify-between">
           <p className="eyebrow">Pausas (sin clases)</p>
           {!sololectura && (
-            <Button variant="outline" size="sm" onClick={() => setModal({})}>
+            <Button data-tour="config.agregar-pausa" variant="outline" size="sm" onClick={() => setModal({})}>
               <Plus className="mr-1.5" size={14} /> Agregar pausa
             </Button>
           )}

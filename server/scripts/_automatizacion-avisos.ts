@@ -1,3 +1,4 @@
+// cubre: automatizaciones, notificaciones
 // Los avisos de la campana que salen de las alertas: a quién le llegan, qué dicen, que no se duplican ni se pisan, que siguen
 // al profesor del curso y las preferencias de cada rol.
 import { PrismaClient } from "@prisma/client";
@@ -90,6 +91,7 @@ const abiertos = async (tipo: (typeof TIPOS)[number], usuarioId: string, rol: st
     await limpiarMundo(prisma);
     ok("limpieza: no quedan avisos de alertas sobre alumnos de prueba (tampoco en cuentas reales)", await prisma.notificacion.count({ where: { tipo: { in: [...TIPOS] }, clave: { contains: `${P}-` } } }), 0);
     // Se deshace lo que la prueba abrió o cerró sobre alumnos reales y se vuelve a revisar.
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await uow.runInTransaction((tx) => container.automatizacionService.evaluar(["deuda_cuotas", "inasistencias_seguidas"], tx));

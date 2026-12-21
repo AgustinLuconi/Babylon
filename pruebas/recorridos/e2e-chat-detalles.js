@@ -1,3 +1,4 @@
+// cubre: chats, padres
 // Detalles menores de la revisión final. Antes: _mundo-avisos.ts crear + el padre sin cuenta (prep-instituto.sh).
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
@@ -68,7 +69,7 @@ const sinVer = (chatId) => q(`select count(*) from "Mensaje" where "chatId"='${c
 
   // 4) Cuenta desactivada: el aviso lo dice (no "todavía no entró")
   q(`update "Usuario" set estado='inactivo' where id='prueba-tmp-av-ajeno'`);
-  await admin.click('button:has-text("Nueva conversación")');
+  await admin.click('button:has-text("Nueva conversación"):visible');
   await admin.fill('input[placeholder^="Buscar por nombre"]', "ajeno");
   await admin.click('[data-padre-opcion]:has-text("ajeno")');
   await admin.waitForTimeout(1000);

@@ -1,0 +1,64 @@
+# Construye las imágenes de producción (api y web) y las publica en GHCR (ghcr.io/agustinluconi/babylon-*).
+# NO despliega nada: el servidor se actualiza a mano con deploy/deploy.sh, eligiendo la etiqueta (sha-xxxxxxx).
+#
+# Etiquetas: sha-<commit> en cada construcción; "latest" solo desde main; el nombre de la etiqueta de Git si es v*.
+name: Imágenes
+
+on:
+  push:
+    branches: [main, despliegue-docker]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Mínimo necesario: leer el código y escribir paquetes. Nada de secretos propios: se usa el GITHUB_TOKEN del propio flujo.
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: imagenes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: api
+            contexto: server
+          - nombre: web
+            contexto: client
+    steps:
+      # Cada acción va fijada por el hash de su commit (la versión queda de comentario): una etiqueta como @v3 la puede
+      # mover quien controle ese repositorio, y estas acciones corren con permiso para publicar paquetes.
+      # Dependabot (.github/dependabot.yml) propone las actualizaciones.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/agustinluconi/babylon-${{ matrix.nombre }}
+          tags: |
+            type=sha,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=tag
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ${{ matrix.contexto }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.nombre }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.nombre }}

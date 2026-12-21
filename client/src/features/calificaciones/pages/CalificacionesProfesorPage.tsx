@@ -111,7 +111,7 @@ export default function CalificacionesProfesorPage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={cursoId ?? ""} onChange={(e) => escribir({ curso: e.target.value, evaluacion: null, periodo: null })} className="w-auto">
+        <Select data-tour="calificaciones.curso" value={cursoId ?? ""} onChange={(e) => escribir({ curso: e.target.value, evaluacion: null, periodo: null })} className="w-auto">
           {cursos?.map((c) => (
             <option key={c.id} value={c.id}>
               {c.nombre}
@@ -271,6 +271,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
             </button>
           ))}
           <button
+            data-tour="calificaciones.nueva-evaluacion"
             onClick={() => setShowNewEval(true)}
             disabled={soloLectura}
             className="flex items-center gap-1 rounded px-3 py-1.5 text-[12.5px] font-medium text-muted-foreground"
@@ -317,7 +318,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
             </div>
           </div>
 
-          <Panel title="Notas por alumno">
+          <Panel title="Notas por alumno" tour="calificaciones.notas">
             {filasNomina.map(({ item: alumno, estado: estadoFila }, i, arr) => {
               const nota = notas[alumno.id] ?? "";
               const tieneNota = nota.trim() !== "";
@@ -360,11 +361,12 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
           </Panel>
 
           <div className="flex gap-2">
-            <Button className="flex-1" disabled={cargarCalificaciones.isPending || soloLectura} onClick={onGuardar}>
+            <Button data-tour="calificaciones.guardar-notas" className="flex-1" disabled={cargarCalificaciones.isPending || soloLectura} onClick={onGuardar}>
               {cargarCalificaciones.isPending ? "Guardando…" : "Guardar notas"}
             </Button>
             {evalObj.estado === "borrador" && (
               <Button
+                data-tour="calificaciones.publicar"
                 variant="outline"
                 className="flex-1"
                 disabled={publicarEvaluacion.isPending || soloLectura}
@@ -399,7 +401,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
               <Button variant="outline" className="flex-1" onClick={() => setShowNewEval(false)}>
                 Cancelar
               </Button>
-              <Button className="flex-1" disabled={!newForm.nombre.trim() || fechaDeEvaluacionFuera || crearEvaluacion.isPending} onClick={onCrearEvaluacion}>
+              <Button data-tour="calificaciones.eval-crear" className="flex-1" disabled={!newForm.nombre.trim() || fechaDeEvaluacionFuera || crearEvaluacion.isPending} onClick={onCrearEvaluacion}>
                 {crearEvaluacion.isPending ? "Creando…" : "Crear"}
               </Button>
             </>
@@ -408,6 +410,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
           <div className="space-y-1.5">
             <label className="label">Nombre</label>
             <Input
+              data-tour="calificaciones.eval-nombre"
               value={newForm.nombre}
               onChange={(e) => setNewForm((f) => ({ ...f, nombre: e.target.value }))}
               maxLength={80}
@@ -416,7 +419,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
           </div>
           <div className="space-y-1.5">
             <label className="label">Tipo</label>
-            <Select value={newForm.tipo} onChange={(e) => setNewForm((f) => ({ ...f, tipo: e.target.value as TipoEvaluacion }))}>
+            <Select data-tour="calificaciones.eval-tipo" value={newForm.tipo} onChange={(e) => setNewForm((f) => ({ ...f, tipo: e.target.value as TipoEvaluacion }))}>
               {(Object.entries(TIPO_EVALUACION_LABELS) as [TipoEvaluacion, string][]).map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -436,7 +439,7 @@ function SeccionEvaluaciones({ cursoId, soloLectura }: { cursoId: string; soloLe
           </div>
           <div className="space-y-1.5">
             <label className="label">Fecha</label>
-            <Input type="date" min={fechaDesde} max={fechaHasta} value={newForm.fecha} onChange={(e) => setNewForm((f) => ({ ...f, fecha: e.target.value }))} />
+            <Input data-tour="calificaciones.eval-fecha" type="date" min={fechaDesde} max={fechaHasta} value={newForm.fecha} onChange={(e) => setNewForm((f) => ({ ...f, fecha: e.target.value }))} />
             {fechaDeEvaluacionFuera && <p className="text-sm text-destructive">La fecha tiene que estar entre un año atrás y un año adelante</p>}
             {crearEvaluacion.isError && <p className="text-sm text-destructive">{mensajeDeError(crearEvaluacion.error) ?? "No se pudo crear la evaluación"}</p>}
           </div>

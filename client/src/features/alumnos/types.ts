@@ -1,3 +1,4 @@
+import type { NivelDeCurso } from "@/features/niveles/types";
 import type { ResponsableElegido, VinculoPadre } from "@/features/padres/types";
 
 export type EstadoAlumno = "activo" | "inactivo" | "egresado";
@@ -51,7 +52,7 @@ export interface Alumno {
 
 export interface HijoConCurso extends Alumno {
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   profesorNombre: string | null;
 }
 

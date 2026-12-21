@@ -1,3 +1,4 @@
+// cubre: chats
 // Editar y borrar mensajes del chat: quién puede, el plazo de 15 minutos, "(editado)", el borrado que deja el aviso, y que
 // un mensaje borrado ya no cuenta como "sin leer". Mundo de prueba (prefijo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

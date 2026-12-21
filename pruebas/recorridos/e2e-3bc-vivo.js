@@ -1,3 +1,4 @@
+// cubre: chats, cambios-en-vivo, tiempo-real, notificaciones, alumnos
 // Lo "en vivo" de 3b y 3c en el navegador: el chat (aviso en la lista y en la campana del instituto, "Visto" para la familia,
 // ningún aviso para quien escribe) y los cambios ajenos (aviso "quién hizo qué" y datos que se ponen al día solos).
 const { chromium } = require("playwright");

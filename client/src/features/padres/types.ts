@@ -52,4 +52,4 @@ export interface ActualizarPadreInput {
 export type ResponsableElegido =
   | { tipo: "existente"; padreId: string; vinculo: VinculoDeOtraPersona }
   | { tipo: "nuevo"; vinculo: VinculoDeOtraPersona; datos: DatosDeFicha }
-  | { tipo: "propio"; telefono: string; email?: string };
+  | { tipo: "propio"; telefono: string; email?: string; fechaNacimiento?: string };

@@ -99,16 +99,33 @@ export class PrismaDestinatariosDeCambios implements DestinatariosDeCambios {
       case "padres":
       case "configuracion":
         break;
-      // GET /api/profesores es solo de administración.
+      // La lista de niveles la leen solo administración y secretaría (profesores y familias reciben el nivel dentro de sus
+      // cursos: lo que cambia para ellos les llega como "cursos", con los ids recortados a lo suyo).
+      case "niveles":
+        roles = ["admin", "secretario"];
+        break;
+      // GET /api/profesores es solo de administración; la lista de nombres (`/nombres`, sin datos de contacto) también la lee
+      // secretaría para la pantalla Cursos. La señal solo lleva ids: no expone nada más.
       case "profesores":
+        roles = ["admin", "secretario"];
+        break;
       case "usuarios":
       // El panel de Automatizaciones es solo de administración.
       case "automatizaciones":
+      // Los envíos de WhatsApp tampoco los ve nadie más que la administración.
+      case "whatsapp":
         roles = ["admin"];
         break;
       // Activar otro ciclo cambia todo lo que ven todos; un ciclo nuevo solo lo leen administración, secretaría y profesores.
       case "ciclos":
         roles = accion === "activacion" ? TODOS : ["admin", "secretario", "profesor"];
+        break;
+      // La conexión con Telegram la ve la propia cuenta (Mi cuenta) y el administrador (quién tiene Telegram conectado).
+      case "telegram":
+        roles = ["admin"];
+        for (const u of await this.prisma.usuario.findMany({ where: { id: { in: ids.usuarioIds ?? [] }, estado: "activo" } })) {
+          for (const rol of u.roles) alcances.push({ usuarioId: u.id, rol, alumnos: new Set(), cursos: new Set() });
+        }
         break;
       case "sesiones":
         roles = [];

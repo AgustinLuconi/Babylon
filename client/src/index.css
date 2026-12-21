@@ -18,6 +18,7 @@
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
   --font-mono: JetBrains Mono, ui-monospace, monospace;
+  --font-serif: Crimson Pro, Georgia, 'Times New Roman', serif;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -145,10 +146,16 @@
     --info-soft: #eef1f8;
     --info-dot: #2e4dab;
 
-    --level-kids: #0ea5e9;
-    --level-teens: #7c3aed;
-    --level-adults: #c2410c;
-    --level-cambridge: #b45309;
+    /* Colores de nivel (la paleta cerrada del sistema: ver features/niveles/types.ts). Sin rojo ni verde: ya significan
+       "vencido" y "pagado". */
+    --nivel-celeste: #0ea5e9;
+    --nivel-violeta: #7c3aed;
+    --nivel-naranja: #c2410c;
+    --nivel-ambar: #b45309;
+    --nivel-rosa: #be185d;
+    --nivel-turquesa: #0f766e;
+    --nivel-indigo: #4338ca;
+    --nivel-pizarra: #475569;
 
     --r-xs: 2px;
     --r-sm: 3px;
@@ -221,10 +228,14 @@
     --info-soft: #12233d;
     --info-dot: #58a6ff;
 
-    --level-kids: #38bdf8;
-    --level-teens: #a78bfa;
-    --level-adults: #fb923c;
-    --level-cambridge: #fbbf24;
+    --nivel-celeste: #38bdf8;
+    --nivel-violeta: #a78bfa;
+    --nivel-naranja: #fb923c;
+    --nivel-ambar: #fbbf24;
+    --nivel-rosa: #f472b6;
+    --nivel-turquesa: #2dd4bf;
+    --nivel-indigo: #818cf8;
+    --nivel-pizarra: #94a3b8;
   }
 
   * {
@@ -358,17 +369,29 @@ textarea:focus {
   background: var(--bg);
   white-space: nowrap;
 }
-.level-pill.kids {
-  color: var(--level-kids);
+.level-pill.nivel-celeste {
+  color: var(--nivel-celeste);
 }
-.level-pill.teens {
-  color: var(--level-teens);
+.level-pill.nivel-violeta {
+  color: var(--nivel-violeta);
 }
-.level-pill.adults {
-  color: var(--level-adults);
+.level-pill.nivel-naranja {
+  color: var(--nivel-naranja);
 }
-.level-pill.cambridge {
-  color: var(--level-cambridge);
+.level-pill.nivel-ambar {
+  color: var(--nivel-ambar);
+}
+.level-pill.nivel-rosa {
+  color: var(--nivel-rosa);
+}
+.level-pill.nivel-turquesa {
+  color: var(--nivel-turquesa);
+}
+.level-pill.nivel-indigo {
+  color: var(--nivel-indigo);
+}
+.level-pill.nivel-pizarra {
+  color: var(--nivel-pizarra);
 }
 
 .input,
@@ -448,17 +471,6 @@ button.unstyled {
   letter-spacing: -0.02em;
   flex-shrink: 0;
 }
-.wordmark {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.wordmark-sub {
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
 /* Sidebar nav */
 .nav-link {
   position: relative;
@@ -502,6 +514,17 @@ button.unstyled {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 18px 20px 6px;
+}
+/* Laptops de poca altura: el menú del administrador (el más largo) entra entero sin desplazarse. */
+@media (max-height: 800px) {
+  .nav-link {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .nav-group {
+    padding-top: 12px;
+    padding-bottom: 4px;
+  }
 }
 
 /* Botones */
@@ -696,4 +719,76 @@ button.unstyled {
   .fila-saliendo > td {
     animation-duration: 0.01s;
   }
+}
+
+/* Tutoriales guiados (driver.js): el globo con los colores del sistema. */
+.driver-popover.tutorial-babylon {
+  font-family: inherit;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-hex);
+  border-radius: 4px;
+  padding: 16px;
+  max-width: min(340px, calc(100vw - 24px));
+}
+.tutorial-babylon .driver-popover-title {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tutorial-babylon .driver-popover-description {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.tutorial-babylon .driver-popover-progress-text {
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.tutorial-babylon .driver-popover-footer button {
+  font-family: inherit;
+  font-size: 12.5px;
+  border-radius: 4px;
+  padding: 6px 12px;
+  text-shadow: none;
+}
+.tutorial-babylon .driver-popover-next-btn {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.tutorial-babylon .driver-popover-prev-btn {
+  background: var(--bg);
+  border: 1px solid var(--border-hex);
+  color: var(--text);
+}
+.tutorial-babylon .driver-popover-footer button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tutorial-babylon .driver-popover-footer button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.tutorial-babylon .driver-popover-arrow-side-top.driver-popover-arrow,
+.tutorial-babylon .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-color: var(--bg) transparent;
+}
+.tutorial-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  width: 100%;
+  margin-top: 6px;
+}
+.tutorial-extra-boton {
+  background: none !important;
+  border: none !important;
+  padding: 2px 0 !important;
+  color: var(--text-muted) !important;
+  font-size: 12px !important;
+  text-decoration: underline;
+  cursor: pointer;
 }

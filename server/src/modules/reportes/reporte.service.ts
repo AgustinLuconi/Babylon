@@ -2,12 +2,22 @@ import type { PrismaClient } from "@prisma/client";
 import { EntityNotFoundError } from "../../core/errors";
 import type { DocumentoRepository } from "../documentos/documento.repository";
 import { fechaHoraEnArgentina, inicioDeHoyUtc } from "../../core/fechas";
+import type { NivelDeCurso } from "../niveles/nivel.entity";
+import type { ColorDeNivel } from "../niveles/nivel.reglas";
+
+// Las consultas que traen un curso para mostrarlo traen también su nivel.
+const CURSO_CON_NIVEL = { include: { nivel: true } } as const;
+
+// Del nivel de la base solo sale lo que hace falta para dibujar la etiqueta (nunca el orden ni si está activo).
+function aNivelDeCurso(nivel: { id: string; nombre: string; color: string } | null | undefined): NivelDeCurso | null {
+  return nivel ? { id: nivel.id, nombre: nivel.nombre, color: nivel.color as ColorDeNivel } : null;
+}
 
 export interface CuotaVencidaResumen {
   alumnoId: string;
   alumnoNombre: string;
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   mes: number;
   anio: number;
   monto: number;
@@ -20,7 +30,7 @@ export interface EvaluacionProximaResumen {
   tipo: string;
   fecha: Date;
   cursoNombre: string;
-  cursoNivel: string;
+  cursoNivel: NivelDeCurso;
   profesorNombre: string;
 }
 
@@ -48,7 +58,7 @@ export interface ReporteAlumnoResumen {
   alumnoId: string;
   alumnoNombre: string;
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   promedioJulio: number | null;
   promedioNoviembre: number | null;
   notaCierreJulio: { nota: number | null; estado: string } | null;
@@ -76,8 +86,9 @@ export interface TendenciasDashboard {
 
 export interface ResumenDashboard {
   alumnosActivos: number;
-  cuotasAlDiaPct: number;
-  asistenciaPromedioPct: number;
+  // null = todavía no hay datos con qué calcularlo (el panel muestra "—"; un 100 % o un 0 % inventado engaña).
+  cuotasAlDiaPct: number | null;
+  asistenciaPromedioPct: number | null;
   cursosActivos: number;
   docentesCount: number;
   nivelesCount: number;
@@ -85,6 +96,7 @@ export interface ResumenDashboard {
   cuotasVencidas: CuotaVencidaResumen[];
   cuotasVencidasTotal: { cantidad: number; monto: number; alumnos: number };
   proximasEvaluaciones: EvaluacionProximaResumen[];
+  // Alumnos por nivel, indexado por el id del nivel (el nombre y el color se leen de la lista de niveles).
   composicionPorNivel: Record<string, number>;
   actividadReciente: ActividadResumen[];
   cobradoHoyMonto: number;
@@ -96,7 +108,7 @@ export interface ResumenDashboard {
 interface ContextoCiclo {
   anio: number;
   alumnoIds: Set<string>;
-  cursoPorAlumno: Map<string, { id: string; nombre: string; nivel: string }>;
+  cursoPorAlumno: Map<string, { id: string; nombre: string; nivelId: string; nivel: { id: string; nombre: string; color: string } }>;
 }
 
 // Módulo sin entidad propia (ver CLAUDE.md, "Alta de Secretario", mismo
@@ -123,7 +135,7 @@ export class ReporteService {
     }
     const inscripciones = await this.prisma.inscripcion.findMany({
       where: { cicloId },
-      include: { curso: true },
+      include: { curso: CURSO_CON_NIVEL },
     });
     return {
       anio: ciclo.anio,
@@ -140,14 +152,14 @@ export class ReporteService {
       await Promise.all([
         this.prisma.alumno.findMany({
           where: alumnoIdsFiltro ? { id: { in: alumnoIdsFiltro } } : undefined,
-          include: { curso: true },
+          include: { curso: CURSO_CON_NIVEL },
         }),
         this.prisma.cuota.findMany({
           where: {
             ...(alumnoIdsFiltro ? { alumnoId: { in: alumnoIdsFiltro } } : {}),
             ...(contexto ? { anio: contexto.anio } : {}),
           },
-          include: { alumno: { include: { curso: true } } },
+          include: { alumno: { include: { curso: CURSO_CON_NIVEL } } },
         }),
         this.prisma.asistencia.findMany({
           where: cicloId ? { curso: { cicloId } } : undefined,
@@ -167,7 +179,7 @@ export class ReporteService {
           },
           orderBy: { fecha: "asc" },
           take: 5,
-          include: { curso: { include: { profesor: true } } },
+          include: { curso: { include: { profesor: true, nivel: true } } },
         }),
         this.prisma.pago.findMany({
           where: alumnoIdsFiltro ? { cuota: { alumnoId: { in: alumnoIdsFiltro } } } : undefined,
@@ -213,14 +225,14 @@ export class ReporteService {
     // pendiente (todavía no vence) no cuenta ni a favor ni en contra.
     const cuotasExigibles = cuotas.filter((c) => c.estado !== "pendiente");
     const cuotasPagadas = cuotasExigibles.filter((c) => c.estado === "pagada").length;
-    const cuotasAlDiaPct = cuotasExigibles.length > 0 ? Math.round((cuotasPagadas / cuotasExigibles.length) * 100) : 100;
+    const cuotasAlDiaPct = cuotasExigibles.length > 0 ? Math.round((cuotasPagadas / cuotasExigibles.length) * 100) : null;
 
     const presentes = asistencias.filter((a) => a.estado === "presente" || a.estado === "tarde").length;
-    const asistenciaPromedioPct = asistencias.length > 0 ? Math.round((presentes / asistencias.length) * 100) : 0;
+    const asistenciaPromedioPct = asistencias.length > 0 ? Math.round((presentes / asistencias.length) * 100) : null;
 
     const cursosActivos = cursos.filter((c) => c.estado === "activo").length;
     const docentesCount = new Set(cursos.map((c) => c.profesorId)).size;
-    const nivelesCount = new Set(cursos.map((c) => c.nivel)).size;
+    const nivelesCount = new Set(cursos.map((c) => c.nivelId)).size;
 
     const inicioHoy = inicioDeHoyUtc();
     const vencidas = cuotas.filter((c) => c.estado === "vencida");
@@ -234,7 +246,7 @@ export class ReporteService {
         alumnoId: c.alumno.id,
         alumnoNombre: `${c.alumno.nombre} ${c.alumno.apellido}`,
         cursoNombre: c.alumno.curso?.nombre ?? null,
-        cursoNivel: c.alumno.curso?.nivel ?? null,
+        cursoNivel: aNivelDeCurso(c.alumno.curso?.nivel),
         mes: c.mes,
         anio: c.anio,
         monto: c.montoFinal,
@@ -249,14 +261,14 @@ export class ReporteService {
       tipo: e.tipo,
       fecha: e.fecha,
       cursoNombre: e.curso.nombre,
-      cursoNivel: e.curso.nivel,
+      cursoNivel: aNivelDeCurso(e.curso.nivel)!,
       profesorNombre: `${e.curso.profesor.nombre} ${e.curso.profesor.apellido ?? ""}`.trim(),
     }));
 
     const composicionPorNivel: Record<string, number> = {};
     for (const alumno of alumnos) {
       if (!alumno.curso) continue;
-      composicionPorNivel[alumno.curso.nivel] = (composicionPorNivel[alumno.curso.nivel] ?? 0) + 1;
+      composicionPorNivel[alumno.curso.nivelId] = (composicionPorNivel[alumno.curso.nivelId] ?? 0) + 1;
     }
 
     const actividadReciente: ActividadResumen[] = [
@@ -365,7 +377,7 @@ export class ReporteService {
     const [alumnosRaw, calificaciones, notasCierre, cuotas, asistencias, pagos] = await Promise.all([
       this.prisma.alumno.findMany({
         where: alumnoIdsFiltro ? { id: { in: alumnoIdsFiltro } } : undefined,
-        include: { curso: true },
+        include: { curso: CURSO_CON_NIVEL },
       }),
       this.prisma.calificacion.findMany({
         where: {
@@ -440,7 +452,7 @@ export class ReporteService {
         alumnoId: alumno.id,
         alumnoNombre: `${alumno.nombre} ${alumno.apellido}`,
         cursoNombre: alumno.curso?.nombre ?? null,
-        cursoNivel: alumno.curso?.nivel ?? null,
+        cursoNivel: aNivelDeCurso(alumno.curso?.nivel),
         promedioJulio: promedioPorAlumnoPeriodo(alumno.id, "julio"),
         promedioNoviembre: promedioPorAlumnoPeriodo(alumno.id, "noviembre"),
         notaCierreJulio: notaCierrePorAlumnoPeriodo(alumno.id, "julio"),

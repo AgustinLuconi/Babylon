@@ -16,11 +16,15 @@ const CLAVES: Record<Exclude<TipoDato, "ciclos">, QueryKey[]> = {
   categorias: [["categoriasPersonalizadas"]],
   documentos: [["documentos"], ["autorizacionImagen"], ["reportes"]],
   padres: [["padres"], ["sin-cuenta"], ["alumnos"]],
-  profesores: [["profesores"], ["sin-cuenta"], ["cursos"]],
+  profesores: [["profesores"], ["profesores-nombres"], ["sin-cuenta"], ["cursos"]],
   usuarios: [["usuarios"], ["sin-cuenta"]],
   configuracion: [["configuracion"]],
   sesiones: [["sesiones"]],
   automatizaciones: [["automatizaciones"]],
+  whatsapp: [["whatsapp"]],
+  telegram: [["telegram"]],
+  // El nombre y el color de cada nivel se resuelven en el client (los cursos lo traen embebido): alcanza con la lista.
+  niveles: [["niveles"]],
 };
 
 // Activar otro ciclo lectivo cambia todo lo que muestran las pantallas; editar sus fechas o pausas, solo el calendario.

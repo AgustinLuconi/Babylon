@@ -1,3 +1,4 @@
+// cubre: sesiones, usuarios
 import bcrypt from "bcrypt";
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

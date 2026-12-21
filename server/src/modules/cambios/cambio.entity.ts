@@ -18,7 +18,10 @@ export type TipoDato =
   | "configuracion"
   | "ciclos"
   | "sesiones"
-  | "automatizaciones";
+  | "automatizaciones"
+  | "whatsapp"
+  | "telegram"
+  | "niveles";
 
 export type AccionCambio =
   | "cobro"
@@ -45,12 +48,13 @@ export type AccionCambio =
   | "pase-de-anio"
   | "desbloqueo"
   | "inicio"
-  | "cierre";
+  | "cierre"
+  | "orden";
 
 // Solo identificadores: nunca nombres ni datos de alumnos o familias.
 export type IdsDeCambio = Partial<
   Record<
-    "alumnoIds" | "cursoIds" | "cuotaIds" | "evaluacionIds" | "observacionIds" | "padreIds" | "profesorIds" | "usuarioIds" | "cicloIds",
+    "alumnoIds" | "cursoIds" | "cuotaIds" | "evaluacionIds" | "observacionIds" | "padreIds" | "profesorIds" | "usuarioIds" | "cicloIds" | "nivelIds",
     string[]
   >
 >;

@@ -10,7 +10,7 @@ export interface AlertaConNombres extends AlertaAutomatica {
 export interface AutomatizacionRepository {
   // La configuración de una regla; la crea con los valores por defecto del catálogo la primera vez.
   obtenerConfig(regla: ReglaId, tx?: unknown): Promise<ConfigDeRegla>;
-  actualizarConfig(regla: ReglaId, cambios: Partial<Pick<ConfigDeRegla, "activa" | "umbral" | "ultimaRevisionEn">>, tx?: unknown): Promise<ConfigDeRegla>;
+  actualizarConfig(regla: ReglaId, cambios: Partial<Omit<ConfigDeRegla, "regla">>, tx?: unknown): Promise<ConfigDeRegla>;
   // Bloquea la regla hasta el fin de la transacción: dos revisiones de la misma regla van de a una.
   bloquearRegla(regla: ReglaId, tx?: unknown): Promise<void>;
   findAbiertas(regla: ReglaId, tx?: unknown): Promise<AlertaAutomatica[]>;

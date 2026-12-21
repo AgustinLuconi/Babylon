@@ -1,3 +1,4 @@
+// cubre: alumnos, reportes, notificaciones
 // 3d, Tarea 12: datos incompletos — marca y filtro en Alumnos, aviso de la campana, cartel del legajo y actualización en
 // vivo entre dos pestañas.
 const { chromium } = require("playwright");
@@ -59,6 +60,9 @@ const buscar = (p) => p.getByPlaceholder("Buscar por nombre, apellido o DNI…")
 
     // 3. Legajo: cartel y completar. Una segunda pestaña mira la lista filtrada y se actualiza sola.
     const b2 = await ctx.newPage();
+    // La sesión es por pestaña (sessionStorage): la segunda recibe la de la primera.
+    const sesion = await a.evaluate(() => sessionStorage.getItem("babylon-session"));
+    await b2.addInitScript((v) => sessionStorage.setItem("babylon-session", v), sesion);
     await b2.goto(`${BASE}/alumnos?ciclo=activo&datos=incompletos`);
     await buscar(b2);
     await b2.locator("tr", { hasText: "Tomasav" }).first().waitFor();

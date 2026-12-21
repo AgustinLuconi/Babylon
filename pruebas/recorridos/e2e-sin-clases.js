@@ -1,8 +1,10 @@
+// cubre: asistencia, alumnos
 // Clase sin dictar: el profesor marca una clase como "sin clases" (con motivo, confirmando con Enter) y la quita; la familia la ve
 // en su calendario y en el detalle del mes SIN el motivo; secretaría la ve en el legajo CON el motivo; mientras está marcada no se
 // puede tomar asistencia y no queda ninguna fila de asistencia.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
+const { diasDeClases } = require("./_dias-de-clases");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = "http://localhost:5173";
 const P = "prueba-tmp-av";
@@ -28,7 +30,8 @@ async function entrar(p, quien) {
 }
 
 (async () => {
-  const FECHA = dia(2);
+  // Un día de clase del curso (sus horarios: martes y jueves): el servidor rechaza «sin clases» y asistencia en otros días.
+  const FECHA = diasDeClases(2, `${P}-curso`)[1];
   // Las inscripciones del mundo son de hoy; la clase marcada es de hace días y a la familia solo se le muestran las desde la inscripción.
   q(`update "Inscripcion" set fecha = '${dia(30)}T15:00:00Z' where id like '${P}%'`);
   const marcas = () => q(`select count(*) from "ClaseSinDictar" where "cursoId"='${P}-curso' and fecha='${FECHA}'`);

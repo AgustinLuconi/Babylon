@@ -3,6 +3,6 @@
 export interface EtiquetasDelPanel {
   // Título del grupo del menú lateral.
   grupo: string;
-  menu: Record<"resumen" | "notas" | "asistencia" | "cuotas" | "documentacion" | "chat", string>;
+  menu: Record<"resumen" | "notas" | "asistencia" | "cuotas" | "documentacion" | "datos" | "chat", string>;
   subtituloDocumentacion: string;
 }

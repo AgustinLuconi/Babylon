@@ -1,9 +1,11 @@
+// cubre: alumnos, cursos, ciclos
 // Historial de cursos de un alumno (una fila por ciclo, desde las inscripciones): servicio y ruta (solo administración y
 // secretaría). Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";
 import { container } from "../src/container";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const API = "http://localhost:4000";
@@ -17,11 +19,12 @@ const pedir = async (ruta: string, tk: string) => {
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     const [c98, c99] = [`${P}-ciclo-2098`, `${P}-ciclo-2099`];
     for (const [id, anio] of [[c98, 2098], [c99, 2099]] as const) await prisma.ciclo.create({ data: { id, anio, activo: false } });
     for (const [id, nombre, cicloId] of [["c1", "Pruebaav Uno", c98], ["c2", "Pruebaav Dos", c99]] as const) {
-      await prisma.curso.create({ data: { id: `${P}-${id}`, nombre, nivel: "kids", profesorId: m.profesorId, cicloId, cupo: 10, estado: "activo" } });
+      await prisma.curso.create({ data: { id: `${P}-${id}`, nombre, nivelId: nivelKids, profesorId: m.profesorId, cicloId, cupo: 10, estado: "activo" } });
     }
     const alumno = `${P}-h1`;
     await prisma.alumno.create({ data: { id: alumno, nombre: "Pruebaavh1", apellido: "Pruebaav", fechaInscripcion: new Date(), estado: "activo", padreId: m.padreId, cursoId: `${P}-c2`, aplicaDescuentoHermanos: false } });

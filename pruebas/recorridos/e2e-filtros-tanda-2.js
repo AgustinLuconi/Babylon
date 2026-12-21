@@ -1,3 +1,4 @@
+// cubre: filtros, reportes, cursos, observaciones, alumnos, niveles
 // Tanda 2 de filtros en la dirección: Reportes, Cursos, Observaciones del profesor y las pestañas del legajo. Cada enlace trae
 // la pantalla con lo elegido, recargar lo conserva, un valor inválido o ajeno cae en el de por defecto y cambiar un filtro no
 // agrega entradas al historial.
@@ -47,12 +48,18 @@ const CLAVE = "prueba1234";
     ok("Reportes: valores inválidos caen en los de siempre", `${await activa(admin, "Cierre académico")} ${(await valores(admin)).includes("activo")}`, "true true");
 
     // Cursos
-    await admin.goto(`${BASE}/cursos-todos?nivel=kids&ciclo=todos`);
+    // El filtro de nivel va por id: se toma el de "Kids" de la propia pantalla (la opción del filtro).
+    await admin.goto(`${BASE}/cursos-todos`);
+    await admin.locator("option", { hasText: "Kids" }).first().waitFor({ state: "attached" });
+    const idKids = await admin.locator("option", { hasText: "Kids" }).first().getAttribute("value");
+    await admin.goto(`${BASE}/cursos-todos?nivel=${idKids}&ciclo=todos`);
     await admin.waitForSelector("select");
-    ok("Cursos: el enlace trae el nivel y el ciclo", `${(await valores(admin)).includes("kids")} ${(await valores(admin)).includes("todos")}`, "true true");
+    await admin.locator("option", { hasText: "Kids" }).first().waitFor({ state: "attached" });
+    ok("Cursos: el enlace trae el nivel y el ciclo", `${(await valores(admin)).includes(idKids)} ${(await valores(admin)).includes("todos")}`, "true true");
     await admin.reload();
     await admin.waitForSelector("select");
-    ok("Cursos: recargar los conserva", (await valores(admin)).includes("kids"), true);
+    await admin.locator("option", { hasText: "Kids" }).first().waitFor({ state: "attached" });
+    ok("Cursos: recargar los conserva", (await valores(admin)).includes(idKids), true);
     await admin.goto(`${BASE}/cursos-todos?nivel=zzz&profesor=ajeno`);
     await admin.waitForSelector("select");
     await admin.waitForTimeout(800);

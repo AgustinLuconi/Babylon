@@ -1,3 +1,4 @@
+// cubre: asistencia, ciclos, automatizaciones, notificaciones, cursos, alumnos
 // Clase sin dictar (servicio real): marcar y quitar, la regla con la asistencia, el bloqueo del ciclo, los anuncios y la carrera.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
@@ -16,6 +17,7 @@ import { PrismaCicloRepository } from "../src/modules/ciclos/ciclo.repository.pr
 import { PrismaCursoRepository } from "../src/modules/cursos/curso.repository.prisma";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const asistenciaRepo = new PrismaAsistenciaRepository(prisma);
@@ -180,6 +182,28 @@ const MARCADA = "Esa clase está marcada como sin clases: quitá la marca para t
       detalle.push(`${nMarcas}/${nFilas}`);
     }
     ok(`marcar y guardar a la vez: siempre una sola de las dos cosas (${detalle.join(" ")})`, todasCoherentes, true);
+
+    // Los días de la semana de los horarios del curso (Pruebaav Kids: martes y jueves). 2026-04-13 es lunes.
+    const FUERA_DE_HORARIO = "ValidationError: Ese día no hay clases: Pruebaav Kids no tiene clase los lunes. Sus días son martes y jueves.";
+    ok("guardar asistencia nueva un día que no está en los horarios del curso: 400 con los días del curso", await falla(() => guardar("2026-04-13")), FUERA_DE_HORARIO);
+    ok("marcar «sin clases» un día que no está en los horarios: 400", await falla(() => marcar("2026-04-13")), FUERA_DE_HORARIO);
+    ok("y no queda ninguna fila ni marca", `${await filas("2026-04-13")} ${await marcas("2026-04-13")}`, "0 0");
+    ok("un día de sus horarios sí se guarda (jueves 2026-05-14)", await falla(() => guardar("2026-05-14", [m.hijo1])), "no falló");
+    await prisma.asistencia.deleteMany({ where: { cursoId: m.cursoId, fecha: dia("2026-05-14") } });
+    // Lo ya guardado en un día sin horario (de antes de cargar los horarios, o de otro curso) se puede seguir corrigiendo.
+    await prisma.asistencia.create({ data: { id: `${P}-asist-lunes`, alumnoId: m.hijo1, cursoId: m.cursoId, fecha: dia("2026-04-13"), estado: "ausente", justificada: false } });
+    ok("corregir asistencia ya guardada en un día sin horario se permite", await falla(() => servicio.registrarAsistenciaMasiva(registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha: "2026-04-13", registros: [{ alumnoId: m.hijo1, estado: "ausente", justificada: true, motivo: "Certificado" }] }), m.profesorId)), "no falló");
+    ok("y la corrección quedó guardada", (await prisma.asistencia.findUniqueOrThrow({ where: { id: `${P}-asist-lunes` } })).justificada, true);
+    ok("pero agregar un registro nuevo a ese día se rechaza", await falla(() => guardar("2026-04-13")), FUERA_DE_HORARIO);
+    await prisma.asistencia.deleteMany({ where: { cursoId: m.cursoId, fecha: dia("2026-04-13") } });
+    // Un curso sin horarios cargados no se controla: cualquier día con clases del calendario sirve.
+    const sinHorarios = `${P}-curso-sin-horarios`;
+    await prisma.curso.create({ data: { id: sinHorarios, nombre: "Pruebaav Sin horarios", nivelId: await nivelIdPorNombre(prisma, "Kids"), profesorId: m.profesorId, cicloId: m.cicloId, cupo: 10, estado: "activo" } });
+    ok("un curso sin horarios permite guardar asistencia cualquier día con clases del calendario", await falla(() => servicio.registrarAsistenciaMasiva(registrarAsistenciaMasivaSchema.parse({ cursoId: sinHorarios, fecha: "2026-04-13", registros: [{ alumnoId: m.hijo1, estado: "presente" }] }), m.profesorId)), "no falló");
+    ok("…y marcar «sin clases»", await falla(() => servicio.marcarSinClases({ cursoId: sinHorarios, fecha: dia("2026-04-18") }, m.profesorId, m.profe)), "no falló");
+    await prisma.asistencia.deleteMany({ where: { cursoId: sinHorarios } });
+    await prisma.claseSinDictar.deleteMany({ where: { cursoId: sinHorarios } });
+    await prisma.curso.delete({ where: { id: sinHorarios } });
 
     // Ciclo bloqueado
     await prisma.ciclo.update({ where: { id: m.cicloId }, data: { bloqueado: true } });

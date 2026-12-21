@@ -9,7 +9,9 @@ import type { EventosCuotas } from "./modules/cuotas/cuota.eventos";
 import type { EventosCursos } from "./modules/cursos/curso.eventos";
 import type { EventosDocumentos } from "./modules/documentos/documento.eventos";
 import type { EventosObservaciones } from "./modules/observaciones/observacion.eventos";
+import type { EventosTelegram } from "./modules/telegram/telegram.eventos";
 import type { EventosUsuarios } from "./modules/usuarios/usuario.eventos";
+import type { EventosWhatsapp } from "./modules/whatsapp/whatsapp.eventos";
 
 // Catálogo de todos los anuncios del sistema (solo tipos, al lado de container.ts, que arma el tablero con este mapa).
 export type EventosDelSistema = EventosAlumnos &
@@ -23,4 +25,6 @@ export type EventosDelSistema = EventosAlumnos &
   EventosCursos &
   EventosDocumentos &
   EventosObservaciones &
-  EventosUsuarios;
+  EventosTelegram &
+  EventosUsuarios &
+  EventosWhatsapp;

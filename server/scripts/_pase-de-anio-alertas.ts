@@ -1,3 +1,4 @@
+// cubre: ciclos, automatizaciones, alumnos
 // Pase de año con "activar el ciclo nuevo": la deuda de un alumno que pasa no cambia, así que su alerta sigue siendo la misma
 // fila (no se cierra y reabre) y su aviso ya leído no vuelve a "no leído".
 import { PrismaClient } from "@prisma/client";
@@ -6,6 +7,7 @@ import { container } from "../src/container";
 import { paseDeAnioSchema } from "../src/modules/ciclos/paseDeAnio.schema";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const uow = new PrismaUnitOfWork(prisma);
@@ -13,6 +15,7 @@ const uow = new PrismaUnitOfWork(prisma);
 (async () => {
   const inicio = new Date();
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const activoOriginal = m.cicloId;
   try {
     await prisma.automatizacion.upsert({ where: { regla: "deuda_cuotas" }, update: { activa: true, umbral: 2 }, create: { regla: "deuda_cuotas", activa: true, umbral: 2 } });
@@ -23,7 +26,7 @@ const uow = new PrismaUnitOfWork(prisma);
     await prisma.ciclo.updateMany({ where: { activo: true }, data: { activo: false } });
     await prisma.ciclo.update({ where: { id: origen }, data: { activo: true } });
     const curso = `${P}-cdeuda`;
-    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav deuda", nivel: "kids", profesorId: m.profesorId, cicloId: origen, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: curso, nombre: "Pruebaav deuda", nivelId: nivelKids, profesorId: m.profesorId, cicloId: origen, cupo: 10, estado: "activo" } });
     const alumno = `${P}-deudor`;
     await prisma.alumno.create({ data: { id: alumno, nombre: "Deudorav", apellido: "Pruebaav", fechaInscripcion: new Date(), estado: "activo", padreId: m.padreAjenoId, cursoId: curso, aplicaDescuentoHermanos: false } });
     await prisma.inscripcion.create({ data: { id: `${alumno}-i`, alumnoId: alumno, cursoId: curso, cicloId: origen, fecha: new Date(), aplicaDescuentoHermanos: false } });
@@ -49,6 +52,7 @@ const uow = new PrismaUnitOfWork(prisma);
     await prisma.ciclo.updateMany({ where: { activo: true }, data: { activo: false } });
     await prisma.ciclo.update({ where: { id: activoOriginal }, data: { activo: true } });
     await limpiarMundo(prisma);
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await uow.runInTransaction((tx) => container.automatizacionService.evaluar(["deuda_cuotas", "inasistencias_seguidas"], tx));

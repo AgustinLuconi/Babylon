@@ -1,3 +1,4 @@
+// cubre: automatizaciones, cuotas, asistencia, calificaciones
 // Las reglas "alumno en riesgo" y "evaluación sin notas" contra la base (mundo de prueba): se abren, se cierran, no se duplican,
 // respetan el número, y el servicio rechaza un número en la regla que no lo tiene.
 import { PrismaClient } from "@prisma/client";
@@ -125,6 +126,7 @@ const haceDias = (n: number) => {
   } finally {
     await limpiarMundo(prisma);
     // La prueba revisa la base entera: lo abierto desde el inicio se borra, lo cerrado se reabre y se revisa de nuevo.
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await config("deuda_cuotas", { activa: true, umbral: 2 });

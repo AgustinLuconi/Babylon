@@ -10,11 +10,12 @@ import { Button } from "@/core/components/ui/button";
 import { Panel } from "@/core/components/ui/panel";
 import { ApiError } from "@/core/lib/apiClient";
 import { calcularEdad, formatFecha, formatMonto } from "@/core/lib/utils";
-import { NIVEL_GRUPO, type NivelCurso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useCalificacionesDeAlumno } from "@/features/calificaciones/hooks/useCalificacionesDeAlumno";
 import { useNotasCierreDeAlumno } from "@/features/calificaciones/hooks/useNotasCierreDeAlumno";
 import { TIPO_EVALUACION_LABELS } from "@/features/calificaciones/types";
 import { AttendanceCalendar } from "@/features/asistencia/components/AttendanceCalendar";
+import { DatosPersonales } from "../components/DatosPersonales";
 import { HistorialDeCursos } from "../components/HistorialDeCursos";
 import { SelectorDeAnio } from "../components/SelectorDeAnio";
 import { useVistaDeCurso } from "../hooks/useVistaDeCurso";
@@ -31,6 +32,7 @@ import { TEXTO_LEGAL_AUTORIZACION_IMAGEN } from "@/features/documentos/textoLega
 import { ORDEN_DOCUMENTOS, TIPO_DOCUMENTO_LABELS } from "@/features/documentos/types";
 import { useObservacionesPorAlumno } from "@/features/observaciones/hooks/useObservacionesPorAlumno";
 import { CATEGORIA_LABELS, type CategoriaObservacionPredefinida } from "@/features/observaciones/types";
+import { TEXTO_MEDIOS_DE_PAGO } from "@/features/cuotas/mediosDePago";
 import { useMisHijos } from "../hooks/useMisHijos";
 import { useFiltrosDeUrl } from "@/core/hooks/useFiltrosDeUrl";
 
@@ -40,6 +42,7 @@ const TABS = [
   { id: "attendance", label: "Asistencia", ruta: "/mis-hijos/asistencia" },
   { id: "fees", label: "Cuotas", ruta: "/mis-hijos/cuotas" },
   { id: "docs", label: "Docs", ruta: "/mis-hijos/documentacion" },
+  { id: "datos", label: "Datos", ruta: "/mis-hijos/datos" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -228,6 +231,7 @@ export default function ParentDashboardPage() {
     <div className="space-y-4">
       {hijos.length > 1 && (
         <div
+          data-tour="familia.hijo"
           className="flex items-center gap-1 rounded p-1"
           style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)" }}
         >
@@ -257,7 +261,7 @@ export default function ParentDashboardPage() {
           <div className="min-w-0 flex-1">
             {kid.cursoNivel && (
               <div className="mb-1.5">
-                <span className={`level-pill ${NIVEL_GRUPO[kid.cursoNivel as NivelCurso]}`}>{kid.cursoNombre}</span>
+                <NivelPill nivel={kid.cursoNivel}>{kid.cursoNombre}</NivelPill>
               </div>
             )}
             <h2 className="text-[18px] font-semibold leading-tight tracking-tight">
@@ -311,6 +315,7 @@ export default function ParentDashboardPage() {
       </div>
 
       <div
+        data-tour="familia.pestanas"
         className="flex items-center gap-1 rounded p-1"
         style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)" }}
       >
@@ -379,7 +384,7 @@ export default function ParentDashboardPage() {
               </div>
             )}
 
-            <Panel title="Últimas calificaciones">
+            <Panel title="Últimas calificaciones" className={observaciones && observaciones.length > 0 ? "" : "lg:col-span-2"}>
               {(!calificaciones || calificaciones.length === 0) && (
                 <p className="px-5 py-6 text-center text-sm text-muted-foreground">Todavía no hay notas publicadas.</p>
               )}
@@ -415,7 +420,7 @@ export default function ParentDashboardPage() {
       )}
 
       {tab === "grades" && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_340px]">
+        <div data-tour="familia.notas" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1fr_340px]">
           <Panel
             title="Calificaciones"
             action={
@@ -596,7 +601,7 @@ export default function ParentDashboardPage() {
       )}
 
       {tab === "fees" && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div data-tour="familia.cuotas" className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(!cuotas || cuotas.length === 0) && <p className="text-sm text-muted-foreground">Todavía no hay cuotas cargadas.</p>}
           {filasCuotas.map(({ item: c, estado }) => (
             <div key={c.id} className={`card-hl p-4 ${claseDeFila(estado)}`}>
@@ -620,7 +625,7 @@ export default function ParentDashboardPage() {
                   className="mt-3 flex items-start gap-2 border-t pt-3 text-[11.5px] text-muted-foreground"
                   style={{ borderColor: "var(--border-hex)" }}
                 >
-                  El pago se realiza directamente en el instituto. Aceptamos efectivo, transferencia y Mercado Pago.
+                  {TEXTO_MEDIOS_DE_PAGO}
                 </p>
               )}
             </div>
@@ -634,6 +639,8 @@ export default function ParentDashboardPage() {
           )}
         </div>
       )}
+
+      {tab === "datos" && kid && <DatosPersonales alumno={kid} propio={kid.vinculoResponsable === "propio"} />}
 
       {tab === "docs" && (
         <div className="space-y-4">

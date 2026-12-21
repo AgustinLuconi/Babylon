@@ -1,9 +1,11 @@
+// cubre: ciclos, alumnos, cursos
 // Bloqueo de ciclo en cursos y alumnos, e inscribir / cambiar de curso solo en el ciclo activo.
 import { PrismaClient } from "@prisma/client";
 import { container } from "../src/container";
 import { nuevoAlumnoSchema } from "../src/modules/alumnos/alumno.schema";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const { cicloService, cursoService, alumnoService } = container;
@@ -19,18 +21,19 @@ const resultado = async (f: () => Promise<unknown>): Promise<string> => {
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   let activoOriginal: string | null = null;
   try {
     const cicloViejo = `${P}-ciclo-2099`;
     await prisma.ciclo.create({ data: { id: cicloViejo, anio: 2099, activo: false } });
     const cursoViejo = `${P}-curso-2099`;
-    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav 2099", nivel: "kids", profesorId: m.profesorId, cicloId: cicloViejo, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: cursoViejo, nombre: "Pruebaav 2099", nivelId: nivelKids, profesorId: m.profesorId, cicloId: cicloViejo, cupo: 10, estado: "activo" } });
     const nuevo = (cursoId: string, nombre: string) =>
       nuevoAlumnoSchema.parse({ nombre, apellido: "Pruebaav", cursoId, responsable: { tipo: "existente", padreId: m.padreId, vinculo: "padre" } });
 
     // Cursos
     await cicloService.bloquearCiclo(cicloViejo);
-    const datosCurso = { nombre: "Pruebaav Nuevo", nivel: "kids" as const, profesorId: m.profesorId, cicloId: cicloViejo, cupo: 10, horarios: [] };
+    const datosCurso = { nombre: "Pruebaav Nuevo", nivelId: nivelKids, profesorId: m.profesorId, cicloId: cicloViejo, cupo: 10, horarios: [] };
     ok("crear un curso en un ciclo bloqueado: 409", await resultado(() => cursoService.crearCurso(datosCurso)), "ConflictError");
     ok("editar un curso de un ciclo bloqueado: 409", await resultado(() => cursoService.actualizarCurso(cursoViejo, { cupo: 12 })), "ConflictError");
     ok(

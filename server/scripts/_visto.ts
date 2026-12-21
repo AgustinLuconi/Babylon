@@ -1,3 +1,4 @@
+// cubre: chats
 import { hayNoLeidos, noLeidos, vistoDelUltimo } from "../../client/src/features/chats/visto";
 import type { Mensaje } from "../../client/src/features/chats/types";
 import { ok } from "./_check";

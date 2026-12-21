@@ -1,3 +1,4 @@
+// cubre: notificaciones
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
 import type { CanalEnVivo } from "../src/core/ports";

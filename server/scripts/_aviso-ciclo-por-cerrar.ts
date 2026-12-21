@@ -1,3 +1,4 @@
+// cubre: ciclos, notificaciones
 // Aviso de estado "ciclo_por_cerrar" (solo administradores): desde el 1 de diciembre del año del ciclo activo, mientras
 // ese ciclo siga activo y sin bloquear. Solo lee criterios: no escribe avisos en la base.
 import { PrismaClient } from "@prisma/client";

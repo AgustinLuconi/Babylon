@@ -1,3 +1,4 @@
+// cubre: asistencia
 // Datos de las clases sin dictar: una marca por (curso, día), con su motivo, y lo que necesita el servicio para leerlas.
 import { PrismaClient } from "@prisma/client";
 import { PrismaAsistenciaRepository } from "../src/modules/asistencia/asistencia.repository.prisma";

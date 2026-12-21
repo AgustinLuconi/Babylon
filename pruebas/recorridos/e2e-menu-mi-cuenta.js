@@ -1,3 +1,4 @@
+// cubre: menu, sesiones, notificaciones
 // "Notificaciones" y "Mi cuenta" están en el menú lateral de todos los roles, en un grupo propio al final (en administración,
 // debajo de Configuración), y abren sus pantallas. El avatar de la esquina superior derecha abre un menú con Mi cuenta, el
 // modo claro/oscuro y Cerrar sesión.

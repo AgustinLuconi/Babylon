@@ -1,3 +1,4 @@
+// cubre: cursos, profesores, configuracion, formularios, niveles
 // 3d, Tarea 11: curso, profesor, configuración y chat con el mismo criterio (solo lo que cambió, aviso de cambios ajenos,
 // validación solo de lo modificado, topes de largo). Deja Configuracion.valorCuota en null al terminar.
 const { chromium } = require("playwright");

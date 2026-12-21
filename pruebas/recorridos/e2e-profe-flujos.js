@@ -1,3 +1,4 @@
+// cubre: asistencia, calificaciones
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
@@ -18,7 +19,8 @@ const q = (sql) => execSync(`docker exec babylon-postgres psql -U babylon -d bab
   await p.waitForTimeout(1500);
   ok("asistencia guardada para los 2 alumnos", q("select count(*) from \"Asistencia\" where \"cursoId\"='prueba-tmp-av-curso' and fecha='2026-10-13'"), "2");
   ok("la fecha sigue en la dirección después de guardar", new URL(p.url()).searchParams.get("fecha"), "2026-10-13");
-  // Notas de Unit A
+  // Notas de Unit A: la evaluación (en borrador) la crea el propio recorrido; el mundo de prueba no trae ninguna.
+  q("insert into \"Evaluacion\" (id, \"cursoId\", nombre, tipo, fecha, periodo, estado) values ('prueba-tmp-av-ea', 'prueba-tmp-av-curso', 'Unit A', 'examen', '2026-10-13', 'noviembre', 'borrador') on conflict do nothing");
   await p.goto("http://localhost:5173/calificaciones?curso=prueba-tmp-av-curso&evaluacion=prueba-tmp-av-ea");
   await p.waitForSelector('input[type="number"]');
   const notas = p.locator('input[type="number"]');

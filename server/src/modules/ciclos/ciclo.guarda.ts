@@ -1,4 +1,5 @@
 import { ConflictError, EntityNotFoundError, ValidationError } from "../../core/errors";
+import { motivoFueraDeHorario } from "../cursos/curso.diasDeClase";
 import type { CursoRepository } from "../cursos/curso.repository";
 import { calendarioDelCiclo, motivoSinClases } from "./ciclo.calendario";
 import type { CicloRepository } from "./ciclo.repository";
@@ -9,7 +10,8 @@ export interface VerificadorDeCiclo {
   verificarCicloAbierto(cicloId: string, tx?: unknown): Promise<void>;
   // Para lo que pertenece a un curso (horarios, asistencia, evaluaciones, notas, categorías): resuelve su ciclo.
   verificarCicloDelCurso(cursoId: string, tx?: unknown): Promise<void>;
-  // Para tomar asistencia: ese día (AAAA-MM-DD) tiene que haber clases en el calendario del ciclo DEL CURSO (no del activo).
+  // Para tomar asistencia o marcar «sin clases»: ese día (AAAA-MM-DD) tiene que haber clases en el calendario del ciclo DEL CURSO (no del
+  // activo) y ser un día de la semana de sus horarios (un curso sin horarios cargados no se controla).
   verificarDiaDeClases(cursoId: string, fecha: string, tx?: unknown): Promise<void>;
 }
 
@@ -34,6 +36,8 @@ export function crearVerificadorDeCiclo(cicloRepo: CicloRepository, cursoRepo: C
       if (!ciclo) throw new EntityNotFoundError("Ciclo", curso.cicloId);
       const motivo = motivoSinClases(fecha, calendarioDelCiclo(ciclo, await cicloRepo.findPausasByCicloId(ciclo.id, tx)));
       if (motivo) throw new ValidationError(`Ese día no hay clases: ${motivo}`);
+      const fueraDeHorario = motivoFueraDeHorario(fecha, (await cursoRepo.findHorariosByCursoId(cursoId, tx)).map((h) => h.diaSemana), curso.nombre);
+      if (fueraDeHorario) throw new ValidationError(`Ese día no hay clases: ${fueraDeHorario}`);
     },
   };
 }

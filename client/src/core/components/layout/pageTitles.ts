@@ -8,6 +8,7 @@ const TITULOS: { prefijo: string; titulo: string; subtitulo: string }[] = [
   { prefijo: "/dashboard", titulo: "Resumen general", subtitulo: "Estado actual del instituto" },
   { prefijo: "/alumnos", titulo: "Alumnos", subtitulo: "Legajos, cursos y estado de cuota" },
   { prefijo: "/profesores", titulo: "Profesores", subtitulo: "Plantel docente y asignaciones" },
+  { prefijo: "/niveles", titulo: "Niveles", subtitulo: "Clasificación de los cursos" },
   { prefijo: "/cursos-todos", titulo: "Cursos", subtitulo: `Comisiones del ciclo ${ANIO_ACTUAL}` },
   { prefijo: "/cursos", titulo: "Mis cursos", subtitulo: `Comisiones a cargo · ${ANIO_ACTUAL}` },
   { prefijo: "/cuotas", titulo: "Cuotas", subtitulo: "Cobranza y conciliación de cuotas" },
@@ -24,6 +25,7 @@ const TITULOS: { prefijo: string; titulo: string; subtitulo: string }[] = [
   { prefijo: "/mis-hijos/calificaciones", titulo: "Calificaciones", subtitulo: "" },
   { prefijo: "/mis-hijos/asistencia", titulo: "Asistencia", subtitulo: "" },
   { prefijo: "/mis-hijos/cuotas", titulo: "Cuotas", subtitulo: "" },
+  { prefijo: "/mis-hijos/datos", titulo: "Datos personales", subtitulo: "Lo que tiene cargado el instituto" },
   { prefijo: "/mis-hijos/documentacion", titulo: "Documentación", subtitulo: "Legajo digital de tu hijo/a" },
   { prefijo: "/mis-hijos", titulo: "Resumen", subtitulo: "Estado académico y de cuotas" },
   { prefijo: "/chat", titulo: "Mensajes", subtitulo: "Consultas con administración" },
@@ -36,6 +38,7 @@ const CLAVE_DEL_RESPONSABLE: Record<string, keyof EtiquetasDelPanel["menu"]> = {
   "/mis-hijos/asistencia": "asistencia",
   "/mis-hijos/cuotas": "cuotas",
   "/mis-hijos/documentacion": "documentacion",
+  "/mis-hijos/datos": "datos",
   "/chat": "chat",
 };
 

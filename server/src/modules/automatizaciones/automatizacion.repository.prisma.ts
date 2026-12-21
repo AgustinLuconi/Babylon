@@ -4,7 +4,17 @@ import type { AlertaConNombres, AutomatizacionRepository } from "./automatizacio
 
 type FilaAlerta = Awaited<ReturnType<PrismaClient["alertaAutomatica"]["findUniqueOrThrow"]>>;
 const aAlerta = (f: FilaAlerta): AlertaAutomatica => ({ ...f, regla: f.regla as ReglaId, motivoCierre: f.motivoCierre as MotivoCierre | null });
-const aConfig = (f: { regla: string; activa: boolean; umbral: number; ultimaRevisionEn: Date | null }): ConfigDeRegla => ({ ...f, regla: f.regla as ReglaId });
+const aConfig = (f: { regla: string } & Omit<ConfigDeRegla, "regla">): ConfigDeRegla => ({
+  regla: f.regla as ReglaId,
+  activa: f.activa,
+  umbral: f.umbral,
+  ultimaRevisionEn: f.ultimaRevisionEn,
+  avisarPorWhatsapp: f.avisarPorWhatsapp,
+  diasEntreAvisos: f.diasEntreAvisos,
+  recordarCadaDias: f.recordarCadaDias,
+  maximoDeRecordatorios: f.maximoDeRecordatorios,
+  avisarPorTelegram: f.avisarPorTelegram,
+});
 
 export class PrismaAutomatizacionRepository implements AutomatizacionRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -22,7 +32,7 @@ export class PrismaAutomatizacionRepository implements AutomatizacionRepository 
     return aConfig(fila);
   }
 
-  async actualizarConfig(regla: ReglaId, cambios: Partial<Pick<ConfigDeRegla, "activa" | "umbral" | "ultimaRevisionEn">>, tx?: unknown): Promise<ConfigDeRegla> {
+  async actualizarConfig(regla: ReglaId, cambios: Partial<Omit<ConfigDeRegla, "regla">>, tx?: unknown): Promise<ConfigDeRegla> {
     await this.obtenerConfig(regla, tx);
     return aConfig(await this.client(tx).automatizacion.update({ where: { regla }, data: cambios }));
   }

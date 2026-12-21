@@ -1,3 +1,4 @@
+// cubre: sesiones, usuarios
 import { PrismaClient } from "@prisma/client";
 import { container } from "../src/container";
 import { ok } from "./_check";

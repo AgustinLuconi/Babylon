@@ -1,3 +1,4 @@
+// cubre: alumnos, padres, validacion
 // Al cargar un responsable nuevo, el sistema avisa mientras se escribe si ya hay uno registrado con el mismo DNI, celular o
 // email, y deja vincularlo directo: no ofrece "es otra persona" y no deja crear la ficha duplicada.
 const { chromium } = require("playwright");

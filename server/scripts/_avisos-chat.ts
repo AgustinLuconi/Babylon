@@ -1,3 +1,4 @@
+// cubre: chats, notificaciones, padres
 import { PrismaClient } from "@prisma/client";
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";

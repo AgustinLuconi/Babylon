@@ -1,3 +1,4 @@
+// cubre: asistencia
 // Las clases sin dictar por HTTP: la familia recibe la lista sin el motivo (en la respuesta cruda del servidor), solo de su hijo.
 // Requiere la API levantada.
 import { PrismaClient } from "@prisma/client";

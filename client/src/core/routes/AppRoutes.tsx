@@ -16,6 +16,7 @@ import ParentDashboardPage from "@/features/alumnos/pages/ParentDashboardPage";
 import ChatPage from "@/features/chats/pages/ChatPage";
 import ChatsAdminPage from "@/features/chats/pages/ChatsAdminPage";
 import CursosAdminPage from "@/features/cursos/pages/CursosAdminPage";
+import NivelesPage from "@/features/niveles/pages/NivelesPage";
 import UsuariosPage from "@/features/usuarios/pages/UsuariosPage";
 import ProfesoresAdminPage from "@/features/profesores/pages/ProfesoresAdminPage";
 import ReportesPage from "@/features/dashboard/pages/ReportesPage";
@@ -40,12 +41,14 @@ export const rutas = (
             <Route path="/alumnos/:id" element={<AlumnoDetailPage />} />
             <Route path="/cuotas" element={<CuotasPage />} />
             <Route path="/chats" element={<ChatsAdminPage />} />
+            {/* Secretaría la ve en solo lectura (CursosAdminPage esconde crear, editar y activar). */}
+            <Route path="/cursos-todos" element={<CursosAdminPage />} />
           </Route>
 
           <Route element={<ProtectedRoute rolesPermitidos={["admin"]} />}>
             <Route path="/usuarios" element={<UsuariosPage />} />
             <Route path="/profesores" element={<ProfesoresAdminPage />} />
-            <Route path="/cursos-todos" element={<CursosAdminPage />} />
+            <Route path="/niveles" element={<NivelesPage />} />
             <Route path="/reportes" element={<ReportesPage />} />
             <Route path="/configuracion" element={<ConfiguracionPage />} />
             <Route path="/ciclos/pasar-de-anio" element={<PasarDeAnioPage />} />
@@ -64,6 +67,7 @@ export const rutas = (
             <Route path="/mis-hijos/asistencia" element={<ParentDashboardPage />} />
             <Route path="/mis-hijos/cuotas" element={<ParentDashboardPage />} />
             <Route path="/mis-hijos/documentacion" element={<ParentDashboardPage />} />
+            <Route path="/mis-hijos/datos" element={<ParentDashboardPage />} />
             <Route path="/chat" element={<ChatPage />} />
           </Route>
         </Route>

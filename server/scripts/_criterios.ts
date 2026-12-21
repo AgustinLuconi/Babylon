@@ -1,3 +1,4 @@
+// cubre: notificaciones, alumnos, documentos
 import { PrismaClient } from "@prisma/client";
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { PrismaDocumentoRepository } from "../src/modules/documentos/documento.repository.prisma";

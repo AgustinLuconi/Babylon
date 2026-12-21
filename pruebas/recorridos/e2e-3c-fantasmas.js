@@ -1,3 +1,4 @@
+// cubre: cuotas, cambios-en-vivo
 // Dos cambios ajenos seguidos (menos de 1,5 s entre uno y otro) no dejan filas "saliendo" para siempre. Antes: crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

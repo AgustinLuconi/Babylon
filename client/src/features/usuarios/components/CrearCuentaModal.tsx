@@ -20,7 +20,8 @@ interface Props {
   // Desde "Sin cuenta": la ficha de la que se crea la cuenta (el rol y la ficha vienen elegidos y el email, autocompletado).
   ficha?: FilaSinCuenta;
   onCerrar: () => void;
-  onCreada: (mensaje: string) => void;
+  // `contrasena` solo viene con una cuenta nueva: la pantalla la muestra una vez y la descarta.
+  onCreada: (mensaje: string, contrasena?: { email: string; password: string }) => void;
 }
 
 // Crear una cuenta con uno o varios roles. Si el email ya es de una cuenta, no se crea otra: se le agregan los roles (y su
@@ -87,8 +88,9 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
     setErrorGeneral(null);
     if (Object.keys(e).length > 0) return;
     try {
+      const emailFinal = emailSchema.parse(email) as string;
       const respuesta = await crear.mutateAsync({
-        email: emailSchema.parse(email) as string,
+        email: emailFinal,
         password: hayExistente ? undefined : password,
         nombre: sinFicha ? nombre.trim() : undefined,
         roles,
@@ -99,6 +101,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
         respuesta.vinculada
           ? `Se agregó ${rolesAAgregar.map((r) => ROL_LABELS[r]).join(" y ")} a la cuenta de ${respuesta.usuario.nombre} (su contraseña no cambió)`
           : `Cuenta creada para ${respuesta.usuario.nombre}`,
+        hayExistente || respuesta.vinculada ? undefined : { email: emailFinal, password },
       );
     } catch (error) {
       const { campos, general } = erroresDeCampo(error);
@@ -115,6 +118,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
 
   return (
     <Modal
+      tour="usuarios.modal"
       title={titulo}
       sinGuardar={modificado}
       onClose={onCerrar}
@@ -123,7 +127,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
           <Button variant="outline" className="flex-1" onClick={onCerrar}>
             Cancelar
           </Button>
-          <Button className="flex-1" data-crear-cuenta disabled={crear.isPending} onClick={() => void enviar()}>
+          <Button data-tour="usuarios.crear-cuenta" className="flex-1" data-crear-cuenta disabled={crear.isPending} onClick={() => void enviar()}>
             {crear.isPending ? "Guardando…" : hayExistente ? "Agregar el rol" : titulo}
           </Button>
         </>
@@ -139,7 +143,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
         {!ficha && (
           <div>
             <label className="label">Roles</label>
-            <div className="space-y-1.5">
+            <div data-tour="usuarios.roles" className="space-y-1.5">
               {ORDEN_ROLES.map((valor) => {
                 const marcado = roles.includes(valor);
                 const yaLoTiene = rolesQueYaTiene.includes(valor);
@@ -196,7 +200,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
           <label className="label" htmlFor="cuentaEmail">
             Email (usuario de acceso)
           </label>
-          <Input id="cuentaEmail" data-email type="email" className="font-mono" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input data-tour="usuarios.email" id="cuentaEmail" data-email type="email" className="font-mono" value={email} onChange={(e) => setEmail(e.target.value)} />
           {errores.email && <p className="text-sm text-destructive">{errores.email}</p>}
         </div>
 
@@ -209,7 +213,7 @@ export function CrearCuentaModal({ ficha, onCerrar, onCreada }: Props) {
             <label className="label" htmlFor="cuentaPassword">
               Contraseña
             </label>
-            <CampoPassword id="cuentaPassword" valor={password} onCambiar={setPassword} error={errores.password} ayuda="Al menos 8 caracteres. Se la pasás vos a la persona." />
+            <CampoPassword tour="usuarios.password" id="cuentaPassword" valor={password} onCambiar={setPassword} error={errores.password} ayuda="Al menos 8 caracteres. Se la pasás vos a la persona." />
           </div>
         )}
 

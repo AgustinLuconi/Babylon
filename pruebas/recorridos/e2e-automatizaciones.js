@@ -1,19 +1,18 @@
+// cubre: automatizaciones, asistencia, notificaciones, configuracion
 // Automatizaciones: el profesor marca tres ausencias seguidas y llegan los avisos (administración y el profesor del curso);
 // justificar una ausencia exige el motivo y corta la racha; con dos cuotas vencidas llega el aviso de deuda; el panel de
 // Configuración cuenta los alumnos en alerta, cambiar el número cierra la alerta y el historial lo muestra.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
+const { diasDeClases } = require("./_dias-de-clases");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = "http://localhost:5173";
 const API = "http://localhost:4000";
 const P = "prueba-tmp-av";
 const q = (sql) => execSync(`docker exec babylon-postgres psql -U babylon -d babylon -tAc "${sql.replace(/"/g, '\\"')}"`).toString().trim();
 const email = (x) => `${P}-${x}@prueba.babylon.test`;
-const dia = (atras) => {
-  const d = new Date();
-  d.setDate(d.getDate() - atras);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+// Los tres últimos días con clases del ciclo activo (dias[0] es el más nuevo): nunca "hoy", que puede estar fuera del ciclo.
+const dias = diasDeClases(3, "prueba-tmp-av-curso");
 async function entrar(p, quien) {
   await p.goto(`${BASE}/login`);
   await p.fill('input[name="email"]', email(quien));
@@ -47,7 +46,7 @@ const abiertas = (regla, alumno) => Number(q(`select count(*) from "AlertaAutoma
       await profe.getByRole("button", { name: /Guardar asistencia/ }).click();
       await profe.getByText("Asistencia guardada").waitFor({ timeout: 8000 });
     };
-    for (const atras of [3, 2, 1]) await guardarDia(dia(atras));
+    for (const fecha of [...dias].reverse()) await guardarDia(fecha);
     ok("la alerta de inasistencias queda abierta con nivel 3", q(`select nivel from "AlertaAutomatica" where regla='inasistencias_seguidas' and "alumnoId"='${P}-hijo1' and "resueltaEn" is null`), "3");
 
     // 2. Administración ve el aviso y lo lleva al legajo
@@ -65,10 +64,10 @@ const abiertas = (regla, alumno) => Number(q(`select count(*) from "AlertaAutoma
     await profe.getByText(textoAviso).first().click();
     await profe.waitForURL((u) => u.pathname === "/asistencia", { timeout: 8000 });
     const destino = new URL(profe.url());
-    ok("el aviso del profesor lleva a la asistencia de su curso en la fecha de la última falta", `${destino.searchParams.get("curso")} ${destino.searchParams.get("fecha")}`, `${P}-curso ${dia(1)}`);
+    ok("el aviso del profesor lleva a la asistencia de su curso en la fecha de la última falta", `${destino.searchParams.get("curso")} ${destino.searchParams.get("fecha")}`, `${P}-curso ${dias[0]}`);
 
     // 4. Justificar la última ausencia exige el motivo, y corta la racha
-    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${dia(1)}`);
+    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${dias[0]}`);
     await profe.getByLabel("Justificada").check();
     ok("justificada sin motivo: no se puede guardar", await profe.getByRole("button", { name: /Guardar asistencia/ }).isDisabled(), true);
     ok("justificada sin motivo: lo dice", await profe.getByText("Escribí el motivo para justificar la ausencia").count(), 1);

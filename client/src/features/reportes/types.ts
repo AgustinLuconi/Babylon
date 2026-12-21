@@ -1,8 +1,10 @@
+import type { NivelDeCurso } from "@/features/niveles/types";
+
 export interface CuotaVencidaResumen {
   alumnoId: string;
   alumnoNombre: string;
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   mes: number;
   anio: number;
   monto: number;
@@ -15,7 +17,7 @@ export interface EvaluacionProximaResumen {
   tipo: string;
   fecha: string;
   cursoNombre: string;
-  cursoNivel: string;
+  cursoNivel: NivelDeCurso;
   profesorNombre: string;
 }
 
@@ -38,7 +40,7 @@ export interface ReporteAlumnoResumen {
   alumnoId: string;
   alumnoNombre: string;
   cursoNombre: string | null;
-  cursoNivel: string | null;
+  cursoNivel: NivelDeCurso | null;
   promedioJulio: number | null;
   promedioNoviembre: number | null;
   notaCierreJulio: NotaCierreResumen | null;
@@ -61,14 +63,16 @@ export interface TendenciasDashboard {
 
 export interface ResumenDashboard {
   alumnosActivos: number;
-  cuotasAlDiaPct: number;
-  asistenciaPromedioPct: number;
+  // null = todavía no hay datos (se muestra "—").
+  cuotasAlDiaPct: number | null;
+  asistenciaPromedioPct: number | null;
   cursosActivos: number;
   docentesCount: number;
   nivelesCount: number;
   cuotasVencidas: CuotaVencidaResumen[];
   cuotasVencidasTotal: { cantidad: number; monto: number; alumnos: number };
   proximasEvaluaciones: EvaluacionProximaResumen[];
+  // Alumnos por nivel, indexado por el id del nivel (nombre y color salen de la lista de niveles).
   composicionPorNivel: Record<string, number>;
   actividadReciente: ActividadResumen[];
   cobradoHoyMonto: number;

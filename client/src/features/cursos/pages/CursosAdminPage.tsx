@@ -26,28 +26,28 @@ import { useCiclos } from "@/features/ciclos/hooks/useCiclos";
 import { useCuotas } from "@/features/cuotas/hooks/useCuotas";
 import { estadoMasUrgente, type Cuota, type EstadoCuota } from "@/features/cuotas/types";
 import { asistenciaService } from "@/features/asistencia/asistenciaService";
-import { useProfesores } from "@/features/profesores/hooks/useProfesores";
+import { useNombresDeProfesores } from "@/features/profesores/hooks/useNombresDeProfesores";
+import { useSessionStore } from "@/core/store/sessionStore";
 import { useCrearCurso } from "../hooks/useCrearCurso";
 import { useActualizarCurso } from "../hooks/useActualizarCurso";
 import { useCursos } from "../hooks/useCursos";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
+import { useNiveles } from "@/features/niveles/hooks/useNiveles";
 import { useHorarios } from "../hooks/useHorarios";
 import { erroresDeHorarios } from "../horarios";
 import {
   DIA_SEMANA_LABELS,
-  NIVEL_GRUPO,
-  NIVEL_LABELS,
   type Curso,
   type DiaSemana,
   type EstadoCurso,
   type ActualizarCursoInput,
   type Horario,
-  type NivelCurso,
 } from "../types";
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const cursoSchema = z.object({
   nombre: textoRequerido("El nombre", 80),
-  nivel: z.enum(["kids", "teens_a1", "teens_a2", "adults_b1", "adults_b2", "cambridge_prep"], { error: "Elegí el nivel" }),
+  nivelId: z.string({ error: "Elegí el nivel" }).min(1, "Elegí el nivel"),
   profesorId: z.string().min(1, "El curso debe tener un profesor asignado"),
   aula: textoOpcional(30),
   cupo: z.coerce
@@ -78,7 +78,7 @@ type CursoForm = z.output<typeof cursoSchema>;
 // El curso tal como lo muestra el formulario de edición (para calcular qué cambió y qué cambió otra persona).
 interface FormCurso extends Record<string, unknown> {
   nombre: string;
-  nivel: NivelCurso;
+  nivelId: string;
   profesorId: string;
   aula: string;
   cupo: number;
@@ -87,7 +87,7 @@ interface FormCurso extends Record<string, unknown> {
 }
 const ETIQUETAS_CURSO: Record<keyof FormCurso, string> = {
   nombre: "nombre",
-  nivel: "nivel",
+  nivelId: "nivel",
   profesorId: "profesor",
   aula: "aula",
   cupo: "cupo",
@@ -108,7 +108,11 @@ const CUOTA_LABELS: Record<EstadoCuota, string> = {
 
 export default function CursosAdminPage() {
   const { data: cursos, isLoading } = useCursos();
-  const { data: profesores } = useProfesores();
+  const { data: niveles } = useNiveles();
+  // Secretaría ve la pantalla en solo lectura: sin crear, editar ni activar o desactivar (el servidor tampoco se lo permite).
+  const puedeEditar = useSessionStore((s) => s.usuario?.rol) === "admin";
+  // Solo id y nombre: la ficha completa del profesor es solo de administración.
+  const { data: profesores } = useNombresDeProfesores();
   const { data: inscriptosPorCurso } = useInscriptosPorCurso();
   const { data: horarios } = useHorarios();
   const { data: ciclos } = useCiclos();
@@ -119,7 +123,7 @@ export default function CursosAdminPage() {
   // Nivel, profesor y ciclo en la dirección (la búsqueda por texto no). Un id que no existe vuelve a "todos".
   const { leer, escribir } = useFiltrosDeUrl();
   const nivelPedido = leer("nivel") ?? "todos";
-  const filtroNivel = nivelPedido === "todos" || NIVEL_LABELS[nivelPedido as NivelCurso] ? nivelPedido : "todos";
+  const filtroNivel = nivelPedido === "todos" || !niveles || niveles.some((n) => n.id === nivelPedido) ? nivelPedido : "todos";
   const setFiltroNivel = (valor: string) => escribir({ nivel: valor === "todos" ? null : valor });
   const profesorPedido = leer("profesor") ?? "todos";
   const filtroProfesor = profesorPedido === "todos" || !profesores || profesores.some((p) => p.id === profesorPedido) ? profesorPedido : "todos";
@@ -182,7 +186,7 @@ export default function CursosAdminPage() {
     return (cursos ?? []).filter((c) => {
       const nombreProfesor = nombresPorProfesor.get(c.profesorId) ?? "";
       const matchTexto = !termino || normalizarTexto(`${c.nombre} ${nombreProfesor}`).includes(termino);
-      const matchNivel = filtroNivel === "todos" || c.nivel === filtroNivel;
+      const matchNivel = filtroNivel === "todos" || c.nivelId === filtroNivel;
       const matchProfesor = filtroProfesor === "todos" || c.profesorId === filtroProfesor;
       const matchCiclo =
         filtroCiclo === "todos" || c.cicloId === (filtroCiclo === "activo" ? cicloActivo?.id : filtroCiclo);
@@ -203,7 +207,7 @@ export default function CursosAdminPage() {
     () =>
       cursoEnEdicion && {
         nombre: cursoEnEdicion.nombre,
-        nivel: cursoEnEdicion.nivel,
+        nivelId: cursoEnEdicion.nivelId,
         profesorId: cursoEnEdicion.profesorId,
         aula: cursoEnEdicion.aula ?? "",
         cupo: cursoEnEdicion.cupo,
@@ -216,7 +220,7 @@ export default function CursosAdminPage() {
   const w = watch();
   const valoresDelFormulario: FormCurso = {
     nombre: w.nombre ?? "",
-    nivel: w.nivel as NivelCurso,
+    nivelId: w.nivelId ?? "",
     profesorId: w.profesorId ?? "",
     aula: w.aula ?? "",
     cupo: Number(w.cupo),
@@ -254,7 +258,7 @@ export default function CursosAdminPage() {
   const abrirEditar = (curso: Curso) => {
     reset({
       nombre: curso.nombre,
-      nivel: curso.nivel,
+      nivelId: curso.nivelId,
       profesorId: curso.profesorId,
       aula: curso.aula ?? "",
       cupo: curso.cupo,
@@ -272,7 +276,7 @@ export default function CursosAdminPage() {
         // Al editar se manda solo lo que cambió (los horarios cuentan como un solo campo).
         const valores: FormCurso = {
           nombre: datos.nombre ?? "",
-          nivel: datos.nivel as NivelCurso,
+          nivelId: datos.nivelId,
           profesorId: datos.profesorId,
           aula: datos.aula ?? "",
           cupo: Number(datos.cupo),
@@ -334,9 +338,9 @@ export default function CursosAdminPage() {
           </Select>
           <Select value={filtroNivel} onChange={(e) => setFiltroNivel(e.target.value)} className="w-auto">
             <option value="todos">Todos los niveles</option>
-            {(Object.entries(NIVEL_LABELS) as [NivelCurso, string][]).map(([valor, etiqueta]) => (
-              <option key={valor} value={valor}>
-                {etiqueta}
+            {(niveles ?? []).map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.nombre}
               </option>
             ))}
           </Select>
@@ -349,12 +353,14 @@ export default function CursosAdminPage() {
             ))}
           </Select>
         </div>
-        <Button onClick={abrirNuevo}>
-          <Plus className="mr-1.5" size={14} /> Nuevo curso
-        </Button>
+        {puedeEditar && (
+          <Button onClick={abrirNuevo}>
+            <Plus className="mr-1.5" size={14} /> Nuevo curso
+          </Button>
+        )}
       </div>
 
-      <div className="card-hl overflow-x-auto">
+      <div className="card-hl hidden overflow-x-auto md:block">
         <table className="tbl">
           <thead>
             <tr>
@@ -389,7 +395,7 @@ export default function CursosAdminPage() {
                 <tr key={curso.id} className={claseDeFila(estado)}>
                   <td className="font-medium">{curso.nombre}</td>
                   <td>
-                    <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{NIVEL_LABELS[curso.nivel]}</span>
+                    <NivelPill nivel={curso.nivel} />
                   </td>
                   <td style={{ color: "var(--text-muted)" }}>{nombresPorProfesor.get(curso.profesorId) ?? "—"}</td>
                   <td>
@@ -410,13 +416,15 @@ export default function CursosAdminPage() {
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        className="rounded p-1.5 text-muted-foreground hover:bg-accent"
-                        onClick={() => abrirEditar(curso)}
-                        title="Editar"
-                      >
-                        <Pencil size={14} />
-                      </button>
+                      {puedeEditar && (
+                        <button
+                          className="rounded p-1.5 text-muted-foreground hover:bg-accent"
+                          onClick={() => abrirEditar(curso)}
+                          title="Editar"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      )}
                       <button
                         className="rounded p-1.5 text-muted-foreground hover:bg-accent"
                         onClick={() => setVerAlumnosDe(curso)}
@@ -424,13 +432,15 @@ export default function CursosAdminPage() {
                       >
                         <Users size={14} />
                       </button>
-                      <button
-                        className="rounded p-1.5 text-muted-foreground hover:bg-accent"
-                        onClick={() => toggleEstado(curso)}
-                        title={curso.estado === "activo" ? "Marcar inactivo" : "Marcar activo"}
-                      >
-                        {curso.estado === "activo" ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
-                      </button>
+                      {puedeEditar && (
+                        <button
+                          className="rounded p-1.5 text-muted-foreground hover:bg-accent"
+                          onClick={() => toggleEstado(curso)}
+                          title={curso.estado === "activo" ? "Marcar inactivo" : "Marcar activo"}
+                        >
+                          {curso.estado === "activo" ? <ToggleRight size={16} /> : <ToggleLeft size={16} />}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -440,7 +450,64 @@ export default function CursosAdminPage() {
         </table>
       </div>
 
-      {modal && (
+      {/* Celular: una tarjeta por curso, con sus acciones a la vista. */}
+      <div className="space-y-3 md:hidden">
+        {isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Cargando cursos…</p>}
+        {!isLoading && filtrados.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No hay cursos que coincidan con la búsqueda.</p>}
+        {filasCursos.map(({ item: curso, estado }) => {
+          const horariosDelCurso = horariosPorCurso.get(curso.id) ?? [];
+          const count = alumnosPorCurso.get(curso.id) ?? 0;
+          return (
+            <div key={curso.id} className={`card-hl space-y-3 p-4 ${claseDeFila(estado)}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1.5">
+                  <p className="text-[15px] font-semibold leading-tight">{curso.nombre}</p>
+                  <NivelPill nivel={curso.nivel} />
+                </div>
+                <Badge variant={curso.estado === "activo" ? "success" : "neutral"}>{curso.estado === "activo" ? "Activo" : "Inactivo"}</Badge>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12.5px]">
+                <div>
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Profesor</dt>
+                  <dd>{nombresPorProfesor.get(curso.profesorId) ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Alumnos</dt>
+                  <dd className="tnum">
+                    {count}/{curso.cupo}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-[10.5px] uppercase tracking-wide text-muted-foreground">Horarios</dt>
+                  <dd className="tnum">
+                    {horariosDelCurso.length === 0
+                      ? "—"
+                      : horariosDelCurso.map((h) => `${DIA_SEMANA_LABELS[h.diaSemana]} ${h.horaInicio}`).join(" · ")}
+                  </dd>
+                </div>
+              </dl>
+              <div className="flex gap-2 border-t pt-3" style={{ borderColor: "var(--border-hex)" }}>
+                {puedeEditar && (
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => abrirEditar(curso)}>
+                    <Pencil className="mr-1.5" size={14} /> Editar
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => setVerAlumnosDe(curso)}>
+                  <Users className="mr-1.5" size={14} /> Alumnos
+                </Button>
+                {puedeEditar && (
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => toggleEstado(curso)}>
+                    {curso.estado === "activo" ? <ToggleRight className="mr-1.5" size={16} /> : <ToggleLeft className="mr-1.5" size={16} />}
+                    {curso.estado === "activo" ? "Desactivar" : "Activar"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {puedeEditar && modal && (
         <Modal
           sinGuardar={isDirty}
           title={modal.mode === "new" ? "Nuevo curso" : "Editar curso"}
@@ -466,17 +533,21 @@ export default function CursosAdminPage() {
               </div>
               <div className="space-y-1.5">
                 <label className="label">Nivel</label>
-                <Select {...register("nivel")} defaultValue="">
+                <Select {...register("nivelId")} defaultValue="">
                   <option value="" disabled>
                     Elegir…
                   </option>
-                  {(Object.entries(NIVEL_LABELS) as [NivelCurso, string][]).map(([valor, etiqueta]) => (
-                    <option key={valor} value={valor}>
-                      {etiqueta}
-                    </option>
-                  ))}
+                  {/* Solo los niveles activos; un curso que ya tiene uno desactivado lo conserva y lo sigue viendo acá. */}
+                  {(niveles ?? [])
+                    .filter((n) => n.activo || (modal?.mode === "edit" && n.id === modal.curso.nivelId))
+                    .map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.nombre}
+                        {n.activo ? "" : " (desactivado)"}
+                      </option>
+                    ))}
                 </Select>
-                {errors.nivel && <p className="text-sm text-destructive">{errors.nivel.message}</p>}
+                {errors.nivelId && <p className="text-sm text-destructive">{errors.nivelId.message}</p>}
               </div>
               <div className="space-y-1.5">
                 <label className="label">Aula</label>

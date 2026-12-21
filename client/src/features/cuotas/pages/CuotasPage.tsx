@@ -13,7 +13,8 @@ import { formatDni, formatMonto, hoyLocalISO, normalizarTexto } from "@/core/lib
 import { useAlumnos } from "@/features/alumnos/hooks/useAlumnos";
 import type { Alumno } from "@/features/alumnos/types";
 import { useCursos } from "@/features/cursos/hooks/useCursos";
-import { NIVEL_GRUPO, type Curso } from "@/features/cursos/types";
+import type { Curso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useCuotas } from "../hooks/useCuotas";
 import { usePagos } from "../hooks/usePagos";
 import { useRegistrarPago } from "../hooks/useRegistrarPago";
@@ -171,7 +172,7 @@ export default function CuotasPage() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div data-tour="cuotas.resumen" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <KpiCard
           label="Cobrado este mes"
           value={formatMonto(cobradoEsteMes.reduce((a, c) => a + c.montoFinal, 0))}
@@ -184,6 +185,7 @@ export default function CuotasPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
+          data-tour="cuotas.pestanas"
           className="flex flex-wrap items-center gap-1 rounded p-1"
           style={{ background: "var(--bg-muted)", border: "1px solid var(--border-hex)", width: "fit-content" }}
         >
@@ -210,7 +212,7 @@ export default function CuotasPage() {
             onChange={(e) => setBusqueda(e.target.value)}
             className="w-full sm:w-56"
           />
-          <Button onClick={() => abrirModal()} className="w-full justify-center sm:w-auto">
+          <Button data-tour="cuotas.registrar" onClick={() => abrirModal()} className="w-full justify-center sm:w-auto">
             <DollarSign className="mr-1.5" size={14} /> Registrar pago
           </Button>
         </div>
@@ -253,7 +255,7 @@ export default function CuotasPage() {
                     </div>
                   </td>
                   <td style={{ color: "var(--text-muted)" }}>
-                    {curso && <span className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>{curso.nombre}</span>}
+                    {curso && <NivelPill nivel={curso.nivel}>{curso.nombre}</NivelPill>}
                   </td>
                   <td>
                     {MESES[c.mes - 1]} {c.anio}
@@ -338,6 +340,7 @@ export default function CuotasPage() {
 
       {modalOpen && (
         <Modal
+          tour="cuotas.modal"
           sinGuardar={pagoSinGuardar}
           title="Registrar pago"
           onClose={() => setModalOpen(false)}
@@ -347,6 +350,7 @@ export default function CuotasPage() {
                 Cancelar
               </Button>
               <Button
+                data-tour="cuotas.confirmar"
                 className="flex-1"
                 disabled={cuotaIdsSeleccionadas.length === 0 || !fechaPago || registrarPago.isPending}
                 onClick={confirmarPago}
@@ -360,7 +364,7 @@ export default function CuotasPage() {
         >
           <div>
             <label className="mb-1.5 block text-[12.5px] font-medium">Alumno</label>
-            <div className="relative mb-2">
+            <div data-tour="cuotas.buscar-alumno" className="relative mb-2">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={payBusqueda}
@@ -430,7 +434,7 @@ export default function CuotasPage() {
               {cuotasDelAlumnoSeleccionado.length === 0 ? (
                 <p className="text-[12.5px] text-muted-foreground">Este alumno no tiene cuotas pendientes ni vencidas.</p>
               ) : (
-                <div className="space-y-1.5">
+                <div data-tour="cuotas.cuotas" className="space-y-1.5">
                   {cuotasDelAlumnoSeleccionado.map((c) => {
                     const checked = cuotaIdsSeleccionadas.includes(c.id);
                     return (
@@ -493,7 +497,7 @@ export default function CuotasPage() {
 
           <div>
             <label className="mb-1.5 block text-[12.5px] font-medium">Método de pago</label>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div data-tour="cuotas.metodo" className="grid grid-cols-2 gap-1.5">
               {METODOS.map((m) => (
                 <button
                   key={m}
@@ -514,7 +518,7 @@ export default function CuotasPage() {
 
           <div>
             <label className="mb-1.5 block text-[12.5px] font-medium">Fecha de pago</label>
-            <Input type="date" value={fechaPago} max={hoyLocalISO()} onChange={(e) => setFechaPago(e.target.value)} />
+            <Input data-tour="cuotas.fecha" type="date" value={fechaPago} max={hoyLocalISO()} onChange={(e) => setFechaPago(e.target.value)} />
           </div>
 
           <div>

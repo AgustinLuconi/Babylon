@@ -19,7 +19,8 @@ import { formatDni, normalizarTexto } from "@/core/lib/utils";
 import { useAlumnos } from "@/features/alumnos/hooks/useAlumnos";
 import { useCiclos } from "@/features/ciclos/hooks/useCiclos";
 import { useCursos } from "@/features/cursos/hooks/useCursos";
-import { NIVEL_GRUPO, type Curso } from "@/features/cursos/types";
+import type { Curso } from "@/features/cursos/types";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { useActualizarProfesor } from "../hooks/useActualizarProfesor";
 import { useCrearProfesor } from "../hooks/useCrearProfesor";
 import { useProfesores } from "../hooks/useProfesores";
@@ -237,9 +238,9 @@ export default function ProfesoresAdminPage() {
     const lista = cursosPorProfesor.get(profesorId) ?? [];
     if (lista.length === 0) return <span className="text-[12px] text-muted-foreground">Sin cursos asignados</span>;
     return lista.map((curso) => (
-      <span key={curso.id} className={`level-pill ${NIVEL_GRUPO[curso.nivel]}`}>
+      <NivelPill key={curso.id} nivel={curso.nivel}>
         {curso.nombre}
-      </span>
+      </NivelPill>
     ));
   };
 

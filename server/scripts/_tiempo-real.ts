@@ -1,3 +1,4 @@
+// cubre: tiempo-real, sesiones
 import { PrismaClient } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import { config } from "../src/core/config";

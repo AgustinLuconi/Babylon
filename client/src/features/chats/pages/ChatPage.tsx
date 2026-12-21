@@ -34,7 +34,7 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="card-hl flex max-w-3xl flex-col overflow-hidden" style={{ height: "calc(100vh - 300px)", minHeight: 420 }}>
+    <div className="card-hl flex flex-col overflow-hidden" style={{ height: "calc(100dvh - 116px)", minHeight: 460 }}>
       <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--border-hex)" }}>
         <p className="eyebrow mb-1">Mensajes</p>
         <h3 className="text-[14px] font-semibold tracking-tight">Conversación con Administración</h3>
@@ -55,6 +55,7 @@ export default function ChatPage() {
       </div>
       <div className="flex items-center gap-2 px-4 py-3" style={{ borderTop: "1px solid var(--border-hex)" }}>
         <Input
+          data-tour="chat-familia.escribir"
           value={texto}
               maxLength={MAX_MENSAJE}
           onChange={(e) => setTexto(e.target.value)}
@@ -67,7 +68,7 @@ export default function ChatPage() {
           placeholder="Escribí tu consulta…"
           className="flex-1"
         />
-        <Button size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
+        <Button data-tour="chat-familia.enviar" size="icon" onClick={onEnviar} disabled={enviarMensaje.isPending || !texto.trim()}>
           <Send size={14} />
         </Button>
       </div>

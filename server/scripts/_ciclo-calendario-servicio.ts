@@ -1,3 +1,4 @@
+// cubre: ciclos, cursos
 // Servicio de ciclos: fechas y pausas (validaciones, bloqueo, anuncios) y la guarda del día de clases.
 import { PrismaClient } from "@prisma/client";
 import { PrismaUnitOfWork } from "../src/core/adapters/PrismaUnitOfWork";
@@ -9,6 +10,7 @@ import { PrismaCicloRepository } from "../src/modules/ciclos/ciclo.repository.pr
 import { PrismaCursoRepository } from "../src/modules/cursos/curso.repository.prisma";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const cicloRepo = new PrismaCicloRepository(prisma);
@@ -35,9 +37,10 @@ const dia = (iso: string) => iso.slice(0, 10);
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     await prisma.ciclo.create({ data: { id: CICLO, anio: 2096, activo: false } });
-    await prisma.curso.create({ data: { id: CURSO, nombre: "Pruebaav Cal", nivel: "kids", profesorId: m.profesorId, cicloId: CICLO, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: CURSO, nombre: "Pruebaav Cal", nivelId: nivelKids, profesorId: m.profesorId, cicloId: CICLO, cupo: 10, estado: "activo" } });
 
     const lista = await servicio.listarCiclos();
     const mio = lista.find((c) => c.id === CICLO);

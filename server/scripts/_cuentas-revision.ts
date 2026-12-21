@@ -1,3 +1,4 @@
+// cubre: usuarios, sesiones, padres, profesores
 // Hallazgos de la revisión final de las cuentas: una cuenta inactiva no se reactiva sola al editar la ficha del profesor, el nombre
 // de la ficha del responsable llega a la cuenta, el email se empareja con todas las fichas de la cuenta, desactivar la ficha de un
 // profesor no deja afuera a una cuenta con más roles, y quitar un rol borra los avisos de ese rol (privacidad entre familias).

@@ -1,3 +1,4 @@
+// cubre: alumnos, padres, validacion, formularios
 // 3d, Tarea 9: inscribir con lo mínimo (menor y adulto), ayuda contra fichas parecidas y error de DNI al lado del campo.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

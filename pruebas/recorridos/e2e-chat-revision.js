@@ -1,3 +1,4 @@
+// cubre: chats, tiempo-real
 // Hallazgos de la revisión final. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

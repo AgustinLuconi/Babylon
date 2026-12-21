@@ -41,6 +41,23 @@ export class PrismaAsistenciaRepository implements AsistenciaRepository {
     return fila ? aEntidad(fila) : null;
   }
 
+  async findUltimaFechaDeCurso(cursoId: string, tx?: unknown): Promise<Date | null> {
+    const fila = await this.client(tx).asistencia.findFirst({ where: { cursoId }, orderBy: { fecha: "desc" }, select: { fecha: true } });
+    return fila?.fecha ?? null;
+  }
+
+  async findByCursoFecha(cursoId: string, fecha: Date, tx?: unknown): Promise<Asistencia[]> {
+    const filas = await this.client(tx).asistencia.findMany({ where: { cursoId, fecha } });
+    return filas.map(aEntidad);
+  }
+
+  async findAusentesEntre(desde: Date, hasta: Date, tx?: unknown): Promise<{ alumnoId: string; cursoId: string; justificada: boolean }[]> {
+    return this.client(tx).asistencia.findMany({
+      where: { estado: "ausente", fecha: { gte: desde, lte: hasta } },
+      select: { alumnoId: true, cursoId: true, justificada: true },
+    });
+  }
+
   async findByAlumnoId(alumnoId: string, tx?: unknown): Promise<Asistencia[]> {
     const filas = await this.client(tx).asistencia.findMany({ where: { alumnoId }, orderBy: { fecha: "desc" } });
     return filas.map(aEntidad);

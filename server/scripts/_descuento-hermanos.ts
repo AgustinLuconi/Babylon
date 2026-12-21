@@ -1,3 +1,4 @@
+// cubre: alumnos, cuotas
 // Descuento por hermanos: se recalcula al inscribir, dar de baja, reactivar y cambiar de responsable; las cuotas ya
 // generadas no cambian. Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

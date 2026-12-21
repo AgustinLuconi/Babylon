@@ -1,3 +1,4 @@
+// cubre: ciclos, cursos
 // La guarda verificarCicloAbierto: rechaza con el mensaje exacto, resuelve el ciclo de un curso y, al estar tomada con
 // un bloqueo compartido, hace esperar a un bloqueo simultáneo hasta que termine la escritura.
 import { PrismaClient } from "@prisma/client";
@@ -8,6 +9,7 @@ import { CicloService } from "../src/modules/ciclos/ciclo.service";
 import { PrismaCursoRepository } from "../src/modules/cursos/curso.repository.prisma";
 import { ok } from "./_check";
 import { crearMundo, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const uow = new PrismaUnitOfWork(prisma);
@@ -27,11 +29,12 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     const id = `${P}-ciclo-2099`;
     await prisma.ciclo.create({ data: { id, anio: 2099, activo: false } });
     const cursoId = `${P}-curso-2099`;
-    await prisma.curso.create({ data: { id: cursoId, nombre: "Pruebaav curso 2099", nivel: "kids", profesorId: m.profesorId, cicloId: id, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: cursoId, nombre: "Pruebaav curso 2099", nivelId: nivelKids, profesorId: m.profesorId, cicloId: id, cupo: 10, estado: "activo" } });
 
     ok("ciclo abierto: no lanza", (await falla(() => guarda.verificarCicloAbierto(id))).tipo, "no falló");
     await servicio.bloquearCiclo(id);

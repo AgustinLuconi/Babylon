@@ -10,6 +10,7 @@ import { Select } from "@/core/components/ui/select";
 import { ApiError } from "@/core/lib/apiClient";
 import { fechaLocalISO, hoyLocalISO } from "@/core/lib/utils";
 import { calendarioDelCiclo, motivoSinClases } from "@/features/ciclos/calendario";
+import { motivoFueraDeHorario } from "@/features/cursos/diasDeClase";
 import { useCiclos } from "@/features/ciclos/hooks/useCiclos";
 import { useCursosDelCicloActivo } from "@/features/cursos/hooks/useCursosDelCicloActivo";
 import { useAlumnosDelCurso } from "@/features/cursos/hooks/useAlumnosDelCurso";
@@ -107,11 +108,15 @@ export default function AsistenciaProfesorPage() {
     (dia) => !calendario || motivoSinClases(dia, calendario) === null,
   );
   // La fecha del enlace solo vale para el curso del enlace: si ese curso se descartó, también la fecha.
-  const fechaPedida = cursoEsPropio ? leer("fecha") : null;
+  // Sin curso en la dirección (se abrió desde el menú) la fecha vale para el curso que se muestra.
+  const fechaPedida = cursoEsPropio || cursoPedido === null ? leer("fecha") : null;
   const fecha = fechaPedida && esFechaReal(fechaPedida) ? fechaPedida : (primeraSesion ?? hoyLocalISO());
-  const setFecha = (nueva: string) => escribir({ fecha: nueva });
+  // Se escribe también el curso: si no, la fecha elegida quedaba atada a un curso que no figura en la dirección y se ignoraba.
+  const setFecha = (nueva: string) => escribir({ curso: cursoId ?? null, fecha: nueva });
   // El servidor rechaza la asistencia nueva en un día sin clases; acá se avisa antes.
-  const sinClases = calendario ? motivoSinClases(fecha, calendario) : null;
+  // También tiene que ser un día de la semana de los horarios del curso (sin horarios cargados no se controla).
+  const nombreDelCurso = cursos?.find((curso) => curso.id === cursoId)?.nombre;
+  const sinClases = (calendario ? motivoSinClases(fecha, calendario) : null) ?? motivoFueraDeHorario(fecha, horariosDelCurso.map((h) => h.diaSemana), nombreDelCurso)?.replace(/\.$/, "") ?? null;
 
   const { data: alumnos } = useAlumnosDelCurso(cursoId);
   const filasNomina = useListaConSalidas(alumnos ?? [], (a) => a.id, ["alumnos"]);
@@ -263,6 +268,7 @@ export default function AsistenciaProfesorPage() {
           <div className="min-w-0 flex-1">
             <p className="eyebrow mb-1.5">{isToday ? "Tomar asistencia" : "Cargar asistencia atrasada"}</p>
             <Select
+              data-tour="asistencia.curso"
               value={cursoId ?? ""}
               onChange={(e) => setCursoId(e.target.value)}
               className="w-auto border-none bg-transparent p-0 text-[17px] font-semibold"
@@ -308,15 +314,16 @@ export default function AsistenciaProfesorPage() {
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <p className="eyebrow">Clase</p>
-          <div className="flex items-center gap-2">
-            {puedeMarcarSinClases && (
-              <Button variant="outline" size="sm" onClick={() => setMarcandoSinClases(true)}>
-                Marcar sin clases
-              </Button>
-            )}
-            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-36 text-[12px]" />
+          {/* El selector de fecha va a la izquierda: pegado al borde derecho, el calendario del navegador se corta. */}
+          <div className="flex items-center gap-3">
+            <p className="eyebrow">Clase</p>
+            <Input data-tour="asistencia.fecha" type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-36 text-[12px]" />
           </div>
+          {puedeMarcarSinClases && (
+            <Button variant="outline" size="sm" onClick={() => setMarcandoSinClases(true)}>
+              Marcar sin clases
+            </Button>
+          )}
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
           {sesiones.map((d, i) => {
@@ -379,11 +386,11 @@ export default function AsistenciaProfesorPage() {
 
       {!claseSinDictar && (
         <>
-          <Button variant="outline" className="w-full justify-center" onClick={marcarTodosPresentes}>
+          <Button data-tour="asistencia.todos-presentes" variant="outline" className="w-full justify-center" onClick={marcarTodosPresentes}>
             <CheckCheck className="mr-1.5" size={15} /> Marcar todos como presentes
           </Button>
 
-          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+          <div data-tour="asistencia.alumnos" className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
             {filasNomina.map(({ item: alumno, estado: estadoFila }) => {
               const estado = estadoEfectivo(alumno.id);
               const ausencias = ausenciasDelMes.get(alumno.id) ?? 0;
@@ -493,6 +500,7 @@ export default function AsistenciaProfesorPage() {
               </div>
             ) : (
               <Button
+                data-tour="asistencia.guardar"
                 className="w-full justify-center"
                 disabled={marcados === 0 || tomarAsistencia.isPending || !cursoId || !!cursoPerdido || bloqueadoPorSinClases || (alumnos ?? []).some((a) => faltaMotivo(a.id))}
                 onClick={onGuardar}

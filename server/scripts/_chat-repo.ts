@@ -1,3 +1,4 @@
+// cubre: chats
 import { PrismaClient } from "@prisma/client";
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { PrismaChatRepository } from "../src/modules/chats/chat.repository.prisma";

@@ -1,9 +1,11 @@
+// cubre: alumnos, padres, profesores, usuarios, cambios-en-vivo
 // 3d, pendientes menores: DNI repetido en pedidos simultáneos (409, no 500), doble envío de una inscripción, aviso en vivo a
-// la familia anterior, "propio" sin fecha de nacimiento, y carreras al editar profesores y responsables.
+// la familia anterior, la regla de "propio" (fecha obligatoria y mayor de 18; la edad no limita el curso) y carreras al editar profesores y responsables.
 // Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { PrismaProfesorRepository } from "../src/modules/profesores/profesor.repository.prisma";
 import { PrismaPadreRepository } from "../src/modules/padres/padre.repository.prisma";
@@ -68,6 +70,7 @@ function escuchar(token: string) {
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelAdultos = await nivelIdPorNombre(prisma, "Adults B1");
   const [admin, secre, familiaAnterior] = await Promise.all([login("admin"), login("secre"), login("padre")]);
   const alumno = (id: string) => prisma.alumno.findUniqueOrThrow({ where: { id } });
   const nuevo = (apellido: string) => ({ tipo: "nuevo", vinculo: "madre", datos: { nombre: "Pruebaav", apellido, telefono: "351 555-1234" } });
@@ -109,19 +112,50 @@ function escuchar(token: string) {
   ok("la familia anterior recibe la señal", Boolean(señal), true);
   ok("la señal no trae el id del alumno que ya no es suyo", JSON.stringify(señal?.ids?.alumnoIds ?? null), "null");
 
-  // (d) "Propio" sin fecha de nacimiento: solo en un curso de adultos.
+  // (d) "Responsable de sí mismo" es para el acceso propio del alumno: exige la fecha de nacimiento y 18 años o más. La edad
+  // nunca limita a qué curso entra un alumno (ni el nivel del curso interviene).
   const propio = { tipo: "propio", telefono: "351 555-1234" };
-  const sinFechaKids = await inscribir({ nombre: "Pruebaav", apellido: "AdultoKids", dni: "99400132", responsable: propio });
-  ok("propio sin fecha en un curso de niños", `${sinFechaKids.status} ${sinFechaKids.d?.details && "fechaNacimiento" in sinFechaKids.d.details}`, "400 true");
-  const cursoAdultos = await prisma.curso.create({ data: { id: `${P}-curso-adultos`, nombre: "Pruebaav Adultos", nivel: "adults_b1", profesorId: m.profesorId, cicloId: m.cicloId, cupo: 30, estado: "activo" } });
-  const sinFechaAdultos = await inscribir({ nombre: "Pruebaav", apellido: "AdultoOk", dni: "99400133", cursoId: cursoAdultos.id, responsable: propio });
-  ok("propio sin fecha en un curso de adultos", sinFechaAdultos.status, 201);
-  const conFechaKids = await inscribir({ nombre: "Pruebaav", apellido: "AdultoConFecha", dni: "99400134", fechaNacimiento: "1990-01-01", responsable: propio });
-  ok("propio con fecha de adulto en un curso de niños", conFechaKids.status, 201);
+  const conCampo = (r: Respuesta) => `${r.status} ${Boolean(r.d?.details && "fechaNacimiento" in r.d.details)}`;
+  const cursoAdultos = await prisma.curso.create({ data: { id: `${P}-curso-adultos`, nombre: "Pruebaav Adultos", nivelId: nivelAdultos, profesorId: m.profesorId, cicloId: m.cicloId, cupo: 30, estado: "activo" } });
+  ok("propio sin fecha en un curso de niños: 400 en el campo de la fecha", conCampo(await inscribir({ nombre: "Pruebaav", apellido: "AdultoKids", dni: "99400132", responsable: propio })), "400 true");
+  ok("propio sin fecha en un curso de adultos: también 400", conCampo(await inscribir({ nombre: "Pruebaav", apellido: "AdultoSinFecha", dni: "99400133", cursoId: cursoAdultos.id, responsable: propio })), "400 true");
+  // La fecha también puede venir dentro del responsable "propio" (como en el PUT): se usa si el alumno no trae la suya.
+  const fechaEnElResponsable = await inscribir({ nombre: "Pruebaav", apellido: "FechaEnResponsable", dni: "99400150", responsable: { ...propio, fechaNacimiento: "1990-01-01" } });
+  ok("propio con la fecha dentro del responsable (sin fecha en el alumno): 201", fechaEnElResponsable.status, 201);
+  ok("…y la fecha quedó guardada en el alumno", fechaEnElResponsable.status === 201 ? (await alumno(fechaEnElResponsable.d?.id as string)).fechaNacimiento?.toISOString().slice(0, 10) : "sin alumno", "1990-01-01");
+  const menorPropio = await inscribir({ nombre: "Pruebaav", apellido: "MenorPropio", dni: "99400137", fechaNacimiento: "2015-05-05", responsable: propio });
+  ok("propio con fecha de menor: 400", conCampo(menorPropio), "400 true");
+  ok("propio con fecha de menor: dice por qué", menorPropio.d?.details?.fechaNacimiento?.[0], "Un menor de 18 años no puede ser responsable de sí mismo");
+  const propioAdulto = await inscribir({ nombre: "Pruebaav", apellido: "AdultoConFecha", dni: "99400134", fechaNacimiento: "1990-01-01", responsable: propio });
+  ok("propio con fecha de adulto en un curso de niños", propioAdulto.status, 201);
+  ok("propio con fecha de adulto en un curso de adultos", (await inscribir({ nombre: "Pruebaav", apellido: "AdultoOk", dni: "99400138", fechaNacimiento: "1990-01-01", cursoId: cursoAdultos.id, responsable: propio })).status, 201);
+  const menorConMadre = await inscribir({ nombre: "Pruebaav", apellido: "MenorEnAdultos", dni: "99400139", fechaNacimiento: "2015-05-05", cursoId: cursoAdultos.id, responsable: nuevo("MadreDelMenor") });
+  ok("un menor con su madre se inscribe en un curso de adultos (la edad no limita el curso)", menorConMadre.status, 201);
+
+  // (d2) La regla de "propio" también vale al EDITAR la fecha después: un propio no puede quedar sin fecha ni con la de un menor
+  // (si no, los avisos de WhatsApp de deuda o faltas le llegarían al celular de un menor). Para los demás alumnos no rige.
+  const idPropio = propioAdulto.d?.id as string;
+  const fechaDe = async (id: string) => (await alumno(id)).fechaNacimiento?.toISOString().slice(0, 10) ?? null;
+  ok("editar: vaciar la fecha de un propio: 400 en el campo de la fecha", conCampo(await pedir("PATCH", `/api/alumnos/${idPropio}`, secre, { fechaNacimiento: null })), "400 true");
+  ok("editar: ponerle a un propio la fecha de un menor: 400 en el campo de la fecha", conCampo(await pedir("PATCH", `/api/alumnos/${idPropio}`, secre, { fechaNacimiento: "2015-05-05" })), "400 true");
+  ok("editar: la fecha del propio no cambió", await fechaDe(idPropio), "1990-01-01");
+  ok("editar: corregir la fecha de un propio por otra de adulto: 200", (await pedir("PATCH", `/api/alumnos/${idPropio}`, secre, { fechaNacimiento: "1985-03-03" })).status, 200);
+  ok("editar: …y quedó guardada", await fechaDe(idPropio), "1985-03-03");
+  ok("editar: cambiar otro dato de un propio sin tocar la fecha no la exige", (await pedir("PATCH", `/api/alumnos/${idPropio}`, secre, { direccion: "Calle 1" })).status, 200);
+  const idMenor = menorConMadre.d?.id as string;
+  ok("editar: un menor con su madre puede quedar sin fecha (la regla es solo de propio)", (await pedir("PATCH", `/api/alumnos/${idMenor}`, secre, { fechaNacimiento: null })).status, 200);
   await prisma.alumno.create({ data: { id: `${P}-sinfecha`, nombre: "Pruebaav", apellido: "Sinfecha", dni: "99400135", fechaInscripcion: new Date(), estado: "activo", cursoId: m.cursoId, aplicaDescuentoHermanos: false } });
-  const asignarKids = await pedir("PUT", `/api/alumnos/${P}-sinfecha/responsable`, secre, propio);
-  ok("asignar propio sin fecha en un curso de niños", asignarKids.status, 400);
+  const asignarSinFecha = await pedir("PUT", `/api/alumnos/${P}-sinfecha/responsable`, secre, propio);
+  ok("asignar propio sin fecha en ningún lado: 400 en el campo de la fecha", conCampo(asignarSinFecha), "400 true");
   ok("asignar propio sin fecha: no quedó con responsable", (await alumno(`${P}-sinfecha`)).padreId, null);
+  const asignarMenor = await pedir("PUT", `/api/alumnos/${P}-sinfecha/responsable`, secre, { ...propio, fechaNacimiento: "2015-05-05" });
+  ok("asignar propio con fecha de menor: 400", asignarMenor.status, 400);
+  ok("asignar propio con fecha de menor: no se guardó la fecha ni el responsable", `${(await alumno(`${P}-sinfecha`)).fechaNacimiento} ${(await alumno(`${P}-sinfecha`)).padreId}`, "null null");
+  const asignarAdulto = await pedir("PUT", `/api/alumnos/${P}-sinfecha/responsable`, secre, { ...propio, fechaNacimiento: "1990-01-01" });
+  ok("asignar propio con fecha de adulto en el pedido: 200", asignarAdulto.status, 200);
+  const completado = await alumno(`${P}-sinfecha`);
+  ok("asignar propio: la fecha del pedido quedó guardada en el alumno", completado.fechaNacimiento?.toISOString().slice(0, 10), "1990-01-01");
+  ok("asignar propio: el alumno quedó con vínculo propio", completado.vinculoResponsable, "propio");
 
   // (e) Editar nombre y apellido de un profesor con cuenta a la vez: el nombre de la cuenta siempre es "nombre apellido".
   let desparejos = 0;

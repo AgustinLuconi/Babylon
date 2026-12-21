@@ -1,3 +1,4 @@
+// cubre: version, formularios
 // Aviso de versión nueva: deja terminar, recomienda guardar y después exige recargar. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

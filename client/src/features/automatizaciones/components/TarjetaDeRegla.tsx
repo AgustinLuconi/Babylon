@@ -7,11 +7,15 @@ import { formatFechaHora } from "@/core/lib/utils";
 import { useSinGuardar } from "@/core/sinGuardar/sinGuardar";
 import { useActualizarAutomatizacion } from "../hooks/useActualizarAutomatizacion";
 import type { ReglaConEstado } from "../types";
+import { AvisoPorTelegram } from "@/features/telegram/components/AvisoPorTelegram";
+import { AvisoPorWhatsapp } from "@/features/whatsapp/components/AvisoPorWhatsapp";
+import { useEstadoWhatsapp } from "@/features/whatsapp/hooks/useEstadoWhatsapp";
 import { HistorialDeAlertas } from "./HistorialDeAlertas";
 
 // Una regla: interruptor, número editable (con su rango), cuántos alumnos están en alerta ahora, la última revisión y el historial.
 export function TarjetaDeRegla({ regla }: { regla: ReglaConEstado }) {
   const actualizar = useActualizarAutomatizacion();
+  const { data: estadoWhatsapp } = useEstadoWhatsapp();
   const [umbral, setUmbral] = useState(String(regla.umbral));
   const [verHistorial, setVerHistorial] = useState(false);
   // Si otra persona cambia el número, el campo se pone al día solo si no se había tocado: lo que se está escribiendo se conserva.
@@ -38,6 +42,7 @@ export function TarjetaDeRegla({ regla }: { regla: ReglaConEstado }) {
             <p className="mt-0.5 text-[12.5px] text-muted-foreground">{regla.descripcion}</p>
           </div>
           <Interruptor
+            tour="config.regla-interruptor"
             activo={regla.activa}
             deshabilitado={actualizar.isPending}
             etiqueta={`${regla.activa ? "Apagar" : "Encender"} la regla ${regla.nombre}`}
@@ -64,6 +69,8 @@ export function TarjetaDeRegla({ regla }: { regla: ReglaConEstado }) {
           </form>
         )}
         {cambio && !valido && <p className="text-[12px] text-destructive">El número tiene que ser entero y estar entre {regla.umbralMinimo} y {regla.umbralMaximo}.</p>}
+        {regla.avisaFamilia && <AvisoPorWhatsapp regla={regla} estado={estadoWhatsapp} />}
+        {regla.avisaFamilia && <AvisoPorTelegram regla={regla} />}
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
           <span>

@@ -6,6 +6,9 @@ dist/
 .env
 .env.*
 !.env.example
+# Producción: secretos de la API y estado local de deploy.sh
+api.env
+deploy/.tag-anterior
 
 # Datos personales reales del ciclo 2025 (alumnos, incluidos menores): quedan
 # en el disco para poder re-ejecutar la importación, pero nunca se versionan.

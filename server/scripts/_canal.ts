@@ -1,3 +1,4 @@
+// cubre: tiempo-real
 import { CanalEnMemoria } from "../src/core/adapters/CanalEnMemoria";
 import type { Rol, SenalEnVivo } from "../src/core/ports";
 import { ok } from "./_check";

@@ -1,18 +1,15 @@
+// cubre: ciclos, asistencia, configuracion
 // Calendario del ciclo: el administrador carga fechas y pausas de un ciclo de prueba (2093), ve los errores de la
 // pantalla, edita y borra pausas, cambia el día de vencimiento de la cuota; el profesor ve el aviso de "no hay clases"
 // (con el guardado deshabilitado) en una pausa y fuera del ciclo del ciclo activo.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
+const { calendarioDelCicloActivo, diasDeClases } = require("./_dias-de-clases");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = "http://localhost:5173";
 const P = "prueba-tmp-av";
 const q = (sql) => execSync(`docker exec babylon-postgres psql -U babylon -d babylon -tAc "${sql.replace(/"/g, '\\"')}"`).toString().trim();
 const email = (x) => `${P}-${x}@prueba.babylon.test`;
-const dia = (atras) => {
-  const d = new Date();
-  d.setDate(d.getDate() - atras);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 async function entrar(p, quien) {
   await p.goto(`${BASE}/login`);
   await p.fill('input[name="email"]', email(quien));
@@ -106,16 +103,17 @@ async function entrar(p, quien) {
 
     // El profesor, en una pausa del ciclo activo y fuera del ciclo
     await entrar(profe, "profe");
-    const pausaDia = dia(2);
+    // Dos días con clases del ciclo activo: uno pasa a ser pausa, el otro sigue con clases (nunca "hoy": puede estar fuera del ciclo).
+    const [pausaDia, diaConClases] = diasDeClases(2, "prueba-tmp-av-curso");
     q(`insert into "PausaDelCiclo" (id, "cicloId", desde, hasta, nombre, tipo) select '${P}-pausa-e2e', id, '${pausaDia}', '${pausaDia}', 'Pruebaav pausa activa', 'feriado' from "Ciclo" where activo`);
     await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${pausaDia}`);
     await profe.getByText("Ese día no hay clases: Pruebaav pausa activa").waitFor({ timeout: 8000 });
     ok("el profesor ve el aviso de la pausa", await profe.getByText("Ese día no hay clases: Pruebaav pausa activa").count(), 1);
     ok("y no puede guardar", await profe.getByRole("button", { name: /Guardar/ }).first().isDisabled(), true);
-    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=2026-01-20`);
+    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${calendarioDelCicloActivo().anio}-01-20`);
     await profe.getByText("Ese día no hay clases: Fuera del ciclo lectivo").waitFor({ timeout: 8000 });
     ok("fuera del ciclo también avisa", await profe.getByText("Ese día no hay clases: Fuera del ciclo lectivo").count(), 1);
-    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${dia(3)}`);
+    await profe.goto(`${BASE}/asistencia?curso=${P}-curso&fecha=${diaConClases}`);
     await profe.getByText(/Tomar asistencia|Cargar asistencia atrasada/).first().waitFor({ timeout: 8000 });
     ok("un día con clases no muestra el aviso", await profe.getByText(/Ese día no hay clases/).count(), 0);
   } finally {

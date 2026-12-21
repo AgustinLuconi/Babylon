@@ -101,6 +101,16 @@ export function textoDelCambio(c: SenalCambio, nombres: Nombres): string | null 
       return `${quien} desbloqueó un ciclo lectivo`;
     case "automatizaciones/edicion":
       return `${quien} cambió una automatización`;
+    case "whatsapp/edicion":
+      return `${quien} cambió el horario de los avisos por WhatsApp`;
+    case "niveles/alta":
+      return `${quien} creó un nivel`;
+    case "niveles/edicion":
+      return `${quien} modificó un nivel`;
+    case "niveles/baja":
+      return `${quien} eliminó un nivel`;
+    case "niveles/orden":
+      return `${quien} reordenó los niveles`;
     default:
       return null;
   }

@@ -1,3 +1,4 @@
+// cubre: alumnos, calificaciones
 // Una baja en un curso con todas las notas de cierre publicadas no las vuelve borrador; una nota tipeada para un
 // alumno que se fue no deja la pantalla "sin guardar". Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");

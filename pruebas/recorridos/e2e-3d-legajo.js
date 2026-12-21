@@ -1,3 +1,4 @@
+// cubre: alumnos, padres, formularios, validacion
 // 3d, Tarea 10: legajo — editar manda solo lo que cambió, un dato viejo inválido no bloquea, "Mientras editabas…" y
 // asignar responsable.
 const { chromium } = require("playwright");

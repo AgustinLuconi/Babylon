@@ -21,6 +21,8 @@ export interface DefinicionDeRegla {
   sujetoPlural: string;
   // false: el nivel es siempre 1 y no dice nada (evaluación sin notas, riesgo): el historial no muestra la columna.
   conNivel: boolean;
+  // true: al abrirse una alerta se le puede avisar a la familia por WhatsApp (solo deuda e inasistencias).
+  avisaFamilia: boolean;
 }
 
 export const REGLAS: Record<ReglaId, DefinicionDeRegla> = {
@@ -36,6 +38,7 @@ export const REGLAS: Record<ReglaId, DefinicionDeRegla> = {
     sujetoSingular: "alumno",
     sujetoPlural: "alumnos",
     conNivel: true,
+    avisaFamilia: true,
   },
   inasistencias_seguidas: {
     id: "inasistencias_seguidas",
@@ -49,6 +52,7 @@ export const REGLAS: Record<ReglaId, DefinicionDeRegla> = {
     sujetoSingular: "alumno",
     sujetoPlural: "alumnos",
     conNivel: true,
+    avisaFamilia: true,
   },
   evaluacion_sin_notas: {
     id: "evaluacion_sin_notas",
@@ -62,6 +66,7 @@ export const REGLAS: Record<ReglaId, DefinicionDeRegla> = {
     sujetoSingular: "evaluación",
     sujetoPlural: "evaluaciones",
     conNivel: false,
+    avisaFamilia: false,
   },
   alumno_en_riesgo: {
     id: "alumno_en_riesgo",
@@ -75,6 +80,7 @@ export const REGLAS: Record<ReglaId, DefinicionDeRegla> = {
     sujetoSingular: "alumno",
     sujetoPlural: "alumnos",
     conNivel: false,
+    avisaFamilia: false,
   },
 };
 
@@ -84,6 +90,13 @@ export interface ConfigDeRegla {
   activa: boolean;
   umbral: number;
   ultimaRevisionEn: Date | null;
+  // Aviso por WhatsApp a la familia (solo deuda e inasistencias; ver el módulo whatsapp).
+  avisarPorWhatsapp: boolean;
+  diasEntreAvisos: number;
+  recordarCadaDias: number | null;
+  maximoDeRecordatorios: number;
+  // Aviso por Telegram a la familia (ver el módulo telegram, avisos): solo un interruptor.
+  avisarPorTelegram: boolean;
 }
 
 export interface AlertaAutomatica {

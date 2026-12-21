@@ -1,3 +1,4 @@
+// cubre: cambios-en-vivo
 import { autorActual, ejecutarComo } from "../src/core/autoria";
 import { ok } from "./_check";
 

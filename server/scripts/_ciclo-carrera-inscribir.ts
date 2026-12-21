@@ -1,3 +1,4 @@
+// cubre: ciclos, alumnos
 // Carrera: inscribir en un curso del ciclo activo mientras otra persona activa otro ciclo. La inscripción tiene que esperar
 // y, al terminar la activación, rechazarse (el curso ya no es del ciclo activo): nunca una inscripción en un ciclo con un
 // curso de otro (el caso de Valentino).

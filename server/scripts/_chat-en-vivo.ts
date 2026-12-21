@@ -1,3 +1,4 @@
+// cubre: chats, tiempo-real
 import { PrismaClient } from "@prisma/client";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo } from "./_mundo-avisos";

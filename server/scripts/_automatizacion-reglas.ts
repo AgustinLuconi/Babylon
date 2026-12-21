@@ -1,3 +1,4 @@
+// cubre: automatizaciones, cuotas, asistencia
 // Los evaluadores de las dos reglas contra la base (mundo de prueba): qué alumnos entran en alerta y con qué nivel.
 import { PrismaClient } from "@prisma/client";
 import { PrismaEvaluadoresDeReglas } from "../src/modules/automatizaciones/automatizacion.evaluadores.prisma";

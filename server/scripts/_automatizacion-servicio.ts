@@ -1,3 +1,4 @@
+// cubre: automatizaciones, asistencia, cuotas
 // El servicio de automatizaciones: abre, actualiza y cierra alertas; no duplica; apagar/encender; cambio de número; baja y
 // cambio de ciclo; revisiones simultáneas; y que los anuncios reales (pago, asistencia) revisan la regla.
 import { PrismaClient } from "@prisma/client";
@@ -93,7 +94,7 @@ const abiertas = async (regla: ReglaId, alumnoId: string) => (await alertas(regl
 
     // Anuncios reales: la asistencia y el pago revisan la regla solos
     await container.asistenciaService.registrarAsistenciaMasiva(
-      registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha: "2026-03-20", registros: [{ alumnoId: m.hijo1, estado: "presente" }] }),
+      registrarAsistenciaMasivaSchema.parse({ cursoId: m.cursoId, fecha: "2026-03-19", registros: [{ alumnoId: m.hijo1, estado: "presente" }] }),
       m.profesorId,
     );
     ok("guardar asistencia dispara la revisión (presente corta la racha: se cierra o no se abre)", (await abiertas("inasistencias_seguidas", m.hijo1)).length, 0);
@@ -122,6 +123,7 @@ const abiertas = async (regla: ReglaId, alumnoId: string) => (await alertas(regl
     await limpiarMundo(prisma);
     // La prueba revisa la base entera: lo que abrió o cerró sobre alumnos reales se deshace (se borra lo abierto desde el inicio y
     // se reabre lo que cerró) y se revisa de nuevo para que el estado quede como lo calculan las reglas.
+    await prisma.envioWhatsapp.deleteMany({ where: { alerta: { abiertaEn: { gte: inicio } } } });
     await prisma.alertaAutomatica.deleteMany({ where: { abiertaEn: { gte: inicio } } });
     await prisma.alertaAutomatica.updateMany({ where: { resueltaEn: { gte: inicio } }, data: { resueltaEn: null, motivoCierre: null } });
     await prisma.automatizacion.upsert({ where: { regla: "deuda_cuotas" }, update: { activa: true, umbral: 2 }, create: { regla: "deuda_cuotas", activa: true, umbral: 2 } });

@@ -1,3 +1,4 @@
+// cubre: cuotas, alumnos, cambios-en-vivo, menu
 // Cambios en vivo entre administración y secretaría. Antes: _mundo-avisos.ts crear.
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");

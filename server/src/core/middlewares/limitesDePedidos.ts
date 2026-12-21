@@ -38,3 +38,25 @@ export const limiteTiempoReal = rateLimit({
   handler: responderDemasiados,
   keyGenerator: (req) => req.auth?.sesionId ?? ipKeyGenerator(req.ip ?? ""),
 });
+
+// Un entero de una variable de entorno: vacío = el valor por defecto; fuera de rango = error que nombra la variable.
+export function enteroDeEntorno(nombre: string, porDefecto: number, minimo: number, maximo: number, env: NodeJS.ProcessEnv = process.env): number {
+  const crudo = env[nombre]?.trim();
+  if (!crudo) return porDefecto;
+  const n = Number(crudo);
+  if (!Number.isInteger(n) || n < minimo || n > maximo) throw new Error(`${nombre} tiene que ser un número entero entre ${minimo} y ${maximo}`);
+  return n;
+}
+
+// Asistente de IA: 40 mensajes cada 10 minutos por cuenta (AGENTE_LIMITE_POR_CUENTA y AGENTE_VENTANA_MINUTOS; va después de
+// authMiddleware). Aparte, el servicio lleva el cupo de tokens por minuto de cada modelo de Groq (compartido por todo el instituto).
+export const limiteAsistente = rateLimit({
+  windowMs: enteroDeEntorno("AGENTE_VENTANA_MINUTOS", 10, 1, 60) * 60 * 1000,
+  limit: enteroDeEntorno("AGENTE_LIMITE_POR_CUENTA", 40, 1, 1000),
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({ error: "Hiciste muchas preguntas seguidas al asistente. Probá de nuevo en unos minutos." });
+  },
+  keyGenerator: (req) => req.auth?.sub ?? ipKeyGenerator(req.ip ?? ""),
+});

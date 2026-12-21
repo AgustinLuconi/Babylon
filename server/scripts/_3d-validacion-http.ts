@@ -1,8 +1,10 @@
+// cubre: validacion, alumnos, asistencia, calificaciones, chats, ciclos, configuracion, cuotas, cursos, observaciones, padres, profesores, usuarios
 // 3d, Tarea 3: cada esquema rechaza con un 400 (y el campo que falló) los datos inválidos, y nunca hay un 500.
 // Requiere la API levantada en :4000. Usa el mundo de prueba (prefijo prueba-tmp-av) y no deja nada creado.
 import { PrismaClient } from "@prisma/client";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const API = "http://localhost:4000";
 const prisma = new PrismaClient();
@@ -41,6 +43,7 @@ const diasAdelante = (n: number) => new Date(Date.now() + n * 86_400_000).toISOS
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   const [admin, secre, profe, padre] = await Promise.all(["admin", "secre", "profe", "padre"].map(login));
 
   // ── Datos inválidos: 400 y el campo ──
@@ -70,7 +73,7 @@ const diasAdelante = (n: number) => new Date(Date.now() + n * 86_400_000).toISOS
   ok("editar alumno: teléfono inválido", rechazo(await editar({ telefono: "hola" }), "telefono"), "400:telefono");
   ok("editar alumno: dirección null (se borra)", (await editar({ direccion: null })).status, 200);
 
-  const baseCurso = { nombre: "Pruebaav Curso", nivel: "kids", profesorId: m.profesorId, cupo: 10, horarios: [{ diaSemana: "lunes", horaInicio: "10:00", horaFin: "11:00" }] };
+  const baseCurso = { nombre: "Pruebaav Curso", nivelId: nivelKids, profesorId: m.profesorId, cupo: 10, horarios: [{ diaSemana: "lunes", horaInicio: "10:00", horaFin: "11:00" }] };
   const crearCurso = (cambios: object) => pedir("POST", "/api/cursos", admin, { ...baseCurso, ...cambios });
   const horario = (horaInicio: string, horaFin: string) => ({ diaSemana: "lunes", horaInicio, horaFin });
   ok("curso: horario que termina antes de empezar", rechazo(await crearCurso({ horarios: [horario("18:00", "17:00")] }), "horarios"), "400:horarios");

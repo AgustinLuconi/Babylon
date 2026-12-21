@@ -4,6 +4,7 @@ export function Interruptor({
   deshabilitado,
   titulo,
   etiqueta,
+  tour,
 }: {
   activo: boolean;
   onClick: () => void;
@@ -11,6 +12,8 @@ export function Interruptor({
   titulo?: string;
   // Nombre accesible cuando no hay un texto visible asociado al interruptor.
   etiqueta?: string;
+  // Marca el interruptor para los tutoriales guiados (`data-tour`).
+  tour?: string;
 }) {
   return (
     <button
@@ -18,13 +21,16 @@ export function Interruptor({
       role="switch"
       aria-checked={activo}
       aria-label={etiqueta}
+      data-tour={tour}
       title={titulo}
       disabled={deshabilitado}
       onClick={onClick}
-      className="relative inline-flex items-center disabled:cursor-not-allowed disabled:opacity-60"
+      className="relative inline-flex shrink-0 grow-0 items-center disabled:cursor-not-allowed disabled:opacity-60"
       style={{
         width: 30,
+        minWidth: 30,
         height: 18,
+        minHeight: 18,
         background: activo ? "var(--brand)" : "var(--border-strong)",
         borderRadius: 999,
         transition: "background 150ms ease",

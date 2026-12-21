@@ -8,6 +8,7 @@ export function useCrearProfesor() {
     mutationFn: profesorService.crear,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profesores"] });
+      queryClient.invalidateQueries({ queryKey: ["profesores-nombres"] });
       queryClient.invalidateQueries({ queryKey: ["usuarios"] });
       queryClient.invalidateQueries({ queryKey: ["sin-cuenta"] });
     },

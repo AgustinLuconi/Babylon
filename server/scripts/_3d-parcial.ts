@@ -1,3 +1,4 @@
+// cubre: alumnos, cursos, padres, profesores
 // 3d, Tarea 4: editar escribe solo las columnas recibidas (dos ediciones de campos distintos no se pisan), "vaciar" deja
 // null, el DNI se puede corregir y un DNI repetido es 409. Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";

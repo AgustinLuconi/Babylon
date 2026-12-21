@@ -4,6 +4,13 @@ import type { Asistencia, ClaseSinDictar } from "./asistencia.entity";
 export interface AsistenciaRepository extends Repository<Asistencia> {
   findByAlumnoCursoFecha(alumnoId: string, cursoId: string, fecha: Date, tx?: unknown): Promise<Asistencia | null>;
   findByAlumnoId(alumnoId: string, tx?: unknown): Promise<Asistencia[]>;
+  // El día más nuevo con asistencia guardada de un curso (null si nunca se tomó).
+  findUltimaFechaDeCurso(cursoId: string, tx?: unknown): Promise<Date | null>;
+  // Las filas de asistencia de un curso en un día.
+  findByCursoFecha(cursoId: string, fecha: Date, tx?: unknown): Promise<Asistencia[]>;
+
+  // Las ausencias (estado `ausente`) de todo el instituto entre dos días, inclusive (solo lo mínimo para contarlas).
+  findAusentesEntre(desde: Date, hasta: Date, tx?: unknown): Promise<{ alumnoId: string; cursoId: string; justificada: boolean }[]>;
 
   // Clases sin dictar (entidad secundaria, una por curso y día).
   findClaseSinDictar(cursoId: string, fecha: Date, tx?: unknown): Promise<ClaseSinDictar | null>;

@@ -1,3 +1,4 @@
+// cubre: sesiones, usuarios
 // Cada pestaña tiene su propia sesión: dos pestañas del mismo navegador pueden estar con cuentas distintas, recargar conserva
 // la sesión, cerrar sesión en una no toca a la otra, una pestaña nueva arranca sin sesión y ya no existe "Mantener sesión iniciada".
 const { chromium } = require("playwright");

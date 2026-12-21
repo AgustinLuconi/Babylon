@@ -102,6 +102,16 @@ export class ObservacionService {
     return enriquecidas;
   }
 
+  // Una observación puntual para el responsable de ese alumno (el botón «Ver observación» de Telegram). Ajena o inexistente: null.
+  async obtenerDeMiHijo(id: string, padreId: string): Promise<ObservacionConEmisor | null> {
+    const o = await this.observacionRepo.findById(id);
+    if (!o) return null;
+    const alumno = await this.alumnoRepo.findById(o.alumnoId);
+    if (!alumno || alumno.padreId !== padreId) return null;
+    const emisor = await this.usuarioRepo.findById(o.emisorId);
+    return { ...o, emisorNombre: emisor?.nombre ?? "Instituto" };
+  }
+
   // Categoría creada por un profesor, scopeada a un curso puntual — no se
   // comparte con otros cursos ni otros profesores, mismo comportamiento que Evaluacion.
   async crearCategoriaPersonalizada(

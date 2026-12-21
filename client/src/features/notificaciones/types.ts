@@ -21,7 +21,9 @@ export type TipoNotificacion =
   | "alumno_con_faltas_profesor"
   | "alumno_en_riesgo"
   | "evaluacion_sin_notas"
-  | "evaluacion_sin_notas_profesor";
+  | "evaluacion_sin_notas_profesor"
+  | "whatsapp_sin_saldo"
+  | "whatsapp_cuenta";
 
 export type TonoNotificacion = "danger" | "warning" | "info";
 
@@ -39,7 +41,8 @@ export type RecursoAviso =
   | { tipo: "calificaciones"; alumnoId: string }
   | { tipo: "alumno"; alumnoId: string }
   | { tipo: "hijo"; alumnoId: string }
-  | { tipo: "chat"; chatId: string };
+  | { tipo: "chat"; chatId: string }
+  | { tipo: "whatsapp" };
 
 export interface Aviso {
   id: string;

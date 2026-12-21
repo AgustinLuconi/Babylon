@@ -1,3 +1,4 @@
+// cubre: alumnos
 // 3d, Tarea 13: el panel del responsable según sus cursadas (familia, adulto solo, adulto con hijo, sin alumnos) y
 // que nadie vea lo de otra cuenta.
 const { chromium } = require("playwright");
@@ -33,7 +34,7 @@ const mail = (x) => `${P}-${x}@prueba.babylon.test`;
     await p.waitForTimeout(800);
     return p;
   };
-  const menu = async (p) => (await p.locator("aside, nav").first().textContent()) ?? "";
+  const menu = async (p) => (await p.locator('[data-tour="layout.menu"]').first().textContent()) ?? "";
   try {
     // 1. Familia con hijos: los textos de siempre y el selector con los nombres
     let p = await abrir("padre");
@@ -51,7 +52,7 @@ const mail = (x) => `${P}-${x}@prueba.babylon.test`;
     const m2 = await menu(p);
     ok("adulto solo: menú en primera persona", ["Mi cursada", "Mis notas", "Mi asistencia", "Mis cuotas", "Mi documentación", "Chat con el instituto"].every((t) => m2.includes(t)), true);
     ok("adulto solo: sin selector", await p.locator("button[aria-pressed]").count(), 0);
-    ok("adulto solo: el encabezado dice Mi cursada", await p.locator("h2").first().textContent(), "Mi cursada");
+    ok("adulto solo: el encabezado dice Mi cursada", await p.locator("h2:visible").first().textContent(), "Mi cursada");
     await p.goto(`${BASE}/mis-hijos/documentacion`);
     await p.waitForTimeout(800);
     await p.locator("label button").first().click();

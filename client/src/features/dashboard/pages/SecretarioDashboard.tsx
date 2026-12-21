@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { Resaltable } from "@/core/components/ui/resaltable";
 import { DollarSign, Search } from "lucide-react";
 import { Avatar } from "@/core/components/ui/avatar";
@@ -7,7 +8,6 @@ import { Panel } from "@/core/components/ui/panel";
 import { formatFechaLarga, formatMonto, nombreMes } from "@/core/lib/utils";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useResumenDashboard } from "@/features/reportes/hooks/useResumenDashboard";
-import { NIVEL_GRUPO, type NivelCurso } from "@/features/cursos/types";
 
 export default function SecretarioDashboard() {
   const { usuario } = useAuth();
@@ -138,7 +138,7 @@ export default function SecretarioDashboard() {
                           </td>
                           <td>
                             {f.cursoNivel && (
-                              <span className={`level-pill ${NIVEL_GRUPO[f.cursoNivel as NivelCurso]}`}>{f.cursoNombre}</span>
+                              <NivelPill nivel={f.cursoNivel}>{f.cursoNombre}</NivelPill>
                             )}
                           </td>
                           <td style={{ color: "var(--text-muted)" }}>

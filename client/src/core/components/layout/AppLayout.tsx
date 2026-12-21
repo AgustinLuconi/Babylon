@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import { LogOut, Menu, Moon, Sparkles, Sun, X } from "lucide-react";
 import { Avatar } from "@/core/components/ui/avatar";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ROL_LABELS } from "@/features/auth/types";
 import { useThemeStore } from "@/core/store/themeStore";
-import logoTintaBlanca from "@/assets/babylon-logo-tinta-blanca.png";
-import logoTintaVerde from "@/assets/babylon-logo-tinta-verde.png";
 import { AREA_POR_ROL, navPorRol } from "./nav";
 import { obtenerTituloPagina } from "./pageTitles";
 import { useEtiquetasDelPanel } from "@/features/alumnos/hooks/useModoDelPanel";
+import { AsistentePanel } from "@/features/agente/components/AsistentePanel";
+import { bloquearScroll } from "@/core/lib/bloquearScroll";
 import { GlobalSearch } from "./GlobalSearch";
 import { MenuDeUsuario } from "./MenuDeUsuario";
 import { NotificationBell } from "./NotificationBell";
@@ -20,29 +20,23 @@ import { ProteccionSinGuardar } from "@/core/sinGuardar/ProteccionSinGuardar";
 import { VersionNueva } from "@/core/version/VersionNueva";
 import { CambiosEnVivo } from "@/features/cambios/CambiosEnVivo";
 import { MensajesDeCambios } from "@/features/cambios/MensajesDeCambios";
+import { AyudaMenu } from "@/features/tutoriales/AyudaMenu";
+import { TutorialesProvider } from "@/features/tutoriales/TutorialesProvider";
+import { useTutoriales } from "@/features/tutoriales/useTutoriales";
+import { Escudo } from "./Escudo";
+import { Logotipo } from "./Logotipo";
 
 function BabylonLogo({ dark = false }: { dark?: boolean }) {
   return (
     <div className={`flex items-center gap-2.5 ${dark ? "text-white" : "text-foreground"}`}>
-      <img
-        src={dark ? logoTintaBlanca : logoTintaVerde}
-        alt="Babylon English Institute"
-        className="h-8 w-8 shrink-0 object-contain"
-      />
-      <div className="flex flex-col leading-none">
-        <div className="wordmark text-[15px]">Babylon</div>
-        <div
-          className="wordmark-sub mt-1"
-          style={{ color: dark ? "rgba(255,255,255,0.55)" : "var(--text-faint)" }}
-        >
-          English Institute
-        </div>
-      </div>
+      <Escudo ancho={30} />
+      <Logotipo ancho={92} />
     </div>
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+// `onClose` solo lo pasa el cajón del celular: pone la X de cerrar junto al único logo del menú.
+function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { usuario, logout } = useAuth();
   const { tema, alternarTema } = useThemeStore();
   const etiquetasDelPanel = useEtiquetasDelPanel();
@@ -52,8 +46,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: "var(--sidebar-bg)" }}>
-      <div className="px-5 pt-5 pb-4">
+      <div className="flex items-center justify-between px-5 pt-5 pb-4">
         <BabylonLogo dark />
+        {onClose && (
+          <button onClick={onClose} aria-label="Cerrar menú" className="rounded p-1.5 text-white/70">
+            <X size={18} />
+          </button>
+        )}
       </div>
       <div style={{ height: 1, background: "var(--sidebar-border)", margin: "0 20px" }} />
 
@@ -64,7 +63,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
-      <nav className="flex-1 overflow-y-auto py-1">
+      {/* min-h-0: sin esto la lista crece al alto de su contenido y nunca se desplaza por dentro. overscroll-contain: al llegar al
+          final no le pasa el gesto a la pantalla de atrás. */}
+      <nav data-tour="layout.menu" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
         {grupos.map((grupo) => (
           <div key={grupo.group}>
             <div className="nav-group">{grupo.group}</div>
@@ -77,6 +78,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 // sus subpáginas (ej. /alumnos y el legajo /alumnos/:id).
                 end={todosLosItems.some((otro) => otro.to.startsWith(`${item.to}/`))}
                 onClick={onNavigate}
+                data-tour={`menu.${item.to.slice(1).replace(/\//g, "-")}`}
                 className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}
               >
                 <item.icon size={15} strokeWidth={1.6} />
@@ -128,12 +130,39 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function AppLayout() {
+  return (
+    <TutorialesProvider>
+      <ArmazonConTutoriales />
+    </TutorialesProvider>
+  );
+}
+
+function ArmazonConTutoriales() {
+  const { iniciar: iniciarTutorial } = useTutoriales();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [asistenteAbierto, setAsistenteAbierto] = useState(false);
   const { usuario } = useAuth();
   const { pathname } = useLocation();
   const etiquetasDelPanel = useEtiquetasDelPanel();
   const encabezado = obtenerTituloPagina(pathname, etiquetasDelPanel);
   const puedeBuscar = usuario?.rol === "admin" || usuario?.rol === "secretario";
+
+  // Si con el menú abierto la pantalla pasa a ancho de escritorio (una tablet que se gira, una ventana que se agranda), el cajón
+  // deja de verse pero seguiría "abierto" bloqueando el desplazamiento de la página sin forma de cerrarlo: se cierra solo.
+  useEffect(() => {
+    const escritorio = window.matchMedia("(min-width: 768px)");
+    const alCambiar = () => {
+      if (escritorio.matches) setDrawerOpen(false);
+    };
+    escritorio.addEventListener("change", alCambiar);
+    return () => escritorio.removeEventListener("change", alCambiar);
+  }, []);
+
+  // Con el menú del celular abierto, la pantalla de atrás no se desplaza (si no, el gesto sobre el menú la movía a ella).
+  useEffect(() => {
+    if (!drawerOpen) return;
+    return bloquearScroll();
+  }, [drawerOpen]);
 
   return (
     <div className="flex min-h-screen" style={{ background: "var(--bg-subtle)" }}>
@@ -141,34 +170,37 @@ export function AppLayout() {
       <ProteccionSinGuardar />
       <CambiosEnVivo />
       <MensajesDeCambios />
+      <AsistentePanel
+        abierto={asistenteAbierto}
+        onCerrar={() => setAsistenteAbierto(false)}
+        alMostrarTutorial={(id) => {
+          setAsistenteAbierto(false);
+          // Un instante para que el panel termine de cerrarse antes de que el tutorial busque los elementos.
+          setTimeout(() => iniciarTutorial(id), 100);
+        }}
+      />
       <aside className="fixed left-0 top-0 z-30 hidden h-screen w-[244px] shrink-0 md:flex">
         <SidebarContent />
       </aside>
 
       {drawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setDrawerOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 flex w-[280px] flex-col">
-            <div className="flex items-center justify-between px-5 pt-5 pb-4" style={{ background: "var(--sidebar-bg)" }}>
-              <BabylonLogo dark />
-              <button onClick={() => setDrawerOpen(false)} className="rounded p-1.5 text-white/70">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="flex-1">
-              <SidebarContent onNavigate={() => setDrawerOpen(false)} />
-            </div>
+          <div className="absolute inset-0 touch-none bg-black/40" onClick={() => setDrawerOpen(false)} />
+          {/* h-dvh: el alto que de verdad se ve en el celular (descuenta la barra del navegador). */}
+          <aside className="absolute left-0 top-0 flex h-dvh w-[280px]">
+            <SidebarContent onNavigate={() => setDrawerOpen(false)} onClose={() => setDrawerOpen(false)} />
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col md:ml-[244px]">
         <header
-          className="sticky top-0 z-20 flex h-[60px] items-center gap-4 px-4 sm:px-7"
+          className="sticky top-0 z-20 flex h-[60px] items-center gap-2 px-4 sm:gap-4 sm:px-7"
           style={{ background: "var(--bg)", borderBottom: "1px solid var(--border-hex)" }}
         >
           <button
             onClick={() => setDrawerOpen(true)}
+            aria-label="Abrir menú"
             className="-ml-1.5 shrink-0 rounded p-1.5 text-muted-foreground md:hidden"
           >
             <Menu size={20} />
@@ -188,7 +220,20 @@ export function AppLayout() {
 
           {puedeBuscar && <GlobalSearch />}
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className={`${puedeBuscar ? "md:ml-auto" : "ml-auto"} flex shrink-0 items-center gap-2`}>
+            <button
+              type="button"
+              onClick={() => setAsistenteAbierto((abierto) => !abierto)}
+              aria-label="Asistente"
+              aria-expanded={asistenteAbierto}
+              data-asistente="abrir"
+              data-tour="layout.asistente"
+              className="flex items-center gap-1.5 rounded px-2 py-1.5 text-[12.5px] text-muted-foreground hover:bg-muted"
+            >
+              <Sparkles size={16} />
+              <span className="hidden sm:inline">Asistente</span>
+            </button>
+            <AyudaMenu />
             <NotificationBell />
             <MenuDeUsuario />
           </div>

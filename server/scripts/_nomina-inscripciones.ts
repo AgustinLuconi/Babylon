@@ -1,3 +1,4 @@
+// cubre: cursos, alumnos, calificaciones, ciclos
 // La lista de alumnos de un curso sale de las inscripciones: un curso viejo sigue mostrando a quienes cursaron en él.
 // Requiere la API levantada en :4000 (mundo prueba-tmp-av).
 import { PrismaClient } from "@prisma/client";
@@ -6,6 +7,7 @@ import { cargarCalificacionesSchema, crearEvaluacionSchema } from "../src/module
 import { PrismaAlumnoRepository } from "../src/modules/alumnos/alumno.repository.prisma";
 import { ok } from "./_check";
 import { CLAVE, crearMundo, email, limpiarMundo, P } from "./_mundo-avisos";
+import { nivelIdPorNombre } from "./_nivel";
 
 const prisma = new PrismaClient();
 const repo = new PrismaAlumnoRepository(prisma);
@@ -19,11 +21,12 @@ const nominaPor = async (t: string, cursoId: string) =>
 
 (async () => {
   const m = await crearMundo(prisma);
+  const nivelKids = await nivelIdPorNombre(prisma, "Kids");
   try {
     const ciclo = `${P}-ciclo-2099`;
     await prisma.ciclo.create({ data: { id: ciclo, anio: 2099, activo: false } });
     const viejo = `${P}-curso-2099`;
-    await prisma.curso.create({ data: { id: viejo, nombre: "Pruebaav 2099", nivel: "kids", profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
+    await prisma.curso.create({ data: { id: viejo, nombre: "Pruebaav 2099", nivelId: nivelKids, profesorId: m.profesorId, cicloId: ciclo, cupo: 10, estado: "activo" } });
     const alumno = (id: string, cursoId: string) =>
       prisma.alumno.create({ data: { id: `${P}-${id}`, nombre: `Pruebaav${id}`, apellido: "Pruebaav", fechaInscripcion: new Date(), estado: "activo", padreId: m.padreId, cursoId, aplicaDescuentoHermanos: false } });
     // x cursó en el curso viejo (2099) y ahora está en el curso actual: aparece en los dos.
