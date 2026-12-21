@@ -252,7 +252,7 @@ export class LecturasConServices implements LecturasDelAgente {
 
 type AlumnoLeido = Awaited<ReturnType<AlumnoService["listarAlumnos"]>>[number];
 function aAlumno(a: AlumnoLeido): AlumnoParaAgente {
-  return { id: a.id, nombre: a.nombre, apellido: a.apellido, estado: a.estado, ...(a.padreId ? { padreId: a.padreId } : {}), ...(a.cursoId ? { cursoId: a.cursoId } : {}) };
+  return { id: a.id, nombre: a.nombre, apellido: a.apellido, estado: a.estado, ...(a.padreId ? { padreId: a.padreId } : {}), ...(a.cursoId ? { cursoId: a.cursoId } : {}), ...(a.vinculoResponsable ? { vinculoResponsable: a.vinculoResponsable } : {}) };
 }
 
 type CursoLeido = Awaited<ReturnType<CursoService["listarCursos"]>>[number];

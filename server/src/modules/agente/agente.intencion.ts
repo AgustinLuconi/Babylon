@@ -67,3 +67,22 @@ function pide(mensaje: string): boolean {
 export function pideUnaAccion(mensajes: string[]): boolean {
   return mensajes.slice(0, 3).some(pide);
 }
+
+// ¿Pregunta cómo USAR el sistema («¿cómo veo las notas?», «¿dónde cargo la asistencia?», «¿cómo se publican?», «mostrame cómo…»)? Sin
+// esto el modelo leía «cómo veo las notas» como «qué notas tiene mi hijo» y consultaba los datos en vez de abrir el tutorial. «Cómo está /
+// cómo le va» (una consulta sobre un alumno) no entra: sus verbos no están en la lista. Tampoco «cómo pago» (es la pregunta por los
+// medios de pago). Es solo una indicación para el modelo: no da ni quita ninguna herramienta.
+const VERBOS_DE_USO = [
+  "ver", "veo", "ve", "ven", "hago", "hacer", "hace", "cargo", "cargar", "carga", "cargan", "publico", "publicar", "publica", "publican",
+  "tomo", "tomar", "toma", "escribo", "escribir", "escribe", "registro", "registrar", "registra", "inscribo", "inscribir", "inscribe",
+  "creo", "crear", "crea", "configuro", "configurar", "configura", "reviso", "revisar", "revisa", "mando", "mandar", "manda", "respondo",
+  "responder", "responde", "cobro", "cobrar", "cobra", "uso", "usar", "usa", "marco", "marcar", "marca", "agrego", "agregar", "agrega",
+  "cambio", "cambiar", "cambia", "justifico", "justificar", "justifica", "encuentro", "busco", "buscar", "entro", "entrar", "accedo", "acceder",
+].join("|");
+const PREGUNTA_DE_USO = new RegExp(`^(como|donde) ((puedo|tengo que|hay que|debo|se) )?(${VERBOS_DE_USO})(le|les|la|lo|las|los|me)?\\b`);
+const PIDE_TUTORIAL = /\b(mostrame|ensename|explicame) (como|el tutorial|un tutorial)\b|\btutorial\b/;
+
+export function preguntaComoUsar(mensaje: string): boolean {
+  const n = normalizar(mensaje).replace(/[¿?¡!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  return PREGUNTA_DE_USO.test(n) || PIDE_TUTORIAL.test(n);
+}

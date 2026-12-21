@@ -55,6 +55,27 @@ const DESTINOS: Record<Rol, Record<string, Destino>> = {
 
 export const destinosDelRol = (rol: Rol): string[] => Object.keys(DESTINOS[rol]);
 
+// Los nombres EXACTOS del menú lateral de cada rol (los de `nav.ts` del cliente; `server/tests/agente-rutas.test.ts` falla si dejan de
+// coincidir). Se le pasan al modelo cuando explica cómo usar el sistema, así no inventa nombres («Notas» cuando el menú dice
+// «Calificaciones»). Solo en esas preguntas: en las demás no hacen falta y costarían tokens.
+const MI_ESPACIO = ["Notificaciones", "Mi cuenta"];
+export const MENU_DEL_ROL: Record<Rol, string[]> = {
+  admin: ["Resumen", "Alumnos", "Profesores", "Niveles", "Cursos", "Cuotas", "Reportes", "Chats", "Usuarios", "Configuración", ...MI_ESPACIO],
+  secretario: ["Resumen", "Alumnos", "Cursos", "Cuotas", "Chats", ...MI_ESPACIO],
+  profesor: ["Mis cursos", "Asistencia", "Calificaciones", "Observaciones", ...MI_ESPACIO],
+  padre: ["Resumen", "Calificaciones", "Asistencia", "Cuotas", "Documentación", "Datos personales", "Mensajes", ...MI_ESPACIO],
+};
+// El menú de un adulto que estudia solo (modo «propio» del panel) dice lo mismo en primera persona.
+export const MENU_DEL_ADULTO_SOLO = ["Mi cursada", "Mis notas", "Mi asistencia", "Mis cuotas", "Mi documentación", "Mis datos", "Chat con el instituto"];
+// Las pestañas dentro de la pantalla de cada hijo (panel del responsable).
+export const PESTANAS_DEL_PANEL = ["Resumen", "Notas", "Asistencia", "Cuotas", "Docs", "Datos"];
+
+export function nombresDePantallas(rol: Rol): string {
+  const menu = `El menú lateral dice exactamente: ${MENU_DEL_ROL[rol].join(", ")}.`;
+  if (rol !== "padre") return menu;
+  return `${menu} Dentro de la pantalla de cada hijo hay pestañas: ${PESTANAS_DEL_PANEL.join(", ")}. Si la cuenta es de un adulto que estudia solo, el menú dice ${MENU_DEL_ADULTO_SOLO.join(", ")}.`;
+}
+
 // "cuotas: cuotas y pagos de tus hijos; chat: …" para la descripción de `navegar_a`.
 export const descripcionDeDestinos = (rol: Rol): string =>
   Object.entries(DESTINOS[rol])

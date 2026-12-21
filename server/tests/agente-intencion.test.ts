@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { enumerar } from "../src/modules/agente/agente.herramientas.equipo";
-import { pideUnaAccion } from "../src/modules/agente/agente.intencion";
+import { pideUnaAccion, preguntaComoUsar } from "../src/modules/agente/agente.intencion";
 import { conElAnioMasCercano } from "../src/modules/agente/agente.formato";
 
 // Consultas: no ofrecen las herramientas de acción. Pedidos: sí.
@@ -94,6 +94,21 @@ describe("enumerar", () => {
     assert.equal(enumerar(["A"]), "A");
     assert.equal(enumerar(["A", "B"]), "A y B");
     assert.equal(enumerar(["A", "B", "C"]), "A, B y C");
+  });
+});
+
+describe("preguntaComoUsar: cómo se usa el sistema (tutorial) o un dato de un alumno", () => {
+  test("las preguntas de uso se reconocen", () => {
+    for (const q of ["¿Cómo veo las notas?", "como veo las cuotas", "¿Dónde cargo la asistencia?", "¿Cómo se publican las notas?", "cómo puedo escribirle a la administración",
+      "¿Cómo hago para inscribir a un alumno?", "Mostrame cómo cargar el calendario", "quiero ver el tutorial de cuotas", "¿Cómo tengo que registrar un pago?"]) {
+      assert.equal(preguntaComoUsar(q), true, q);
+    }
+  });
+  test("las consultas sobre un alumno, los saludos y los pedidos no", () => {
+    for (const q of ["¿Cómo le va a Lunaav?", "¿Cómo está Tomasav?", "¿Cómo anda Lucía?", "¿Cuánto debe Tomás?", "¿Qué notas tiene Luna?", "¿Cómo pago la cuota?",
+      "Cobrale a Tomasav octubre en efectivo", "hola, ¿cómo estás?", "¿Cómo veniste hoy?"]) {
+      assert.equal(preguntaComoUsar(q), false, q);
+    }
   });
 });
 

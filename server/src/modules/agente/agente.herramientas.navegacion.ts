@@ -1,4 +1,5 @@
-import { descripcionDeTutoriales, esTutorialDelRol, idsDeTutoriales } from "./agente.tutoriales";
+import { EXPLICACIONES_DE_TUTORIALES } from "./agente.tutoriales.explicaciones";
+import { descripcionDeTutoriales, esTutorialDelRol, idsDeTutoriales, respuestaDeTutorial } from "./agente.tutoriales";
 import { descripcionDeDestinos, destinosDelRol, rutaDeDestino, rutaDeLegajo } from "./agente.rutas";
 import type { Herramienta } from "./agente.herramientas";
 
@@ -21,21 +22,31 @@ const navegarA: Herramienta = {
   },
 };
 
-// Muestra un tutorial guiado en pantalla (cómo se hace algo). Igual que la navegación: el modelo solo recibe "listo" y el cliente
-// vuelve a comprobar que el tutorial sea de su rol. Los tutoriales nunca guardan nada.
+// Muestra un tutorial guiado en pantalla (cómo se hace algo). El cliente vuelve a comprobar que el tutorial sea de su rol y los
+// tutoriales nunca guardan nada. La respuesta del chat es fija (`respondeLiteral`): el texto `enElChat` del catálogo, escrito con
+// los nombres reales del menú y de los botones (el modelo, al redactarla, inventaba botones y pestañas).
 const mostrarTutorial: Herramienta = {
   nombre: "mostrar_tutorial",
   descripcion: "Muestra en pantalla un tutorial paso a paso cuando preguntan cómo se hace algo en el sistema.",
   roles: ["admin", "secretario", "profesor", "padre"],
   canales: ["web"],
   conAlumno: false,
+  respondeLiteral: true,
   parametros: (ctx) => ({ tutorial: { type: "string", enum: idsDeTutoriales(ctx.rol), description: descripcionDeTutoriales(ctx.rol) } }),
   validar: (args, ctx) => (esTutorialDelRol(ctx.rol, args.tutorial) ? null : "Ese tutorial no existe."),
-  async ejecutar(ctx, args) {
+  async ejecutar(ctx, args, lecturas) {
     if (!esTutorialDelRol(ctx.rol, args.tutorial)) throw new Error("tutorial inexistente");
-    return { datos: { listo: true }, acciones: [{ type: "tutorial", id: args.tutorial }] };
+    const explicacion = EXPLICACIONES_DE_TUTORIALES[args.tutorial];
+    if (!explicacion) throw new Error("tutorial sin explicación");
+    // Un adulto que estudia solo (todas sus cursadas son `propio`, como `modoDelPanel` del cliente) ve el menú en primera persona.
+    const propio = ctx.rol === "padre" && ctx.padreId !== undefined && esPanelPropio(await lecturas.alumnosDelResponsable(ctx.padreId));
+    return { datos: { respuesta: respuestaDeTutorial(explicacion, propio) }, acciones: [{ type: "tutorial", id: args.tutorial }] };
   },
 };
+
+function esPanelPropio(alumnos: { vinculoResponsable?: string }[]): boolean {
+  return alumnos.length > 0 && alumnos.every((a) => a.vinculoResponsable === "propio");
+}
 
 // Solo con un alumno que `buscar_alumno` devolvió en esta conversación (por eso conAlumno: sin claves no se ofrece).
 const abrirLegajo: Herramienta = {

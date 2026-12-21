@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { RUTAS_PERMITIDAS } from "../../client/src/features/agente/rutasPermitidas";
 import { TUTORIALES, bienvenidaDelRol, idsDeTutorialesDelRol, tutorialesDelRol, type RolDeTutorial } from "../../client/src/features/tutoriales/catalogo";
-import { esTutorialDelRol, idsDeTutoriales, TUTORIALES_POR_ROL } from "../src/modules/agente/agente.tutoriales";
+import { esTutorialDelRol, explicacionesDeTutoriales, idsDeTutoriales, respuestaDeTutorial, TUTORIALES_POR_ROL } from "../src/modules/agente/agente.tutoriales";
+import { EXPLICACIONES_DE_TUTORIALES } from "../src/modules/agente/agente.tutoriales.explicaciones";
 
 const ROLES: RolDeTutorial[] = ["admin", "secretario", "profesor", "padre"];
 const RAIZ_CLIENTE = resolve(__dirname, "../../client/src");
@@ -82,5 +83,26 @@ describe("tutoriales guiados: herramienta del asistente", () => {
     assert.ok(esTutorialDelRol("admin", "ver-reportes"));
     assert.ok(!esTutorialDelRol("secretario", "ver-reportes"));
     for (const raro of ["bienvenida-admin", "constructor", "__proto__", "", null, undefined, 3, ["registrar-pago"]]) assert.ok(!esTutorialDelRol("admin", raro), String(raro));
+  });
+});
+
+describe("lo que responde el asistente al abrir un tutorial", () => {
+  test("la copia del servidor es la del catálogo del cliente (si falla: pnpm exec tsx scripts/generar-explicaciones-de-tutoriales.ts)", () => {
+    assert.deepEqual(EXPLICACIONES_DE_TUTORIALES, explicacionesDeTutoriales(TUTORIALES));
+  });
+  test("cada tutorial que el asistente ofrece tiene su texto; los de las familias, también el de quien estudia solo", () => {
+    for (const rol of ROLES)
+      for (const id of idsDeTutoriales(rol)) {
+        const e = EXPLICACIONES_DE_TUTORIALES[id];
+        assert.ok(e && e.enElChat.trim().length > 40, id);
+        if (rol === "padre") assert.ok((e.enElChatPropio ?? "").trim().length > 40, `${id} sin enElChatPropio`);
+        for (const t of [e.enElChat, e.enElChatPropio ?? ""]) assert.doesNotMatch(t, /tutorial/i, id);
+      }
+  });
+  test("arranca diciendo qué tutorial abrió y elige la versión de quien estudia solo", () => {
+    const e = { titulo: "Ver las notas", enElChat: "Entrá a Calificaciones.", enElChatPropio: "Entrá a Mis notas." };
+    assert.equal(respuestaDeTutorial(e, false), "Te abrí el tutorial «Ver las notas». En resumen: Entrá a Calificaciones.");
+    assert.equal(respuestaDeTutorial(e, true), "Te abrí el tutorial «Ver las notas». En resumen: Entrá a Mis notas.");
+    assert.equal(respuestaDeTutorial({ titulo: "Publicar notas", enElChat: "Entrá a Calificaciones." }, true), "Te abrí el tutorial «Publicar notas». En resumen: Entrá a Calificaciones.");
   });
 });

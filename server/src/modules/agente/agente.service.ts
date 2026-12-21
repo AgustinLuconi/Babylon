@@ -1,7 +1,8 @@
 import { PresupuestoDeTokens } from "./agente.presupuesto";
-import { pideUnaAccion } from "./agente.intencion";
+import { pideUnaAccion, preguntaComoUsar } from "./agente.intencion";
 import { randomUUID } from "node:crypto";
 import { EntityNotFoundError } from "../../core/errors";
+import type { Rol } from "../../core/ports";
 import { asignarClaves, type ContextoDelAgente } from "./agente.contexto";
 import type { ConversacionAgente, MensajeAgente, UsoHerramientaAgente } from "./agente.entity";
 import { definicionParaElModelo, ejecutarHerramienta, herramientasDisponibles, type Herramienta, type LecturasDelAgente } from "./agente.herramientas";
@@ -10,7 +11,7 @@ import { aTextoPlano, normalizar } from "./agente.formato";
 import { MENSAJES_DE_HISTORIAL, recortarHistorial } from "./agente.historial";
 import { textoDespuesDeProponer } from "../acciones/accion.reglas";
 import { TEXTO_FORMULARIO_ABIERTO } from "./agente.herramientas.acciones.instituto";
-import { accionFinal, type AccionDelAgente } from "./agente.rutas";
+import { accionFinal, nombresDePantallas, type AccionDelAgente } from "./agente.rutas";
 import { LlmNoDisponibleError, type LlmClient, type MensajeLlm } from "./agente.llm";
 import { contextoDelPedido, promptDelSistema } from "./agente.prompt";
 import type { AgenteRepository } from "./agente.repository";
@@ -27,6 +28,16 @@ interface PrevioDelIntento { mensajes: MensajeLlm[]; respaldo: string[]; accione
 // Negativa a dar datos personales de un alumno a cargo (el prompt la dicta): tampoco se fuerza a consultar una herramienta.
 const INICIO_DATOS_PERSONALES = "no doy datos personales";
 // Indicación (una sola vez por intento) cuando la persona pidió hacer algo y el modelo contestó sin llamar a ninguna herramienta.
+// Preguntó cómo usar el sistema (solo web, donde hay tutoriales y se puede llevar a una pantalla). Va como indicación aparte, después de
+// la pregunta: el modelo la sigue mejor que una regla perdida en el prompt general. En esa pregunta solo se le ofrecen mostrar_tutorial y
+// navegar_a (no puede ir a buscar datos) y, si contesta sin usar ninguna, se le pide una vez más (INDICACION_DE_USO_OTRA_VEZ). No se usa
+// tool_choice "required": Groq responde 400 si el modelo igual no llama a una herramienta. Lo que ve la persona: primero el tutorial
+// (el panel se cierra) y, al salir, la explicación escrita en el chat, que es fija (`enElChat` del catálogo, ver mostrar_tutorial).
+export const INICIO_DE_LA_INDICACION_DE_USO = "Esta pregunta es sobre cómo usar el sistema";
+export const indicacionDeUso = (rol: Rol): string =>
+  `${INICIO_DE_LA_INDICACION_DE_USO}, no sobre los datos de un alumno. Llamá a mostrar_tutorial con el tutorial de ese tema: el sistema escribe la explicación. Solo si ningún tutorial corresponde, llevá a la persona a la pantalla con navegar_a y explicale en una oración, con voseo (entrá, elegí), usando solo los nombres del menú tal cual, sin nombrar botones ni pestañas. ${nombresDePantallas(rol)}`;
+const INDICACION_DE_USO_OTRA_VEZ = "Todavía no abriste el tutorial. Llamá ahora a mostrar_tutorial con el que corresponda (o a navegar_a si ninguno corresponde).";
+const HERRAMIENTAS_DE_USO = new Set(["mostrar_tutorial", "navegar_a"]);
 const INDICACION_DE_ACCION = "Te pidieron hacer algo y todavía no llamaste a ninguna herramienta. Llamá ahora la herramienta proponer_* que corresponda, aunque falten datos: ella pregunta lo que falta. No digas que quedó listo si no la llamaste.";
 // Lo que se agrega cuando el modelo prometió una propuesta («Listo: confirmá con el botón») sin haberla creado.
 const INDICACION_DE_PROPUESTA = "Dijiste que dejaste algo para confirmar pero no llamaste a ninguna herramienta proponer_*. Si te pidieron hacer algo, llamala ahora; si no, respondé sin decir que quedó listo.";
@@ -278,6 +289,7 @@ export class AgenteService {
       { rol: "sistema", texto: contexto },
       ...historial.map((m): MensajeLlm => (m.autor === "usuario" ? { rol: "usuario", texto: m.texto } : { rol: "asistente", texto: m.texto })),
       { rol: "usuario", texto: pregunta },
+      ...(ctx.canal === "web" && preguntaComoUsar(pregunta) ? [{ rol: "sistema" as const, texto: indicacionDeUso(ctx.rol) }] : []),
     ];
     // Eslabones cuya respuesta se descartó en esta pregunta: la cadena pasa al siguiente.
     const saltear = new Set<string>();
@@ -301,7 +313,9 @@ export class AgenteService {
         // Crear una cuenta: el formulario se abre en la web y el texto es fijo (no lo que redacte el modelo).
         const abreCuenta = accionFinal(r.acciones).find((a) => a.type === "crear_cuenta");
         if (abreCuenta) return { texto: TEXTO_FORMULARIO_ABIERTO, modelo, acciones: [abreCuenta] };
-        if (r.rechazo) return { texto: r.rechazo, modelo, acciones: [] };
+        // Un tutorial abierto: el texto es el fijo de ese tutorial (vino como respuesta literal) y la acción lo abre en pantalla.
+        const tutorial = accionFinal(r.acciones).find((a) => a.type === "tutorial");
+        if (r.rechazo) return { texto: r.rechazo, modelo, acciones: tutorial ? [tutorial] : [] };
         if (r.texto === null) return { texto: TEXTO_NO_PUDE, modelo, acciones: [] };
         // Si el modelo copió la lista que el servidor pega abajo (por ejemplo, desde una respuesta anterior de la conversación), se le saca
         // antes de controlarla: sus horarios y cantidades no salieron de una herramienta de esta pregunta y el verificador la descartaría.
@@ -381,12 +395,18 @@ export class AgenteService {
     const acciones: AccionDelAgente[] = previo ? [...previo.acciones] : [];
     let indicado = false;
     let indicadoAccion = false;
+    // Pregunta de cómo usar el sistema (solo web): solo tutorial y navegación, y una insistencia si contesta sin abrir nada.
+    const deUso = ctx.canal === "web" && preguntaComoUsar(pregunta);
+    let indicadoUso = false;
     let modelo: string | null = null;
     let eslabon: string | undefined;
     for (let vuelta = 0; vuelta < this.maxVueltas; vuelta++) {
       // Las del rol y canal; las que proponen una acción solo si la persona pidió algo (ahorra ~1.000–2.000 tokens por consulta).
       const conAcciones = pideUnaAccion(ctx.preguntasRecientes ?? (ctx.pregunta !== undefined ? [ctx.pregunta] : []));
-      const disponibles = herramientasDisponibles(this.catalogo, ctx).filter((h) => conAcciones || conAccionesForzadas || !h.esAccion).map((h) => definicionParaElModelo(h, ctx));
+      const disponibles = herramientasDisponibles(this.catalogo, ctx)
+        .filter((h) => conAcciones || conAccionesForzadas || !h.esAccion)
+        .filter((h) => !deUso || HERRAMIENTAS_DE_USO.has(h.nombre))
+        .map((h) => definicionParaElModelo(h, ctx));
       const r = await this.llm!.chat(mensajes, disponibles, { maxTokens: this.maxTokens, signal, venceEn, temperatura: this.temperatura, saltear, ...(cupo.cupoLleno ? { cupoLleno: cupo.cupoLleno } : {}) });
       const tokens = r.uso ? r.uso.entrada + r.uso.salida : TOKENS_SIN_MEDIR;
       gasto.tokens += tokens;
@@ -409,12 +429,18 @@ export class AgenteService {
         const seNego = (r.texto ?? "").includes(INICIO_DATOS_PERSONALES) || (esNegativa(r.texto) && !seguimientoSinConsultar && !personalQueSeRindio);
         // Pidieron hacer algo (en ESTA pregunta) y el modelo contestó sin llamar a ninguna herramienta: una sola vez se le indica que la llame
         // (la herramienta pregunta lo que falte). Evita el «Listo» inventado y la respuesta repetida del historial.
+        if (deUso && !indicadoUso && acciones.length === 0 && disponibles.length > 0) {
+          indicadoUso = true;
+          mensajes.push({ rol: "sistema", texto: INDICACION_DE_USO_OTRA_VEZ });
+          continue;
+        }
         if (!indicadoAccion && respaldo.length === 0 && !seNego && disponibles.length > 0 && pideUnaAccion([pregunta])) {
           indicadoAccion = true;
           mensajes.push({ rol: "sistema", texto: INDICACION_DE_ACCION });
           continue;
         }
-        const sinConsultar = respaldo.length === 0 && !indicado && !seNego && disponibles.length > 0;
+        // Una pregunta de uso («¿cómo veo las notas?») no se empuja a consultar datos: ya tiene su propia indicación.
+        const sinConsultar = respaldo.length === 0 && !indicado && !seNego && disponibles.length > 0 && !deUso;
         // Para el personal «¿cómo está Tomás?» no es un saludo: nombra a un alumno y se busca, conteste lo que conteste el modelo.
         const preguntaPorUnNombre = ctx.rol !== "padre" && PREGUNTA_COMO_ESTA.test(pregunta) && !PIDE_DATOS_PERSONALES.test(pregunta);
         if (sinConsultar && (personalQueSeRindio || preguntaPorUnNombre || pareceSobreAlumno(pregunta, ctx.alumnos.map((a) => a.nombreDePila)))) {

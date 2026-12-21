@@ -46,3 +46,25 @@ export const TUTORIALES_POR_ROL: Record<Rol, TutorialOfrecido[]> = {
 export const idsDeTutoriales = (rol: Rol): string[] => TUTORIALES_POR_ROL[rol].map((t) => t.id);
 export const descripcionDeTutoriales = (rol: Rol): string => TUTORIALES_POR_ROL[rol].map((t) => `${t.id}: ${t.que}`).join("; ");
 export const esTutorialDelRol = (rol: Rol, id: unknown): id is string => typeof id === "string" && idsDeTutoriales(rol).includes(id);
+
+// Lo que el asistente responde al abrir un tutorial: un texto escrito a mano en el catálogo del cliente (`enElChat`) con los nombres
+// reales del menú y de los botones. El modelo no lo redacta (inventaba botones y pestañas). Pura: la usan el generador de la copia del
+// servidor (`scripts/generar-explicaciones-de-tutoriales.ts`) y la prueba que compara esa copia con el catálogo.
+export interface ExplicacionDeTutorial {
+  titulo: string;
+  enElChat: string;
+  enElChatPropio?: string;
+}
+export function explicacionesDeTutoriales(
+  tutoriales: { id: string; titulo: string; bienvenida?: boolean; enElChat?: string; enElChatPropio?: string }[],
+): Record<string, ExplicacionDeTutorial> {
+  return Object.fromEntries(
+    tutoriales
+      .filter((t) => !t.bienvenida)
+      .map((t) => [t.id, { titulo: t.titulo, enElChat: t.enElChat ?? "", ...(t.enElChatPropio ? { enElChatPropio: t.enElChatPropio } : {}) }]),
+  );
+}
+// `propio`: quien pregunta es un adulto que estudia solo (su menú dice «Mis notas», «Chat con el instituto»…).
+export function respuestaDeTutorial(e: ExplicacionDeTutorial, propio: boolean): string {
+  return `Te abrí el tutorial «${e.titulo}». En resumen: ${propio && e.enElChatPropio ? e.enElChatPropio : e.enElChat}`;
+}

@@ -35,6 +35,10 @@ export interface Tutorial {
   ruta: string;
   // La bienvenida corta de cada rol no figura en el menú Ayuda ni se ofrece desde el asistente.
   bienvenida?: boolean;
+  // Lo que el asistente responde en el chat cuando abre este tutorial: escrito a mano con los nombres reales del menú y de los
+  // botones (el modelo no lo redacta: inventaba botones). Todos menos las bienvenidas. `enElChatPropio`: para quien estudia solo.
+  enElChat?: string;
+  enElChatPropio?: string;
   pasos: PasoDeTutorial[];
 }
 
@@ -80,6 +84,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Tomar asistencia",
     descripcion: "Cómo marcar presentes, tardes y ausentes de una clase.",
     ruta: "/asistencia",
+    enElChat:
+      "Entrá a Asistencia en el menú y elegí el curso. La fecha arranca en la de hoy y la podés cambiar para cargar una clase anterior. Marcá a cada alumno como Presente, Tarde o Ausente, o usá «Marcar todos como presentes» y después cambiá a los que faltaron. Una ausencia justificada pide el motivo. Al final apretá «Confirmar asistencia» (si la clase es de otro día, el botón dice «Guardar asistencia»).",
     pasos: [
       { tour: "asistencia.curso", titulo: "Elegí el curso", texto: "Acá cambiás de curso si tenés más de uno." },
       { tour: "asistencia.fecha", titulo: "La clase", texto: "Por defecto es la de hoy. También podés cargar una clase anterior eligiendo otra fecha." },
@@ -98,6 +104,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Crear una evaluación y cargar notas",
     descripcion: "Cómo cargar las notas de una evaluación y cómo crear una nueva.",
     ruta: "/calificaciones",
+    enElChat:
+      "Entrá a Calificaciones en el menú, elegí el curso y apretá «Nueva». Completá el nombre, el tipo y la fecha y apretá «Crear»: la evaluación queda en borrador. Después elegila, escribí la nota de cada alumno (de 0 a 10) y apretá «Guardar notas». Las familias todavía no las ven.",
     pasos: [
       { tour: "calificaciones.curso", titulo: "Elegí el curso", texto: "Las evaluaciones son de un curso: elegilo acá." },
       {
@@ -135,6 +143,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Publicar notas",
     descripcion: "Cómo hacer visibles las notas para las familias.",
     ruta: "/calificaciones",
+    enElChat:
+      "Entrá a Calificaciones en el menú, elegí el curso y la evaluación, y revisá que estén todas las notas. Apretá «Publicar notas»: recién ahí las familias las ven y reciben un aviso.",
     pasos: [
       { tour: "calificaciones.curso", titulo: "Elegí el curso", texto: "Primero el curso y después la evaluación que querés publicar." },
       {
@@ -157,6 +167,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Escribir una observación",
     descripcion: "Cómo dejar una observación sobre un alumno para su familia.",
     ruta: "/observaciones",
+    enElChat:
+      "Entrá a Observaciones en el menú y elegí el curso, el alumno y la categoría. Escribí el texto (la familia lo lee tal cual) y apretá «Enviar observación al responsable».",
     pasos: [
       { tour: "observaciones.curso", titulo: "El curso", texto: "Elegí el curso del alumno." },
       { tour: "observaciones.alumno", titulo: "El alumno", texto: "Después, el alumno sobre el que querés escribir." },
@@ -177,6 +189,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Registrar un pago",
     descripcion: "Cómo cobrar una o varias cuotas de un alumno.",
     ruta: "/cuotas",
+    enElChat:
+      "Entrá a Cuotas en el menú y apretá «Registrar pago». Buscá al alumno por nombre o DNI, marcá las cuotas que paga, elegí el método y la fecha (por defecto, hoy) y apretá «Confirmar».",
     pasos: [
       { tour: "cuotas.resumen", titulo: "El resumen", texto: "Lo cobrado en el mes, la deuda y las cuotas por vencer." },
       { tour: "cuotas.pestanas", titulo: "Las cuotas", texto: "Vencidas, pendientes, cobradas o todas. Empieza en las vencidas, que son lo urgente." },
@@ -206,6 +220,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Inscribir un alumno",
     descripcion: "Cómo dar de alta a un alumno nuevo con su responsable.",
     ruta: "/alumnos/inscribir",
+    enElChat:
+      "Entrá a Alumnos en el menú y apretá «Nuevo alumno». Son cuatro pasos: los datos del alumno (alcanza con nombre y apellido), el curso, el responsable y la confirmación. Avanzás con «Siguiente» y la inscripción se guarda recién en el último paso.",
     pasos: [
       { tour: "inscribir.pasos", titulo: "Cuatro pasos", texto: "Datos del alumno, curso, responsable y confirmación." },
       { tour: "inscribir.nombre", titulo: "Nombre", texto: "Alcanza con el nombre y el apellido: el resto se puede completar después." },
@@ -223,6 +239,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Revisar el legajo de un alumno",
     descripcion: "Cómo buscar a un alumno y ver o corregir sus datos.",
     ruta: "/alumnos",
+    enElChat:
+      "Entrá a Alumnos en el menú, buscá por nombre, apellido o DNI y apretá «Ver legajo». Ahí tenés todo en pestañas (Información, Académico, Asistencia, Cuotas y Observaciones), y con «Editar datos» corregís lo que haga falta.",
     pasos: [
       { tour: "alumnos.buscar", titulo: "Buscar", texto: "Escribí el nombre, el apellido o el DNI. Los filtros de al lado acotan por ciclo, cuota, curso o documentación." },
       { tour: "alumnos.nuevo", titulo: "Nuevo alumno", texto: "Desde acá se inscribe un alumno nuevo." },
@@ -233,7 +251,7 @@ export const TUTORIALES: Tutorial[] = [
         texto: "Para abrir el legajo de un alumno, apretá este botón.",
         siNoEsta: "saltear",
       },
-      { tour: "legajo.pestanas", pantalla: "/alumnos/", titulo: "Las pestañas", texto: "Información, notas, asistencia, cuotas y documentación: todo lo del alumno en un solo lugar.", siNoEsta: "explicar" },
+      { tour: "legajo.pestanas", pantalla: "/alumnos/", titulo: "Las pestañas", texto: "Información, Académico, Asistencia, Cuotas y Observaciones: todo lo del alumno en un solo lugar.", siNoEsta: "explicar" },
       { tour: "legajo.editar", pantalla: "/alumnos/", titulo: "Editar los datos", texto: "Corregís lo que haga falta. Solo se guarda lo que cambiaste, y te avisa si otra persona lo cambió mientras tanto.", siNoEsta: "explicar" },
     ],
   },
@@ -243,6 +261,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Responder a una familia",
     descripcion: "Cómo leer y contestar los mensajes de las familias.",
     ruta: "/chats",
+    enElChat:
+      "Entrá a Chats en el menú y elegí la conversación de la familia: las que tienen mensajes nuevos están arriba. Escribí abajo y apretá Enter para enviar. Para escribirle primero a una familia, apretá «Nueva conversación» y buscala por nombre o DNI.",
     pasos: [
       { tour: "chats.lista", titulo: "Las conversaciones", texto: "Una por familia, con la que tiene mensajes nuevos arriba. Si alguien del equipo la lee, queda leída para todos." },
       { tour: "chats.escribir", titulo: "Escribir", texto: "Elegí una conversación y escribí acá. Enter envía.", siNoEsta: "explicar" },
@@ -258,6 +278,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Configurar la cuota",
     descripcion: "Cómo cargar el valor de la cuota y su día de vencimiento.",
     ruta: "/configuracion",
+    enElChat:
+      "Entrá a Configuración en el menú y buscá «Cuota mensual». Cargá el valor y el día de vencimiento (del 1 al 28) y apretá «Guardar». El cambio rige para las cuotas que se generen desde ahora.",
     pasos: [
       { tour: "config.cuota", titulo: "Cuota mensual", texto: "Un solo valor para todo el instituto. Sin valor cargado no se genera ninguna cuota." },
       { tour: "config.valor-cuota", titulo: "El valor", texto: "Es lo que paga cada alumno por mes; desde el segundo hermano lleva 10% de descuento." },
@@ -271,6 +293,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Crear un usuario",
     descripcion: "Cómo darle acceso al sistema a una persona.",
     ruta: "/usuarios",
+    enElChat:
+      "Entrá a Usuarios en el menú y apretá «Crear usuario». Elegí los roles (para responsable o profesor, elegí o cargá su ficha), escribí el email y la contraseña y apretá «Crear usuario» al pie de la ventana. En la pestaña «Sin cuenta» están quienes todavía no pueden entrar, cada uno con su botón «Crear cuenta».",
     pasos: [
       { tour: "usuarios.pestanas", titulo: "Cuentas y «Sin cuenta»", texto: "«Sin cuenta» lista a los responsables y profesores que todavía no pueden entrar al sistema." },
       { tour: "usuarios.crear", pideClic: true, titulo: "Crear usuario", texto: "Para dar de alta una cuenta, apretá este botón." },
@@ -286,6 +310,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Cargar feriados y receso",
     descripcion: "Cómo cargar los días sin clases del ciclo.",
     ruta: "/configuracion",
+    enElChat:
+      "Entrá a Configuración en el menú y buscá «Inicio y fin de cada ciclo lectivo». Apretá «Agregar pausa», elegí el tipo (feriado, receso u otro), poné el nombre y las fechas y apretá «Guardar».",
     pasos: [
       { tour: "config.calendario", titulo: "El calendario del ciclo", texto: "Inicio y fin de cada ciclo y sus pausas. Los días de pausa no se toma asistencia; un receso no anula la cuota del mes." },
       { tour: "config.agregar-pausa", pideClic: true, titulo: "Agregar una pausa", texto: "Para cargar un feriado o el receso de invierno, apretá este botón." },
@@ -301,6 +327,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Avisos automáticos",
     descripcion: "Cómo encender, apagar y ajustar las alertas de deuda y faltas.",
     ruta: "/configuracion",
+    enElChat:
+      "Entrá a Configuración en el menú y buscá «Automatizaciones». Cada regla tiene un interruptor para encenderla o apagarla y, debajo, el número a partir del cual avisa.",
     pasos: [
       { tour: "config.automatizaciones", titulo: "Automatizaciones", texto: "Reglas que se revisan solas cuando cambian los datos y todas las noches: deuda de cuotas, faltas seguidas y más." },
       { tour: "config.regla-interruptor", titulo: "Encender o apagar", texto: "Cada regla tiene su interruptor. Apagarla cierra sus alertas. Debajo ajustás el número. El aviso por WhatsApp a las familias está en desarrollo: por ahora las alertas se ven solo en la app." },
@@ -312,6 +340,8 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Ver reportes",
     descripcion: "Cómo mirar los reportes académicos y financieros y exportarlos.",
     ruta: "/reportes",
+    enElChat:
+      "Entrá a Reportes en el menú y elegí la pestaña (Cierre académico, Anual o Financiero) y el ciclo. Con «Excel / CSV» descargás lo que ves y con «PDF» lo imprimís.",
     pasos: [
       { tour: "reportes.pestanas", titulo: "Tres reportes", texto: "Cierre académico, anual y financiero." },
       { tour: "reportes.ciclo", titulo: "El ciclo", texto: "Mirás el ciclo activo o uno anterior." },
@@ -326,6 +356,10 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Ver las cuotas",
     descripcion: "Cómo ver qué cuotas hay, cuáles están pagas y cuáles vencen.",
     ruta: "/mis-hijos/cuotas",
+    enElChat:
+      "Entrá a Cuotas en el menú: ves el mes, el monto, el vencimiento y si cada cuota está pagada, pendiente o vencida. Si tenés más de un hijo, arriba elegís de quién. Los pagos los registra la administración.",
+    enElChatPropio:
+      "Entrá a Mis cuotas en el menú: ves el mes, el monto, el vencimiento y si cada cuota está pagada, pendiente o vencida. Tus pagos los registra la administración.",
     pasos: [
       {
         titulo: "Las cuotas",
@@ -347,6 +381,10 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Ver las notas",
     descripcion: "Cómo ver las notas publicadas y el promedio.",
     ruta: "/mis-hijos/calificaciones",
+    enElChat:
+      "Entrá a Calificaciones en el menú: ves las evaluaciones que el profesor ya publicó, con su nota y el promedio. Si tenés más de un hijo, arriba elegís de quién. Lo que está en borrador no aparece.",
+    enElChatPropio:
+      "Entrá a Mis notas en el menú: ves las evaluaciones que el profesor ya publicó, con tu nota y tu promedio. Lo que está en borrador no aparece.",
     pasos: [
       {
         titulo: "Las notas",
@@ -367,6 +405,10 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Escribir a la administración",
     descripcion: "Cómo mandar una consulta al instituto.",
     ruta: "/chat",
+    enElChat:
+      "Entrá a Mensajes en el menú, escribí tu consulta abajo y apretá Enter para enviarla. Te responde dirección o secretaría, y podés corregir o eliminar un mensaje durante los primeros 15 minutos.",
+    enElChatPropio:
+      "Entrá a Chat con el instituto en el menú, escribí tu consulta abajo y apretá Enter para enviarla. Te responde dirección o secretaría, y podés corregir o eliminar un mensaje durante los primeros 15 minutos.",
     pasos: [
       { tour: "chat-familia.escribir", titulo: "Tu consulta", texto: "Escribí acá lo que necesitás. Enter envía." },
       {
@@ -382,6 +424,10 @@ export const TUTORIALES: Tutorial[] = [
     titulo: "Ver los datos personales",
     descripcion: "Cómo ver los datos que el instituto tiene cargados.",
     ruta: "/mis-hijos/datos",
+    enElChat:
+      "Entrá a Datos personales en el menú: ves los datos que el instituto tiene cargados de tu hijo. Es solo lectura: si algo está mal o falta, avisale a la administración por Mensajes y lo corrigen.",
+    enElChatPropio:
+      "Entrá a Mis datos en el menú: ves los datos que el instituto tiene cargados tuyos. Si algo está mal o falta, avisale a la administración por Chat con el instituto y lo corrigen.",
     pasos: [
       {
         titulo: "Los datos personales",

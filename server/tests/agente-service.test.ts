@@ -11,7 +11,8 @@ import { FakeLlmClient } from "../src/modules/agente/agente.llm.falso";
 import type { AgenteRepository } from "../src/modules/agente/agente.repository";
 import { promptDelSistema } from "../src/modules/agente/agente.prompt";
 import { PresupuestoDeTokens } from "../src/modules/agente/agente.presupuesto";
-import { AgenteService, esNegativa, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_ARME, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
+import { EXPLICACIONES_DE_TUTORIALES } from "../src/modules/agente/agente.tutoriales.explicaciones";
+import { AgenteService, esNegativa, INICIO_DE_LA_INDICACION_DE_USO, TEXTO_MUCHAS_CONSULTAS, HERRAMIENTA_CADENA, HERRAMIENTA_CALIDAD, HERRAMIENTA_VERIFICADOR, TEXTO_NO_ARME, TEXTO_NO_DISPONIBLE, TEXTO_NO_PUDE, TEXTO_NO_PUEDO, type QuienPregunta } from "../src/modules/agente/agente.service";
 
 // Repositorio en memoria, escrito solo para estas pruebas.
 class RepoEnMemoria implements AgenteRepository {
@@ -315,12 +316,13 @@ describe("navegación (Fase 3)", () => {
     assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado, u.argumentos]), [["navegar_a", "ok", { destino: "cuotas" }]]);
   });
 
-  test("mostrar_tutorial: el id sale de la lista del rol, el modelo solo recibe «listo» y la acción es un tutorial", async () => {
-    const llm = new FakeLlmClient([pide("mostrar_tutorial", '{"tutorial":"ver-cuotas"}'), texto("Te lo muestro paso a paso.")]);
+  test("mostrar_tutorial: el id sale de la lista del rol, la acción es un tutorial y el texto es el fijo del catálogo (sin otra llamada al modelo)", async () => {
+    const llm = new FakeLlmClient([pide("mostrar_tutorial", '{"tutorial":"ver-cuotas"}')]);
     const { repo, servicio } = armar(llm);
     const r = await servicio.conversar(PADRE, { mensaje: "¿Cómo veo las cuotas?" });
     assert.equal(rutaDe(r), '[{"type":"tutorial","id":"ver-cuotas"}]');
-    assert.deepEqual(llm.pedidos[1]!.mensajes.at(-1), { rol: "herramienta", llamadaId: "ll1", contenido: '{"listo":true}' });
+    assert.equal(llm.pedidos.length, 1);
+    assert.equal(r.respuesta, `Te abrí el tutorial «Ver las cuotas». En resumen: ${EXPLICACIONES_DE_TUTORIALES["ver-cuotas"]!.enElChat}`);
     assert.deepEqual(repo.usos.map((u) => [u.herramienta, u.resultado, u.argumentos]), [["mostrar_tutorial", "ok", { tutorial: "ver-cuotas" }]]);
   });
 
@@ -989,5 +991,51 @@ describe("AgenteService: textos armados que el verificador acepta", () => {
     const { repo: repo2, servicio: s2 } = armar(inventada);
     await s2.conversar(PADRE, { mensaje: "¿Debo algo?" });
     assert.ok(repo2.usos.some((u) => u.herramienta === "verificador_de_respuesta" && u.resultado === "descartado"));
+  });
+});
+
+describe("AgenteService: preguntas de cómo usar el sistema (tutorial)", () => {
+  const conIndicacionDeUso = (p: { mensajes: MensajeLlm[] }): boolean => p.mensajes.some((m) => m.rol === "sistema" && (m.texto ?? "").startsWith(INICIO_DE_LA_INDICACION_DE_USO));
+  const nombresOfrecidos = (p: { herramientas: { nombre: string }[] }) => p.herramientas.map((h) => h.nombre).sort();
+  test("en la web, «¿Cómo veo las notas?» abre el tutorial y deja la explicación fija; solo se ofrecen tutorial y navegación", async () => {
+    const llm = new FakeLlmClient([pide("mostrar_tutorial", '{"tutorial":"ver-notas"}')]);
+    const r = await armarCon(LECTURAS, llm).servicio.conversar(PADRE, { mensaje: "¿Cómo veo las notas?" });
+    assert.equal(conIndicacionDeUso(llm.pedidos[0]!), true);
+    assert.deepEqual(nombresOfrecidos(llm.pedidos[0]!), ["mostrar_tutorial", "navegar_a"]);
+    // La indicación le da los nombres reales del menú del responsable.
+    assert.match(llm.pedidos[0]!.mensajes.find((m) => (m.texto ?? "").startsWith(INICIO_DE_LA_INDICACION_DE_USO))!.texto!, /Calificaciones, Asistencia, Cuotas, Documentación, Datos personales, Mensajes/);
+    assert.deepEqual(r.acciones, [{ type: "tutorial", id: "ver-notas" }]);
+    assert.equal(r.respuesta, `Te abrí el tutorial «Ver las notas». En resumen: ${EXPLICACIONES_DE_TUTORIALES["ver-notas"]!.enElChat}`);
+  });
+  test("un adulto que estudia solo recibe la versión con su menú («Mis notas»)", async () => {
+    const propio = { ...LECTURAS, alumnosDelResponsable: async () => [{ id: "al-p", nombre: "Ana", apellido: "Paz", estado: "activo" as const, padreId: "pa-1", vinculoResponsable: "propio" }] };
+    const llm = new FakeLlmClient([pide("mostrar_tutorial", '{"tutorial":"ver-notas"}')]);
+    const r = await armarCon(propio, llm).servicio.conversar(PADRE, { mensaje: "¿Cómo veo las notas?" });
+    assert.equal(r.respuesta, `Te abrí el tutorial «Ver las notas». En resumen: ${EXPLICACIONES_DE_TUTORIALES["ver-notas"]!.enElChatPropio}`);
+    assert.match(r.respuesta, /Mis notas/);
+  });
+  test("si contesta sin abrir el tutorial, se le pide una vez más", async () => {
+    const llm = new FakeLlmClient([texto("Andá a Calificaciones."), pide("mostrar_tutorial", '{"tutorial":"ver-notas"}')]);
+    const r = await armarCon(LECTURAS, llm).servicio.conversar(PADRE, { mensaje: "¿Cómo veo las notas?" });
+    assert.equal(llm.pedidos.length, 2);
+    assert.ok(llm.pedidos[1]!.mensajes.some((m) => m.rol === "sistema" && /Todavía no abriste el tutorial/.test(m.texto ?? "")));
+    assert.deepEqual(r.acciones, [{ type: "tutorial", id: "ver-notas" }]);
+    // Y si insiste en no abrir nada, se queda con su texto (no se le pide una tercera vez).
+    const terco = new FakeLlmClient([texto("Andá a Calificaciones."), texto("Andá a Calificaciones.")]);
+    const r2 = await armarCon(LECTURAS, terco).servicio.conversar(PADRE, { mensaje: "¿Cómo veo las notas?" });
+    assert.equal(terco.pedidos.length, 2);
+    assert.equal(r2.respuesta, "Andá a Calificaciones.");
+  });
+  test("«¿cómo le va?» no es una pregunta de uso: conserva todas sus herramientas", async () => {
+    const otra = new FakeLlmClient([texto("Le va bien."), texto("Le va bien.")]);
+    await armarCon(LECTURAS, otra).servicio.conversar(PADRE, { mensaje: "¿Cómo le va a Sofía?" });
+    assert.equal(conIndicacionDeUso(otra.pedidos[0]!), false);
+    assert.ok(nombresOfrecidos(otra.pedidos[0]!).includes("notas_del_alumno"));
+  });
+  test("por Telegram no hay tutoriales: no se indica ni se recortan las herramientas", async () => {
+    const llm = new FakeLlmClient([texto("Las ves en la app, en Calificaciones."), texto("Las ves en la app, en Calificaciones.")]);
+    await armarCon(LECTURAS, llm).servicio.conversar({ ...PADRE, canal: "telegram" }, { mensaje: "¿Cómo veo las notas?" });
+    assert.equal(conIndicacionDeUso(llm.pedidos[0]!), false);
+    assert.ok(nombresOfrecidos(llm.pedidos[0]!).includes("notas_del_alumno"));
   });
 });

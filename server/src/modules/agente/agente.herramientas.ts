@@ -17,6 +17,8 @@ export interface AlumnoParaAgente {
   estado: "activo" | "inactivo" | "egresado";
   padreId?: string;
   cursoId?: string;
+  // Solo para saber si la cuenta es de un adulto que estudia solo (los textos del menú cambian); nunca llega al modelo.
+  vinculoResponsable?: string;
 }
 
 export interface CursoParaAgente {

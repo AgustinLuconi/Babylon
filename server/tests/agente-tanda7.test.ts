@@ -175,7 +175,7 @@ describe("2. alumnos por curso (respuesta literal del servidor)", () => {
     assert.deepEqual(h.roles, ["admin", "secretario"]);
     assert.deepEqual(h.canales, ["web", "telegram"]);
     assert.equal(h.respondeLiteral, true);
-    assert.deepEqual(HERRAMIENTAS.filter((x) => x.respondeLiteral).map((x) => x.nombre), ["alumnos_por_curso"]);
+    assert.deepEqual(HERRAMIENTAS.filter((x) => x.respondeLiteral).map((x) => x.nombre).sort(), ["alumnos_por_curso", "mostrar_tutorial"]);
   });
 });
 
