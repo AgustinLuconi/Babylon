@@ -55,6 +55,8 @@ import { ConfiguracionController } from "./modules/configuraciones/configuracion
 import { CuotaController } from "./modules/cuotas/cuota.controller";
 
 import { PrismaDocumentoRepository } from "./modules/documentos/documento.repository.prisma";
+import { config } from "./core/config";
+import { AlmacenEnDisco } from "./core/adapters/almacenEnDisco";
 import { DocumentoService } from "./modules/documentos/documento.service";
 import { DocumentoController } from "./modules/documentos/documento.controller";
 
@@ -169,7 +171,8 @@ const paseDeAnioService = new PaseDeAnioService(cicloService, cicloRepository, c
 const nivelService = new NivelService(nivelRepository, unitOfWork, tablero);
 const cursoService = new CursoService(cursoRepository, profesorRepository, cicloRepository, nivelRepository, unitOfWork, tablero, verificadorDeCiclo);
 const asistenciaService = new AsistenciaService(asistenciaRepository, cursoRepository, alumnoRepository, unitOfWork, tablero, verificadorDeCiclo);
-const documentoService = new DocumentoService(documentoRepository, alumnoRepository, unitOfWork, tablero);
+const almacenDeArchivos = new AlmacenEnDisco(config.ARCHIVOS_DIR);
+const documentoService = new DocumentoService(documentoRepository, alumnoRepository, unitOfWork, tablero, almacenDeArchivos);
 const calificacionService = new CalificacionService(
   calificacionRepository,
   cursoRepository,
@@ -266,6 +269,8 @@ suscribirDifusionDeCambios(tablero, canalEnVivo, new PrismaDestinatariosDeCambio
 
 // --- Composition root: lo único que server.ts necesita para montar rutas ---
 export const container = {
+  // Expuesto para preparar la carpeta de archivos al arrancar (ver server.ts).
+  almacenDeArchivos,
   // Expuesto para la tarea periódica de cuotas (ver server.ts).
   cuotaService,
   configuracionService,
