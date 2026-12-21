@@ -35,7 +35,7 @@ jobs:
       # Cada acción va fijada por el hash de su commit (la versión queda de comentario): una etiqueta como @v3 la puede
       # mover quien controle ese repositorio, y estas acciones corren con permiso para publicar paquetes.
       # Dependabot (.github/dependabot.yml) propone las actualizaciones.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
