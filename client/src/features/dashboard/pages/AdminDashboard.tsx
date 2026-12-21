@@ -268,7 +268,6 @@ export default function AdminDashboard() {
                     data={composicion.map((c) => c.total)}
                     labels={composicion.map((c) => recortar(c.nivel.nombre))}
                     colors={composicion.map((c) => `var(--nivel-${c.nivel.color})`)}
-                    height={100}
                   />
                   <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2.5 text-[12px]">
                     {composicion.map((c) => (

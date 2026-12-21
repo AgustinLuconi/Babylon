@@ -5,31 +5,37 @@ export interface MiniBarsProps {
   height?: number;
 }
 
-export function MiniBars({ data, labels, colors, height = 80 }: MiniBarsProps) {
+// Barras verticales llenas, apoyadas en una línea de base. El color de cada barra es el de su categoría (por ejemplo el token
+// `var(--nivel-<clave>)`): se usa entero, sin agregarle transparencia, porque a una variable de CSS no se le puede pegar un
+// sufijo hexadecimal (el navegador descartaba ese relleno y solo quedaba el borde de arriba). Las puntas de arriba van redondeadas
+// y la de abajo, recta contra la base. Una barra con valor 0 no se dibuja; los valores se leen en la leyenda de al lado.
+export function MiniBars({ data, labels, colors, height = 140 }: MiniBarsProps) {
   const max = Math.max(1, ...data);
   return (
-    <div className="flex items-end gap-1" style={{ height }}>
-      {data.map((v, i) => {
-        const h = (v / max) * 100;
-        const c = colors?.[i];
-        return (
-          <div key={i} className="flex flex-1 flex-col items-center gap-1.5" style={{ height: "100%" }}>
-            <div className="relative w-full" style={{ height: "100%" }}>
+    <div>
+      <div className="flex items-end gap-3" style={{ height, borderBottom: "1px solid var(--border-hex)" }}>
+        {data.map((v, i) => (
+          <div key={i} className="flex h-full flex-1 items-end justify-center">
+            {v > 0 && (
               <div
-                className="absolute bottom-0 left-0 right-0"
+                className="w-full max-w-[44px]"
                 style={{
-                  height: `${h}%`,
-                  background: c ? `${c}1f` : "var(--brand-soft)",
-                  borderTop: c ? `2px solid ${c}` : "2px solid var(--brand)",
+                  height: `${Math.max((v / max) * 100, 2)}%`,
+                  background: colors?.[i] ?? "var(--brand)",
+                  borderRadius: "4px 4px 0 0",
                 }}
               />
-            </div>
-            <span className="text-[10px]" style={{ color: "var(--text-faint)" }}>
-              {labels[i]}
-            </span>
+            )}
           </div>
-        );
-      })}
+        ))}
+      </div>
+      <div className="mt-1.5 flex gap-3">
+        {labels.map((l, i) => (
+          <span key={i} className="flex-1 truncate text-center text-[10px]" style={{ color: "var(--text-faint)" }} title={l}>
+            {l}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

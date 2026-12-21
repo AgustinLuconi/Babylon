@@ -102,6 +102,9 @@ async function main() {
   const claves = Object.keys(resumen.d.composicionPorNivel);
   ok("dashboard: las claves de la composición son ids de nivel", claves.every((c) => idsDeNivel.has(c)), true);
   ok("dashboard: los alumnos del mundo cuentan en Kids", resumen.d.composicionPorNivel[kids] >= 3, true);
+  // Sin ciclo elegido cuenta solo los activos: nunca más que la tarjeta "Alumnos activos" (antes sumaba bajas y egresados).
+  const sumaDeLaComposicion = Object.values(resumen.d.composicionPorNivel as Record<string, number>).reduce((t, n) => t + n, 0);
+  ok("dashboard: la composición no suma más que los alumnos activos", sumaDeLaComposicion <= resumen.d.alumnosActivos, true);
   const filas = [...resumen.d.cuotasVencidas, ...resumen.d.proximasEvaluaciones];
   ok("dashboard: cursoNivel nunca es un texto", filas.every((f: any) => f.cursoNivel === null || typeof f.cursoNivel === "object"), true);
   const reporte = await pedir("GET", "/api/reportes/alumnos", admin);

@@ -107,6 +107,7 @@ export interface ResumenDashboard {
 
 interface ContextoCiclo {
   anio: number;
+  activo: boolean;
   alumnoIds: Set<string>;
   cursoPorAlumno: Map<string, { id: string; nombre: string; nivelId: string; nivel: { id: string; nombre: string; color: string } }>;
 }
@@ -139,6 +140,7 @@ export class ReporteService {
     });
     return {
       anio: ciclo.anio,
+      activo: ciclo.activo,
       alumnoIds: new Set(inscripciones.map((i) => i.alumnoId)),
       cursoPorAlumno: new Map(inscripciones.map((i) => [i.alumnoId, i.curso])),
     };
@@ -265,9 +267,14 @@ export class ReporteService {
       profesorNombre: `${e.curso.profesor.nombre} ${e.curso.profesor.apellido ?? ""}`.trim(),
     }));
 
+    // Sin ciclo o con el ciclo activo: solo los alumnos activos (la misma población que la tarjeta "Alumnos activos"). Con un ciclo
+    // viejo: todos los que cursaron ese año, con el curso de ese año (lo de entonces, no la situación de hoy: después del pase de año
+    // muchos están egresados o dados de baja).
+    const contarTodosLosDelCiclo = contexto !== null && !contexto.activo;
     const composicionPorNivel: Record<string, number> = {};
     for (const alumno of alumnos) {
       if (!alumno.curso) continue;
+      if (!contarTodosLosDelCiclo && alumno.estado !== "activo") continue;
       composicionPorNivel[alumno.curso.nivelId] = (composicionPorNivel[alumno.curso.nivelId] ?? 0) + 1;
     }
 
