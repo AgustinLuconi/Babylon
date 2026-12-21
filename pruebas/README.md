@@ -98,12 +98,14 @@ bash pruebas/bin/bateria.sh _niveles-http e2e-niveles  # pruebas puntuales por n
   afirmar el id del recurso en la URL del `PATCH`: una prueba que editó un registro equivocado ya pasó 14 de 14.
 - **Las pruebas que toman asistencia "de hoy" necesitan que hoy esté dentro del calendario del ciclo activo** (por defecto, del 1 de marzo al 30 de noviembre): fuera de esas fechas el servidor responde 400 "Ese día no hay clases" y fallan (`e2e-ciclos`, `e2e-3c-padre`, `_3d-validacion-http`). Las que usan ciclos de años inventados les ponen un calendario ancho al crearlos.
 - `_ciclo-calendario-asistencia` y `_cuota-calendario` tocan de forma temporal el ciclo activo real (fechas, pausas) y la configuración de la cuota, y lo restauran al terminar. Si se matan a mitad (SIGKILL), el ciclo real queda con datos de prueba: `update "Ciclo" set inicio = null, fin = null where activo; delete from "PausaDelCiclo" where id like 'prueba-tmp-av-%';` y, para la configuración, `valorCuota` en `null` y `diaVencimiento` en 10.
+- La API de pruebas guarda los archivos subidos en `ARCHIVOS_DIR=/tmp/babylon-archivos-pruebas` (lo ponen `api.sh` y `bateria.sh`); `_documentos-archivos` comprueba que la API use esa carpeta. Al elegir un hijo en el panel de la familia hay que esperar a que `?hijo=` cambie en la dirección antes de usar sus controles (si no, el selector de archivo todavía es el del otro hijo).
 - Cada recorrido empieza de cero: la batería borra y vuelve a crear el mundo antes de cada uno.
 
 ## Qué cubre cada recorrido
 
 | Recorrido | Cubre |
 |---|---|
+| `e2e-documentos` | Subida real de documentos: la familia sube la copia de DNI y la ve en una pestaña (`blob:`), el tope de 5 MB se frena sin pedido al servidor, la familia no puede reemplazar lo ya cargado, y administración reemplaza el archivo, marca "recibido (sin archivo)" y ve el aviso de papel |
 | `e2e-cuentas-admin` | Cuentas administradas: Sin cuenta → Crear cuenta (email autocompletado), ingreso de la familia, editar contraseña y roles, Crear usuario, aviso de email existente, y que no queda recuperación ni cambio propio |
 | `e2e-sesiones-pestanas` | Una sesión por pestaña: dos cuentas a la vez en el mismo navegador, recargar la conserva, cerrar sesión en una no toca la otra, una pestaña nueva arranca sin sesión |
 | `e2e-filtros-tanda-2` | Filtros en la dirección de Reportes, Cursos, Observaciones y el legajo: el enlace los trae puestos, recargar los conserva y lo inválido o ajeno cae en el valor por defecto |

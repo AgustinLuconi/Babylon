@@ -339,6 +339,7 @@ model Documento {
   tipo              TipoDocumento
   estado            EstadoDocumento
   urlArchivo        String?
+  tipoArchivo       String?
   fechaCarga        DateTime?
   autorizadoPor     String?
   fechaAutorizacion DateTime?

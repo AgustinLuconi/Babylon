@@ -26,7 +26,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// Hace el pedido con la sesión y traduce los errores (401 → login, ApiError). Devuelve la respuesta ya validada como ok.
+async function pedir(path: string, options: RequestInit = {}): Promise<Response> {
   const token = useSessionStore.getState().token;
 
   const res = await fetch(`${API_URL}${path}`, {
@@ -52,6 +53,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError(body.error ?? `Error ${res.status}`, res.status, body.details);
   }
 
+  return res;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await pedir(path, options);
+
   if (res.status === 204) {
     return undefined as T;
   }
@@ -63,8 +70,14 @@ export const apiClient = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body !== undefined ? JSON.stringify(body) : undefined }),
-  // Un archivo de audio como cuerpo crudo: el tipo del blob pisa el application/json de siempre (mismo token y mismo manejo del 401).
-  enviarAudio: <T>(path: string, audio: Blob) => request<T>(path, { method: "POST", body: audio, headers: { "Content-Type": audio.type } }),
+  // Un archivo como cuerpo crudo: el tipo del blob pisa el application/json de siempre (mismo token y mismo manejo del 401).
+  enviarArchivo: <T>(path: string, archivo: Blob, metodo: "PUT" | "POST" = "PUT") =>
+    request<T>(path, { method: metodo, body: archivo, headers: { "Content-Type": archivo.type } }),
+  // El dictado por voz manda el audio con POST (mismo comportamiento de siempre).
+  enviarAudio: <T>(path: string, audio: Blob) =>
+    request<T>(path, { method: "POST", body: audio, headers: { "Content-Type": audio.type } }),
+  // Baja un archivo (con la sesión) como Blob (mismo token y mismo manejo del 401).
+  descargar: async (path: string): Promise<Blob> => (await pedir(path)).blob(),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body !== undefined ? JSON.stringify(body) : undefined }),

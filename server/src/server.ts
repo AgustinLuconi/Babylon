@@ -85,6 +85,7 @@ app.use(errorHandler);
 
 app.listen(config.PORT, "0.0.0.0", () => {
   console.log(`Babylon API escuchando en http://localhost:${config.PORT}`);
+  void container.almacenDeArchivos.prepararCarpeta();
   iniciarMantenimientoDeCuotas(container.cuotaService);
   iniciarDepuracionDeSesiones(container.usuarioService);
   iniciarAvisosPeriodicos(container.notificacionService);

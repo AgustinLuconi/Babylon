@@ -57,9 +57,16 @@ también hay que copiarlo al servidor: `curl -fsS https://raw.githubusercontent.
 - `./respaldar.sh` deja un `pg_dump -Fc` en `~/respaldos` del usuario dueño de `~/babylon` (14 días; siempre esa carpeta, aunque se corra con `sudo`). Es un respaldo **en el mismo servidor**: no alcanza si
   el servidor se pierde. Falta la copia afuera (pendiente).
 - Restaurar: `docker compose exec -T postgres pg_restore -U babylon -d babylon --clean --if-exists --no-owner < archivo.dump`
+- `respaldar.sh` también deja un `babylon-archivos-<fecha>.tar.gz` con el volumen `archivos_data` (los documentos que suben las familias y el
+  personal). **Sin ese archivo, perder el servidor es perder los documentos aunque se restaure la base.** Restaurar:
+  `docker compose run --rm --no-deps -T --entrypoint tar api -xzf - -C /app/archivos < babylon-archivos-<fecha>.tar.gz`.
+  La copia afuera del servidor debe incluir también los `.tar.gz`. Si falla el respaldo de archivos, el script sale con error.
+- Subida de archivos: Caddy no limita el tamaño del cuerpo por defecto, así que los 5 MB de un documento pasan sin tocar nada.
 
 ## Para comprobar en el primer despliegue
 
+- **Carpeta de archivos:** que la API pueda escribir en el volumen nuevo:
+  `docker compose run --rm --no-deps --entrypoint sh api -c 'touch /app/archivos/.p && rm /app/archivos/.p && echo ok'` → `ok`.
 - **IP real del cliente:** que `Sesion.ip` (o el log de Caddy) muestre la IP de afuera y no `172.x`. Los límites de login
   cuentan por IP: si todos llegaran con la IP de la red de Docker, 20 intentos fallidos en total bloquearían a todo el
   instituto. (El DNS solo tiene registro A: solo entra IPv4.)

@@ -39,6 +39,9 @@ COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=deps --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
+# Carpeta de los archivos subidos (documentos de los alumnos). Un volumen nuevo de Docker toma el dueño de esta carpeta de la imagen:
+# sin esto quedaría de root y la API (usuario node) no podría escribir.
+RUN mkdir -p /app/archivos && chown node:node /app/archivos
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 \

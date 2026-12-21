@@ -1,9 +1,10 @@
+import { VentanaBloqueadaError } from "@/core/lib/abrirBlob";
 import { useEffect, useMemo, useState } from "react";
 import { etiquetaDeAutor } from "@/features/observaciones/autor";
 import { Resaltable } from "@/core/components/ui/resaltable";
 import { claseDeFila, useListaConSalidas } from "@/core/hooks/useListaConSalidas";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AlertCircle, Check, ChevronLeft, ChevronRight, Eye, FileSignature, FileText, Upload } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, ChevronRight, Eye, FileSignature, FileText } from "lucide-react";
 import { Avatar } from "@/core/components/ui/avatar";
 import { Badge } from "@/core/components/ui/badge";
 import { Button } from "@/core/components/ui/button";
@@ -27,7 +28,8 @@ import { useCuotasPorAlumno } from "@/features/cuotas/hooks/useCuotasPorAlumno";
 import type { EstadoCuota } from "@/features/cuotas/types";
 import { useAutorizarImagen } from "@/features/documentos/hooks/useAutorizarImagen";
 import { useDocumentosPorAlumno } from "@/features/documentos/hooks/useDocumentosPorAlumno";
-import { useMarcarCargado } from "@/features/documentos/hooks/useMarcarCargado";
+import { BotonSubirArchivo } from "@/features/documentos/components/BotonSubirArchivo";
+import { documentoService } from "@/features/documentos/documentoService";
 import { TEXTO_LEGAL_AUTORIZACION_IMAGEN } from "@/features/documentos/textoLegalAutorizacion";
 import { ORDEN_DOCUMENTOS, TIPO_DOCUMENTO_LABELS } from "@/features/documentos/types";
 import { useObservacionesPorAlumno } from "@/features/observaciones/hooks/useObservacionesPorAlumno";
@@ -102,7 +104,6 @@ export default function ParentDashboardPage() {
   const { data: documentos } = useDocumentosPorAlumno(kid?.id);
   const { data: observacionesTodas } = useObservacionesPorAlumno(kid?.id);
   const observaciones = useMemo(() => vista.filtrarPorFecha(observacionesTodas), [vista, observacionesTodas]);
-  const marcarCargado = useMarcarCargado();
   const autorizarImagen = useAutorizarImagen();
 
   const [toast, setToast] = useState("");
@@ -199,14 +200,6 @@ export default function ParentDashboardPage() {
     autorizarImagen.mutate(
       { alumnoId: kid.id },
       { onSuccess: () => mostrarToast("Autorización registrada correctamente") },
-    );
-  };
-
-  const onSubirArchivo = (tipo: "formulario_inscripcion" | "copia_dni") => {
-    if (!kid) return;
-    marcarCargado.mutate(
-      { alumnoId: kid.id, datos: { tipo } },
-      { onSuccess: () => mostrarToast("Archivo cargado correctamente") },
     );
   };
 
@@ -690,23 +683,21 @@ export default function ParentDashboardPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            if (!doc?.urlArchivo) {
-                              mostrarToast("No hay ningún archivo cargado todavía");
+                            if (!doc.tieneArchivo) {
+                              mostrarToast("Se recibió en papel: no hay archivo para ver");
                               return;
                             }
-                            window.open(doc.urlArchivo, "_blank");
+                            documentoService
+                              .verArchivo(kid.id, tipo)
+                              .catch((e) =>
+        mostrarToast(e instanceof ApiError || e instanceof VentanaBloqueadaError ? e.message : "No se pudo abrir el archivo"),
+      );
                           }}
                         >
                           <Eye className="mr-1.5" size={12} /> Ver
                         </Button>
                       ) : (
-                        <Button
-                          size="sm"
-                          disabled={marcarCargado.isPending}
-                          onClick={() => onSubirArchivo(tipo as "formulario_inscripcion" | "copia_dni")}
-                        >
-                          <Upload className="mr-1.5" size={12} /> Subir archivo
-                        </Button>
+                        <BotonSubirArchivo key={`${kid.id}-${tipo}`} alumnoId={kid.id} tipo={tipo} size="sm" onListo={mostrarToast} onError={mostrarToast} />
                       )}
                     </div>
                   </div>

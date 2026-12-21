@@ -10,6 +10,7 @@ function aEntidad(fila: FilaDocumento): Documento {
   return {
     ...fila,
     urlArchivo: fila.urlArchivo ?? undefined,
+    tipoArchivo: fila.tipoArchivo ?? undefined,
     fechaCarga: fila.fechaCarga ?? undefined,
     autorizadoPor: fila.autorizadoPor ?? undefined,
     fechaAutorizacion: fila.fechaAutorizacion ?? undefined,
@@ -32,6 +33,11 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
   async findByAlumnoYTipo(alumnoId: string, tipo: TipoDocumento, tx?: unknown): Promise<Documento | null> {
     const fila = await this.client(tx).documento.findUnique({ where: { alumnoId_tipo: { alumnoId, tipo } } });
     return fila ? aEntidad(fila) : null;
+  }
+
+  async bloquearDocumento(alumnoId: string, tipo: TipoDocumento, tx: unknown): Promise<void> {
+    const clave = `documento:${alumnoId}:${tipo}`;
+    await this.client(tx).$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${clave}, 0))`;
   }
 
   async findAll(tx?: unknown): Promise<Documento[]> {
@@ -59,6 +65,7 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
         data: {
           ...entidad,
           urlArchivo: entidad.urlArchivo ?? null,
+          tipoArchivo: entidad.tipoArchivo ?? null,
           fechaCarga: entidad.fechaCarga ?? null,
           autorizadoPor: entidad.autorizadoPor ?? null,
           fechaAutorizacion: entidad.fechaAutorizacion ?? null,

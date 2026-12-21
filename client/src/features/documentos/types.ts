@@ -15,7 +15,7 @@ export interface Documento {
   alumnoId: string;
   tipo: TipoDocumento;
   estado: EstadoDocumento;
-  urlArchivo?: string;
+  tieneArchivo: boolean;
   fechaCarga?: string;
   autorizadoPor?: string;
   fechaAutorizacion?: string;
@@ -26,6 +26,8 @@ export interface AutorizarImagenInput {
   alumnoId: string;
 }
 
+export type TipoConArchivo = Exclude<TipoDocumento, "autorizacion_imagen">;
+
 export interface MarcarCargadoInput {
-  tipo: Exclude<TipoDocumento, "autorizacion_imagen">;
+  tipo: TipoConArchivo;
 }

@@ -8,6 +8,8 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(1, "JWT_SECRET es requerida"),
   JWT_EXPIRES_IN: z.string().default("8h"),
   // Duración del token cuando se marca "Mantener sesión iniciada".
+  // Carpeta donde se guardan los archivos subidos (documentos de los alumnos). En producción es un volumen de Docker.
+  ARCHIVOS_DIR: z.string().min(1).default("./archivos"),
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
   // Detrás de un proxy o plataforma de despliegue: la cantidad de saltos ("1") o "false". Sin esto todos los usuarios compartirían la IP del
   // proxy y se bloquearían entre sí en los límites de pedidos.
