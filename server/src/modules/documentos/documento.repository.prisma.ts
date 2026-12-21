@@ -10,6 +10,7 @@ function aEntidad(fila: FilaDocumento): Documento {
   return {
     ...fila,
     urlArchivo: fila.urlArchivo ?? undefined,
+    tipoArchivo: fila.tipoArchivo ?? undefined,
     fechaCarga: fila.fechaCarga ?? undefined,
     autorizadoPor: fila.autorizadoPor ?? undefined,
     fechaAutorizacion: fila.fechaAutorizacion ?? undefined,
@@ -59,6 +60,7 @@ export class PrismaDocumentoRepository implements DocumentoRepository {
         data: {
           ...entidad,
           urlArchivo: entidad.urlArchivo ?? null,
+          tipoArchivo: entidad.tipoArchivo ?? null,
           fechaCarga: entidad.fechaCarga ?? null,
           autorizadoPor: entidad.autorizadoPor ?? null,
           fechaAutorizacion: entidad.fechaAutorizacion ?? null,
