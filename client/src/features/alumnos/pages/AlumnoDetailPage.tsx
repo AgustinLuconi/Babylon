@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NivelPill } from "@/features/niveles/components/NivelPill";
 import { etiquetaDeAutor } from "@/features/observaciones/autor";
 import { claseDeFila, useListaConSalidas } from "@/core/hooks/useListaConSalidas";
-import { AlertCircle, ChevronLeft, ChevronRight, Download, FileSignature, FileText, PenLine, Pencil, Plus, RefreshCw, Send, Upload, UserCheck, UserX } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Download, FileSignature, FileText, PenLine, Pencil, Plus, Send, UserCheck, UserX } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { elegir, useFiltrosDeUrl } from "@/core/hooks/useFiltrosDeUrl";
 import { Avatar } from "@/core/components/ui/avatar";
@@ -30,6 +30,8 @@ import { useRegistrarPago } from "@/features/cuotas/hooks/useRegistrarPago";
 import { estadoMasUrgente, METODO_PAGO_LABELS, type EstadoCuota, type MetodoPago } from "@/features/cuotas/types";
 import { useDocumentosPorAlumno } from "@/features/documentos/hooks/useDocumentosPorAlumno";
 import { useMarcarAutorizacionManual } from "@/features/documentos/hooks/useMarcarAutorizacionManual";
+import { BotonSubirArchivo } from "@/features/documentos/components/BotonSubirArchivo";
+import { documentoService } from "@/features/documentos/documentoService";
 import { useMarcarCargado } from "@/features/documentos/hooks/useMarcarCargado";
 import { useRevocarAutorizacion } from "@/features/documentos/hooks/useRevocarAutorizacion";
 import { TEXTO_LEGAL_AUTORIZACION_IMAGEN } from "@/features/documentos/textoLegalAutorizacion";
@@ -255,12 +257,15 @@ export default function AlumnoDetailPage() {
   const marcarCargado = useMarcarCargado();
   const marcarManual = useMarcarAutorizacionManual();
   const revocar = useRevocarAutorizacion();
-  const verArchivo = (doc: Documento | undefined) => {
-    if (!doc?.urlArchivo) {
-      mostrarToast("No hay ningún archivo cargado");
+  const verArchivo = (doc: Documento | undefined, tipo: "formulario_inscripcion" | "copia_dni") => {
+    if (!alumnoId) return;
+    if (!doc?.tieneArchivo) {
+      mostrarToast("Se recibió en papel: no hay archivo para ver");
       return;
     }
-    window.open(doc.urlArchivo, "_blank");
+    documentoService
+      .verArchivo(alumnoId, tipo)
+      .catch((e) => mostrarToast(e instanceof ApiError ? e.message : "No se pudo abrir el archivo"));
   };
 
   // Editar datos y cambiar de responsable (modales propios).
@@ -478,28 +483,34 @@ export default function AlumnoDetailPage() {
                     ) : doc?.estado === "cargado" ? (
                       <>
                         <Badge variant="success">Cargado</Badge>
-                        <Button variant="ghost" size="sm" onClick={() => verArchivo(doc)}>
+                        <Button variant="ghost" size="sm" onClick={() => verArchivo(doc, tipo)}>
                           <Download size={13} /> Ver
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={marcarCargado.isPending}
-                          onClick={() => alumnoId && marcarCargado.mutate({ alumnoId, datos: { tipo: tipo as "formulario_inscripcion" | "copia_dni" } })}
-                        >
-                          <RefreshCw className="mr-1.5" size={13} /> Reemplazar
-                        </Button>
+                        {alumnoId && (
+                          <BotonSubirArchivo
+                            alumnoId={alumnoId}
+                            tipo={tipo}
+                            variant="ghost"
+                            size="sm"
+                            etiqueta={doc.tieneArchivo ? "Reemplazar archivo" : "Subir archivo"}
+                            onListo={mostrarToast}
+                            onError={mostrarToast}
+                          />
+                        )}
                       </>
                     ) : (
                       <>
                         <Badge variant="warning">Pendiente</Badge>
+                        {alumnoId && (
+                          <BotonSubirArchivo alumnoId={alumnoId} tipo={tipo} variant="outline" size="sm" onListo={mostrarToast} onError={mostrarToast} />
+                        )}
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           disabled={marcarCargado.isPending}
-                          onClick={() => alumnoId && marcarCargado.mutate({ alumnoId, datos: { tipo: tipo as "formulario_inscripcion" | "copia_dni" } })}
+                          onClick={() => alumnoId && marcarCargado.mutate({ alumnoId, datos: { tipo } })}
                         >
-                          <Upload className="mr-1.5" size={13} /> Carga manual
+                          Marcar como recibido (sin archivo)
                         </Button>
                       </>
                     )}
