@@ -29,16 +29,31 @@ chmod 600 "$ARCHIVO"
 
 # Archivos subidos (volumen archivos_data): se usa la imagen de la API, que anda aunque el contenedor esté detenido.
 ARCHIVOS="$DESTINO/babylon-archivos-$(date +%Y-%m-%d-%H%M%S).tar.gz"
-if ! "${D[@]}" compose run --rm --no-deps -T --entrypoint tar api -czf - -C /app/archivos . > "$ARCHIVOS"; then
+# Una imagen anterior a la subida de documentos no tiene /app/archivos (sale con 3): no hay nada que respaldar y
+# el despliegue sigue (deploy.sh llama a este script antes de bajar la imagen nueva, también al volver atrás).
+set +e
+"${D[@]}" compose run --rm --no-deps -T --entrypoint sh api -c '[ -d /app/archivos ] || exit 3; tar -czf - -C /app/archivos .' > "$ARCHIVOS"
+CODIGO=$?
+set -e
+if [ "$CODIGO" = 3 ]; then
+  rm -f "$ARCHIVOS"
+  ARCHIVOS=""
+  echo "Aviso: esta versión de la API no guarda archivos subidos; no hay archivos que respaldar."
+elif [ "$CODIGO" != 0 ]; then
   rm -f "$ARCHIVOS"
   echo "ERROR: no se pudieron respaldar los archivos subidos." >&2
   exit 1
+else
+  chmod 600 "$ARCHIVOS"
 fi
-chmod 600 "$ARCHIVOS"
 
 # Con sudo los archivos nacerían de root: se los deja del dueño de la carpeta (es quien los va a leer y copiar).
-if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO" "$ARCHIVOS"; fi
+if [ "$(id -u)" = 0 ]; then chown --reference="$DESTINO" "$ARCHIVO" ${ARCHIVOS:+"$ARCHIVOS"}; fi
 
 find "$DESTINO" -name 'babylon-*.dump' -mtime +14 -delete
 find "$DESTINO" -name 'babylon-archivos-*.tar.gz' -mtime +14 -delete
-echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1)) y $ARCHIVOS ($(du -h "$ARCHIVOS" | cut -f1))"
+if [ -n "$ARCHIVOS" ]; then
+  echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1)) y $ARCHIVOS ($(du -h "$ARCHIVOS" | cut -f1))"
+else
+  echo "Respaldo listo: $ARCHIVO ($(du -h "$ARCHIVO" | cut -f1))"
+fi
