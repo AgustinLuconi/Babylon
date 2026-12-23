@@ -3,11 +3,18 @@
 // abrir ni al cerrar, el contenido de la ventana sí se desplaza si es largo, y con dos ventanas apiladas («¿Salir igual?» sobre
 // «Editar curso») el bloqueo sigue al cerrar la de arriba y se levanta con la última. También el menú del celular y el asistente a
 // pantalla completa bloquean la página. Antes: _mundo-avisos.ts crear --sin-cuotas (cuentas prueba-tmp-av-*).
+// Crea sus propios cursos de prueba (para que la lista tenga desplazamiento con cualquier base) y los borra al terminar.
+const { execSync } = require("node:child_process");
 const { chromium } = require("playwright");
 const ok = (e, r, x) => console.log(`${e}: ${r} (esperado ${x})`);
 const BASE = process.env.BASE_URL ?? "http://localhost:5173";
 const P = "prueba-tmp-av";
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = (sql) => execSync(`docker exec babylon-postgres psql -U babylon -d babylon -tAc "${sql.replace(/"/g, '\\"')}"`).toString().trim();
+const CURSOS = `${P}-scroll-`;
+const borrarCursos = () => q(`delete from "Curso" where id like '${CURSOS}%'`);
+// Copias del curso del mundo: su profesor de prueba, su nivel y el ciclo activo.
+const crearCursos = () => q(`insert into "Curso" (id, nombre, "nivelId", "profesorId", "cicloId", cupo, estado) select '${CURSOS}' || n, 'Pruebaav Scroll ' || n, "nivelId", "profesorId", "cicloId", cupo, estado from "Curso", generate_series(1, 20) n where id = '${P}-curso'`);
 
 const escritorio = { width: 1366, height: 560 };
 const celular = { width: 390, height: 560, isMobile: true, hasTouch: true };
@@ -123,10 +130,13 @@ async function menuYAsistente(b) {
 (async () => {
   const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome" });
   try {
+    borrarCursos();
+    crearCursos();
     await probar(b, escritorio, "1366");
     await probar(b, celular, "390");
     await menuYAsistente(b);
   } finally {
     await b.close();
+    borrarCursos();
   }
 })();
