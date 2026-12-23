@@ -20,15 +20,17 @@ async function entrar(p, quien) {
 
 // Respuestas simuladas, en orden; cada una puede demorar. Guarda los cuerpos que mandó el navegador.
 // `ultima`: lo que el servidor devuelve como la última conversación de la cuenta (null = nunca preguntó). "Nueva conversación"
-// (POST /api/agente/conversacion) se cuenta en `pedidos.nuevas` y devuelve una vacía.
-async function simular(p, guion, ultima = null) {
+// (POST /api/agente/conversacion) se cuenta en `pedidos.nuevas` y devuelve una vacía. `creaciones` dice cómo responde cada uno,
+// en orden (demora, status e id; sin nada, enseguida con "conv-nueva").
+async function simular(p, guion, ultima = null, creaciones = []) {
   const pedidos = [];
   pedidos.nuevas = 0;
   let n = 0;
   await p.route("**/api/agente/conversacion", async (route) => {
     if (route.request().method() === "POST") {
-      pedidos.nuevas++;
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ conversacionId: "conv-nueva", mensajes: [] }) });
+      const creacion = creaciones[pedidos.nuevas++] ?? {};
+      if (creacion.demora) await espera(creacion.demora);
+      return route.fulfill({ status: creacion.status ?? 200, contentType: "application/json", body: JSON.stringify({ conversacionId: creacion.id ?? "conv-nueva", mensajes: [] }) });
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ultima) });
   });
@@ -117,6 +119,27 @@ const textos = (p, tipo) => p.locator(`[data-asistente="${tipo}"]`).allInnerText
       ok("padre: «Nueva conversación» también la abre en el servidor", pedidos.nuevas, 1);
       ok("padre: la primera pregunta de la nueva conversación sigue la nueva, no la anterior", JSON.stringify(pedidos.at(-1)), JSON.stringify({ mensaje: "Hola", conversacionId: "conv-nueva" }));
       ok("padre: sin texto no se puede enviar", await p.locator('[data-asistente="enviar"]').isDisabled(), true);
+      await p.close();
+    }
+
+    // ── Preguntar antes de que termine de crearse la conversación nueva: la pregunta la espera ──
+    for (const caso of [
+      { nombre: "creación demorada", creacion: { demora: 1500 }, esperado: { mensaje: "Hola", conversacionId: "conv-nueva" } },
+      { nombre: "la creación falla", creacion: { demora: 1500, status: 500 }, esperado: { mensaje: "Hola" } },
+    ]) {
+      const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+      await entrar(p, "padre");
+      const pedidos = await simular(p, [respuesta("Primera respuesta."), respuesta("Hola de nuevo.", [], "conv-nueva")], null, [caso.creacion]);
+      await abrir(p);
+      // "Nueva conversación" solo se habilita con algo en el hilo.
+      await preguntar(p, "¿Debo algo?");
+      await p.locator('[data-asistente="mensaje"]', { hasText: "Primera respuesta." }).waitFor({ timeout: 5000 });
+      await p.locator('[data-asistente="nueva"]').click();
+      await preguntar(p, "Hola");
+      await p.locator('[data-asistente="pensando"]').waitFor({ timeout: 500 });
+      ok(`${caso.nombre}: la pregunta y «Pensando…» se ven enseguida, sin mandarla todavía`, `${(await textos(p, "mensaje-propio")).join("|")} ${pedidos.length}`, "Hola 1");
+      await p.locator('[data-asistente="mensaje"]', { hasText: "Hola de nuevo." }).waitFor({ timeout: 8000 });
+      ok(`${caso.nombre}: la pregunta sale con lo que corresponde y se responde`, JSON.stringify(pedidos[1]), JSON.stringify(caso.esperado));
       await p.close();
     }
 

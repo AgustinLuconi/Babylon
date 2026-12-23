@@ -22,6 +22,8 @@ export function useAsistente(alNavegar?: () => void, alMostrarTutorial?: (id: st
   const [mensajes, setMensajes] = useState<MensajeDelAsistente[]>([]);
   const conversacionId = useRef<string | undefined>(undefined);
   const siguienteId = useRef(1);
+  // La creación de "Nueva conversación" que todavía puede estar en camino: una pregunta la espera para salir con su id.
+  const creando = useRef<Promise<void> | null>(null);
   const agregar = useCallback((autor: MensajeDelAsistente["autor"], texto: string, error = false, propuesta?: PropuestaDelAsistente) => {
     setMensajes((actuales) => [...actuales, { id: siguienteId.current++, autor, texto, ...(error ? { error: true } : {}), ...(propuesta ? { propuesta } : {}) }]);
   }, []);
@@ -97,7 +99,10 @@ export function useAsistente(alNavegar?: () => void, alMostrarTutorial?: (id: st
   });
 
   const preguntar = useMutation({
-    mutationFn: (texto: string) => agenteService.preguntar(texto, conversacionId.current),
+    mutationFn: async (texto: string) => {
+      await creando.current;
+      return agenteService.preguntar(texto, conversacionId.current);
+    },
     // Preguntarle al asistente no guarda nada: no cuenta como "algo guardado" para el aviso de versión nueva.
     meta: { segundoPlano: true },
     onSuccess: (r) => {
@@ -134,12 +139,14 @@ export function useAsistente(alNavegar?: () => void, alMostrarTutorial?: (id: st
     conversacionId.current = undefined;
     setMensajes([]);
     // También en el servidor: si no, al volver a entrar reaparecería la conversación anterior.
-    void agenteService.nuevaConversacion().then(
+    // Si la creación falla, la pregunta sale sin id. Con dos seguidas vale la última: la respuesta de la anterior se ignora.
+    const creacion: Promise<void> = agenteService.nuevaConversacion().then(
       (c) => {
-        if (!conversacionId.current) conversacionId.current = c.conversacionId;
+        if (creando.current === creacion) conversacionId.current = c.conversacionId;
       },
       () => undefined,
     );
+    creando.current = creacion;
   };
 
   return {
