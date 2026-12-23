@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
 import { nivelIdPorNombre } from "../scripts/_nivel";
@@ -6,6 +6,14 @@ import { nivelIdPorNombre } from "../scripts/_nivel";
 const prisma = new PrismaClient();
 
 async function main() {
+  // El nivel se resuelve antes (nivelIdPorNombre pide el cliente completo; las migraciones ya lo traen) y todo lo demás va en
+  // una sola transacción: si algo falla, no quedan datos a medias.
+  const nivelId = await nivelIdPorNombre(prisma, "Adults B1");
+  await prisma.$transaction((tx) => sembrar(tx, nivelId), { timeout: 30_000 });
+}
+
+// `prisma` es acá la transacción.
+async function sembrar(prisma: Prisma.TransactionClient, nivelId: string) {
   const hash = (password: string) => bcrypt.hashSync(password, 10);
 
   const admin = await prisma.usuario.create({
@@ -93,12 +101,16 @@ async function main() {
     },
   });
 
+  await prisma.ciclo.create({ data: { id: randomUUID(), anio: 2025, activo: false } });
+  const ciclo = await prisma.ciclo.create({ data: { id: randomUUID(), anio: 2026, activo: true } });
+
   const curso = await prisma.curso.create({
     data: {
       id: randomUUID(),
       nombre: "Adults B1",
-      nivelId: await nivelIdPorNombre(prisma, "Adults B1"),
+      nivelId,
       profesorId: profesor.id,
+      cicloId: ciclo.id,
       cupo: 15,
       estado: "activo",
     },
@@ -114,6 +126,8 @@ async function main() {
     },
   });
 
+  const fechaInscripcion = new Date();
+  const aplicaDescuentoHermanos = false;
   const alumno = await prisma.alumno.create({
     data: {
       id: randomUUID(),
@@ -121,12 +135,23 @@ async function main() {
       apellido: "Rodríguez",
       dni: "11111111",
       fechaNacimiento: new Date("2015-03-01"),
-      fechaInscripcion: new Date(),
+      fechaInscripcion,
       estado: "activo",
       padreId: padre.id,
       vinculoResponsable: "padre",
       cursoId: curso.id,
-      aplicaDescuentoHermanos: false,
+      aplicaDescuentoHermanos,
+    },
+  });
+
+  await prisma.inscripcion.create({
+    data: {
+      id: randomUUID(),
+      alumnoId: alumno.id,
+      cursoId: curso.id,
+      cicloId: ciclo.id,
+      fecha: fechaInscripcion,
+      aplicaDescuentoHermanos,
     },
   });
 
