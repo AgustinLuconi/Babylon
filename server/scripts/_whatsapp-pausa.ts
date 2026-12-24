@@ -95,7 +95,7 @@ const status = async (f: () => Promise<unknown>) => {
     ok("el estado informa la pausa", (await pausado.estado()).enPausa, true);
 
     // Control: sin pausa, el mismo enviador sí manda lo pendiente (la prueba de arriba no pasa por accidente)
-    await prisma.envioWhatsapp.updateMany({ where: { alumnoId: m.hijo1 }, data: { estado: "pendiente", enviadoEn: null, mensajeIdProveedor: null, proximoIntentoEn: new Date(Date.now() - 60_000) } });
+    await prisma.envioWhatsapp.updateMany({ where: { alumnoId: m.hijo1 }, data: { estado: "pendiente", enviadoEn: null, mensajeIdProveedor: null, proximoIntentoEn: new Date(mediodia().getTime() - 60_000) } });
     await prisma.configuracion.update({ where: { id: "instituto" }, data: { whatsappActivadoDesde: new Date(Date.now() - 30 * DIA) } });
     ok("control: sin pausa el mismo aviso sí sale", await servicio(false).enviarPendientes(mediodia()), 1);
 
